@@ -19,23 +19,24 @@ jobs:
   windows:
     name: Windows (x64)
     runs-on: windows-latest
-    env:
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}\vcpkg-cache
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Configure vcpkg binary cache
+        shell: pwsh
+        run: |
+          $cacheDir = "${{ runner.temp }}\vcpkg-cache"
+          New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$cacheDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Restore vcpkg binary cache
         uses: actions/cache@v4
         with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          path: ${{ runner.temp }}\vcpkg-cache
           key: vcpkg-win-x64-${{ hashFiles('vcpkg.json', 'CMakeLists.txt') }}
           restore-keys: |
             vcpkg-win-x64-
-
-      - name: Create vcpkg cache directory
-        shell: pwsh
-        run: New-Item -ItemType Directory -Force -Path "$env:VCPKG_DEFAULT_BINARY_CACHE" | Out-Null
 
       - name: Configure CMake
         shell: pwsh
@@ -68,11 +69,14 @@ jobs:
   linux:
     name: Linux (x86_64)
     runs-on: ubuntu-latest
-    env:
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/vcpkg-cache
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Configure vcpkg binary cache
+        run: |
+          mkdir -p "${{ runner.temp }}/vcpkg-cache"
+          echo "VCPKG_DEFAULT_BINARY_CACHE=${{ runner.temp }}/vcpkg-cache" >> "$GITHUB_ENV"
 
       - name: Install system build dependencies
         run: |
@@ -89,7 +93,7 @@ jobs:
       - name: Restore vcpkg binary cache
         uses: actions/cache@v4
         with:
-          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          path: ${{ runner.temp }}/vcpkg-cache
           key: vcpkg-linux-x64-${{ hashFiles('vcpkg.json', 'CMakeLists.txt') }}
           restore-keys: |
             vcpkg-linux-x64-
@@ -179,10 +183,14 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VCPKG_ROOT: ''
-      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}/vcpkg-android-cache
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Configure vcpkg binary cache
+        run: |
+          mkdir -p "${{ runner.temp }}/vcpkg-android-cache"
+          echo "VCPKG_DEFAULT_BINARY_CACHE=${{ runner.temp }}/vcpkg-android-cache" >> "$GITHUB_ENV"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -214,7 +222,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-            ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+            ${{ runner.temp }}/vcpkg-android-cache
             android/.android-vcpkg/tool
             .android-deps
           key: android-deps-${{ hashFiles('android/vcpkg/vcpkg.json', 'android/vcpkg/triplets/*.cmake', 'android/app/build.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
