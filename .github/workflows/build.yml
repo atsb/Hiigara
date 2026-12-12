@@ -205,6 +205,23 @@ jobs:
             build-essential cmake ninja-build pkg-config git curl zip unzip tar \
             nasm yasm autoconf automake libtool bison flex
 
+      - name: Free disk space on runner
+        run: |
+          df -h
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost \
+            /usr/local/lib/android/sdk/platforms/android-33 \
+            /usr/local/lib/android/sdk/platforms/android-34 \
+            /usr/local/lib/android/sdk/platforms/android-35
+          # Remove other preinstalled NDK versions except the exact one we need
+          if [ -d /usr/local/lib/android/sdk/ndk ]; then
+            find /usr/local/lib/android/sdk/ndk -mindepth 1 -maxdepth 1 ! -name '28.2.13676358' -exec sudo rm -rf {} +
+          fi
+          df -h
+
       - name: Install required Android SDK, NDK, and CMake
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
@@ -216,11 +233,26 @@ jobs:
             exit 1
           fi
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
-            "platform-tools" \
-            "platforms;android-37.0" \
-            "ndk;28.2.13676358" \
-            "cmake;4.1.2"
+
+          PACKAGES=()
+          [ -d "$SDK_ROOT/platform-tools" ] || PACKAGES+=("platform-tools")
+          [ -d "$SDK_ROOT/platforms/android-37.0" ] || PACKAGES+=("platforms;android-37.0")
+          [ -f "$SDK_ROOT/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" ] || PACKAGES+=("ndk;28.2.13676358")
+          [ -x "$SDK_ROOT/cmake/4.1.2/bin/cmake" ] || PACKAGES+=("cmake;4.1.2")
+
+          if [ "${#PACKAGES[@]}" -gt 0 ]; then
+            for attempt in 1 2 3; do
+              echo "Installing Android SDK packages (attempt $attempt): ${PACKAGES[*]}"
+              if "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "${PACKAGES[@]}"; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                exit 1
+              fi
+              rm -rf "$SDK_ROOT/.temp" "$SDK_ROOT/.downloadIntermediates"
+              sleep 5
+            done
+          fi
 
       - name: Restore Gradle, vcpkg, and SDL Java caches
         uses: actions/cache@v4
