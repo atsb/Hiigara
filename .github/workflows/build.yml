@@ -254,18 +254,26 @@ jobs:
             done
           fi
 
-      - name: Restore Gradle, vcpkg, and SDL Java caches
+      - name: Restore Gradle cache
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+          key: android-gradle-${{ hashFiles('android/build.gradle', 'android/settings.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            android-gradle-
+
+      - name: Restore Android vcpkg and SDL Java caches
+        uses: actions/cache@v4
+        with:
+          path: |
             ${{ runner.temp }}/vcpkg-android-cache
             android/.android-vcpkg/tool
             .android-deps
-          key: android-deps-${{ hashFiles('android/vcpkg/vcpkg.json', 'android/vcpkg/triplets/*.cmake', 'android/app/build.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: android-vcpkg-${{ hashFiles('android/vcpkg/vcpkg.json', 'android/vcpkg/triplets/*.cmake', 'android/app/build.gradle') }}
           restore-keys: |
-            android-deps-
+            android-vcpkg-
 
       - name: Decode optional release signing keystore
         env:
