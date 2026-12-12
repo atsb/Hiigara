@@ -5,7 +5,6 @@
 #include <string.h>
 #include "kas2c.h"
 #include "parser.h"
-#include "../../src/Game/Types.h"
 
 extern int lineNum;
 extern char curFilename[];
@@ -38,7 +37,7 @@ cand    \&\&
 {comment2}  ;
 {ppline}    {   sscanf(yytext, "# %d %s", &lineNum, curFilename);
             }
-{qstring}   {   yylval.string = strdup(yytext+1); /* skip open quote */
+{qstring}   {   yylval.string = kas_strdup(yytext+1); /* skip open quote */
                 if (yylval.string[yyleng-2] != '"')
                     fprintf(stderr, "Unterminated character string\n");
                 else
@@ -72,7 +71,7 @@ or          { return OR; }
 not         { return NOT; }
 team        { return TEAM; }
 path        { return PATH; }
-point       { return POINT; }
+point       { return KAS_POINT; }
 volume      { return VOLUME; }
 ships       { return SHIPS; }
 teamships   { return TEAMSHIPS; }
@@ -98,7 +97,7 @@ lstring     { return LSTRING; }
 {gte}       { return GTE; }
 {cneq}      { return NEQ; }
 {neq}       { return NEQ; }
-{id}        {   yylval.string = strdup(yytext);
+{id}        {   yylval.string = kas_strdup(yytext);
                 return ID;
             }
 {cor}       { return OR; }

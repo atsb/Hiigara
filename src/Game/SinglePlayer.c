@@ -58,24 +58,24 @@
 #include "UnivUpdate.h"
 #include "utility.h"
 
-#include "../Missions/Generated/Mission01.h"
-#include "../Missions/Generated/Mission02.h"
-#include "../Missions/Generated/Mission03.h"
-#include "../Missions/Generated/Mission04.h"
-#include "../Missions/Generated/Mission05.h"
-#include "../Missions/Generated/Mission05_OEM.h"
-#include "../Missions/Generated/Mission06.h"
-#include "../Missions/Generated/Mission07.h"
-#include "../Missions/Generated/Mission08.h"
-#include "../Missions/Generated/Mission09.h"
-#include "../Missions/Generated/Mission10.h"
-#include "../Missions/Generated/Mission11.h"
-#include "../Missions/Generated/Mission12.h"
-#include "../Missions/Generated/Mission13.h"
-#include "../Missions/Generated/Mission14.h"
-#include "../Missions/Generated/Mission15.h"
-#include "../Missions/Generated/Mission16.h"
-#include "../Missions/Generated/Tutorial1.h"
+#include "Mission01.h"
+#include "Mission02.h"
+#include "Mission03.h"
+#include "Mission04.h"
+#include "Mission05.h"
+#include "Mission05_OEM.h"
+#include "Mission06.h"
+#include "Mission07.h"
+#include "Mission08.h"
+#include "Mission09.h"
+#include "Mission10.h"
+#include "Mission11.h"
+#include "Mission12.h"
+#include "Mission13.h"
+#include "Mission14.h"
+#include "Mission15.h"
+#include "Mission16.h"
+#include "Tutorial1.h"
 
 #ifdef _MSC_VER
     #define strcasecmp _stricmp
@@ -84,7 +84,7 @@
 #endif
 
 
-#define ShipCanMakeHyperspace(ship) (ShipCanHyperspace(ship) && ((ship)->specialFlags & SPECIAL_SinglePlayerWithinHyperSpaceRange))
+#define ShipCanMakeHyperspace(ship) (ShipCanHyperspace(ship) && ((ship)->shipOrDerelict.specialFlags & SPECIAL_SinglePlayerWithinHyperSpaceRange))
 #define WARP_FILENAME "Warp.script"
 
 //stores the current mission filename
@@ -141,14 +141,14 @@ extern sdword mrKASSkipFactor;
 
 extern fonthandle selGroupFont0;
 
-bool hyperspaceAtEndOfSinglePlayerNIS = FALSE;
-bool hyperspaceOverride               = FALSE;
-bool singlePlayerGameLoadNewLevelFlag = FALSE;
-bool singlePlayerHyperspacingInto     = FALSE;
-bool spHoldHyperspaceWindow           = FALSE;
-bool spBinkPlay                       = FALSE;
-bool triggerNIS                       = FALSE;
-bool spCollectResourcesAtEndOfMission = FALSE;
+bool32 hyperspaceAtEndOfSinglePlayerNIS = FALSE;
+bool32 hyperspaceOverride               = FALSE;
+bool32 singlePlayerGameLoadNewLevelFlag = FALSE;
+bool32 singlePlayerHyperspacingInto     = FALSE;
+bool32 spHoldHyperspaceWindow           = FALSE;
+bool32 spBinkPlay                       = FALSE;
+bool32 triggerNIS                       = FALSE;
+bool32 spCollectResourcesAtEndOfMission = FALSE;
 
 real32 spFleetModifier = 0.0f;
 real32 spFleetStr      = 0.0f;
@@ -169,7 +169,7 @@ char spMissionsFile[32] = "";
 
 SinglePlayerGameInfo singlePlayerGameInfo;
 
-bool HYPERSPACE_MOTHERSHIP_ALWAYS_ARRIVES_FIRST = TRUE;
+bool32 HYPERSPACE_MOTHERSHIP_ALWAYS_ARRIVES_FIRST = TRUE;
 
 real32 HS_CLIPT_NEG_FINISH                      =      0.9f;
 real32 HS_CLIPT_NEG_SCALAR                      =      0.33f;
@@ -187,7 +187,7 @@ real32 HYPERSPACE_BASE_ARRIVETIME               =      2.0f;
 real32 HYPERSPACE_BASE_MOTHERSHIPARRIVETIME     =      1.0f;
 real32 HYPERSPACE_BASE_WAITTIME                 =      3.0f;
 real32 HYPERSPACE_DECELERATE_DIST               =      0.0f;
-real32 HYPERSPACE_DECELERATE_INITIAL_VEL        =      0.0f;
+real32 HYPERSPACE_DECELERATE_INITIAL_VEL        =      0.0f; 
 real32 HYPERSPACE_DECELERATE_TIME               =      3.0f;
 real32 HYPERSPACE_DECELERATION                  =  10000.0f;
 real32 HYPERSPACE_FARCLIPPLANE                  = 100000.0f;
@@ -212,14 +212,14 @@ real32 SUBMESSAGE_SAFETY_TIMEOUT                =     15.0f;
 real32 spHyperspaceDelay                        =      0.0f;
 
 
-static sdword WarpToLevelEnabled();
+static sdword WarpToLevelEnabled(void);
 static udword convertMissionToSequenceIndex(MissionEnum mission);
 
 static MissionEnum spGetAdjacentMission(sbyte direction);
 
 static void singlePlayerKasMissionStart(MissionEnum missionnum);
-static void singlePlayerNISNamesGet(char **nisname, char **scriptname, bool *centreMothership, sdword nisNumber);
-static void singlePlayerStartNis(char *nis, char *script, bool centre, hvector *positionAndAngle);
+static void singlePlayerNISNamesGet(char **nisname, char **scriptname, bool32 *centreMothership, sdword nisNumber);
+static void singlePlayerStartNis(char *nis, char *script, bool32 centre, hvector *positionAndAngle);
 
 static void spAbortHyperspaceCB(char *string, featom *atom);
 static void spGoNowHyperspaceCB(char *string, featom *atom);
@@ -275,7 +275,7 @@ scriptEntry SinglePlayerTweaks[] =
     makeEntry( SUBMESSAGE_SAFETY_TIMEOUT,                   scriptSetReal32CB    ),
 
     { "BaseFleetStrengthForLevel", SetBaseFleetStrCB, NULL },
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -283,7 +283,7 @@ scriptEntry WarpScriptTable[] =
 {
     { "WarpStartRU", scriptSetSdwordCB, &universe.players[0].resourceUnits },
     { "WarpFleet",   SetWarpFleetCB,    NULL                               },
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -291,14 +291,14 @@ scriptEntry WarpCalcFleetStrengthTable[] =
 {
     { "WarpStartRU", WarpFleetRUStrengthCB, NULL },
     { "WarpFleet",   WarpFleetStrengthCB,   NULL },
-
+    
     END_SCRIPT_ENTRY
 };
 
 scriptEntry WarpPreLoadTable[] =
 {
     { "WarpFleet", WarpPreLoadCB, NULL },
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -309,7 +309,7 @@ scriptEntry SinglePlayerScriptTable[] =
     { "MissionStartEnemyRUs",  scriptSetSdwordCB,        &universe.players[1].resourceUnits      },
     { "MissionStartEnemyRace", scriptSetShipRaceCB,      &universe.players[1].race               },
     { "Asteroid0sCanMove",     scriptSetBool,            &singlePlayerGameInfo.asteroid0sCanMove },
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -317,7 +317,7 @@ fecallback spHyperspaceCallback[] =
 {
     { spAbortHyperspaceCB, "AbortHyperspace" },
     { spGoNowHyperspaceCB, "GoNowHyperspace" },
-
+    
     { NULL,                NULL              },
 };
 
@@ -325,7 +325,7 @@ fedrawcallback spHyperspaceDrawCallback[] =
 {
     { spShipsRemainingDrawCB, "ShipsRemainingDraw" },
     { spShipsDockedDrawCB,    "ShipsDockedDraw"    },
-
+    
     { NULL,                   NULL                 },
 };
 
@@ -333,7 +333,7 @@ fedrawcallback spHyperspaceDrawCallback[] =
 udword convertMissionToSequenceIndex(MissionEnum mission)
 {
     udword index = 0;
-
+    
     for (index = 0; index < NUMBER_MISSIONS_IN_SEQUENCE; index++)
     {
         if (mission == missionSequence[index])
@@ -341,41 +341,41 @@ udword convertMissionToSequenceIndex(MissionEnum mission)
             return index;
         }
     }
-
+    
     // getting here is seriously bad and I don't see how to recover from it
     // other than to lie about the index which will probably crash things anyway
     // so let's die at the point of failure not somewhere else down the line
     dbgFatalf(DBG_Loc, "unknown MissionEnum enum: %u", mission);
-
+    
     return 0;  // this will never be called but keeps the compiler quiet
 }
 
 void spResetMissionSequenceToBeginning(void)
 {
     singlePlayerCurrentMissionIndex = 0;
-
+    
     spSetCurrentMission(missionSequence[singlePlayerCurrentMissionIndex]);
 }
 
 void spSetCurrentMission(MissionEnum mission)
 {
     singlePlayerGameInfo.currentMission = mission;
-
+    
     singlePlayerCurrentMissionIndex
         = convertMissionToSequenceIndex(mission);
 }
 
-MissionEnum spGetPreviousMission()
+MissionEnum spGetPreviousMission(void)
 {
     return spGetAdjacentMission(-1);
 }
 
-MissionEnum spGetCurrentMission()
+MissionEnum spGetCurrentMission(void)
 {
     return singlePlayerGameInfo.currentMission;
 }
 
-MissionEnum spGetNextMission()
+MissionEnum spGetNextMission(void)
 {
     return spGetAdjacentMission(+1);
 }
@@ -385,13 +385,13 @@ MissionEnum spGetAdjacentMission(sbyte direction)
     sdword adjacentMissionIndex
         = convertMissionToSequenceIndex(spGetCurrentMission())
         + (direction < 0 ? -1 : +1);
-
+    
     if (adjacentMissionIndex < 0
     ||  adjacentMissionIndex >= NUMBER_MISSIONS_IN_SEQUENCE)
     {
         return MISSION_ENUM_NOT_INITIALISED;
     }
-
+    
     return missionSequence[adjacentMissionIndex];
 }
 
@@ -421,7 +421,7 @@ void GetMissionsDirAndFile(MissionEnum mission)
     }
 }
 
-bool GetPointOfName(hvector *point,char *name)
+bool32 GetPointOfName(hvector *point,char *name)
 {
     hvector *vectptr = kasVectorPtr(name);
 
@@ -437,7 +437,7 @@ bool GetPointOfName(hvector *point,char *name)
     }
 }
 
-bool GetStartPointPlayer(hvector *startpoint)
+bool32 GetStartPointPlayer(hvector *startpoint)
 {
     return GetPointOfName(startpoint,"StartPointPlayer");
 }
@@ -502,7 +502,7 @@ void GetFleetStrengthHyperspace(Player *player)
     {
         insideShip = (InsideShip *)listGetStructOfNode(node);
         ship = insideShip->ship;
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (ship->playerowner == player)
         {
@@ -518,7 +518,7 @@ void GetFleetStrengthHyperspace(Player *player)
                 while (insidenode != NULL)
                 {
                     insideship2 = (InsideShip *)listGetStructOfNode(insidenode);
-                    dbgAssertOrIgnore(insideship2->ship->objtype == OBJ_ShipType);
+                    dbgAssertOrIgnore(insideship2->ship->header.objtype == OBJ_ShipType);
 
                     spFleetStr += GetStrengthOfShip(insideship2->ship);
 
@@ -550,7 +550,7 @@ void GetFleetStrengthInUniverseOfPlayer(Player *player)
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (ship->playerowner == player)
         {
@@ -567,7 +567,7 @@ void GetFleetStrengthInUniverseOfPlayer(Player *player)
                 while (insidenode != NULL)
                 {
                     insideship2 = (InsideShip *)listGetStructOfNode(insidenode);
-                    dbgAssertOrIgnore(insideship2->ship->objtype == OBJ_ShipType);
+                    dbgAssertOrIgnore(insideship2->ship->header.objtype == OBJ_ShipType);
 
                     spFleetStr += GetStrengthOfShip(insideship2->ship);
 
@@ -664,7 +664,7 @@ void SetFleetModifier(sdword level,GetStrengthOfFleet getStrengthOfFleetFunc)
 //    speechEventFleet(STAT_F_Hyper_TakingOff, 0, universe.curPlayerIndex);
 //}
 
-void TellShipsToAbortDockForHyperspace()
+void TellShipsToAbortDockForHyperspace(void)
 {
     SelectCommand *selectAll;
 
@@ -719,7 +719,7 @@ void spGoNowHyperspaceCB(char *string, featom *atom)
             if (ship->shiptype != Mothership)
             {
                 SelectCommand selectone;
-//                if (!(ship->specialFlags & SPECIAL_SinglePlayerWithinHyperSpaceRange))
+//                if (!(ship->shipOrDerelict.specialFlags & SPECIAL_SinglePlayerWithinHyperSpaceRange))
 //                {
 //putinparade:
                     selectone.ShipPtr[0] = ship;
@@ -727,11 +727,11 @@ void spGoNowHyperspaceCB(char *string, featom *atom)
                     RemoveShipsFromDoingStuff(&universe.mainCommandLayer,&selectone);
                     aitrackForceSteadyShip(ship);
                     GroupShipIntoMilitaryParade(&universe.mainCommandLayer,ship,mothership);
-                    bitSet(ship->specialFlags,SPECIAL_SinglePlayerWithinHyperSpaceRange|SPECIAL_SinglePlayerInParade);
+                    bitSet(ship->shipOrDerelict.specialFlags,SPECIAL_SinglePlayerWithinHyperSpaceRange|SPECIAL_SinglePlayerInParade);
 /*                }
                 else
                 {
-                    if (!(ship->specialFlags & SPECIAL_SinglePlayerInParade))
+                    if (!(ship->shipOrDerelict.specialFlags & SPECIAL_SinglePlayerInParade))
                     {
                         goto putinparade;
                     }
@@ -778,7 +778,7 @@ void spShipsDockedDrawCB(featom *atom, regionhandle region)
     fontMakeCurrent(fhSave);
 }
 
-void CalculateRollCall()
+void CalculateRollCall(void)
 {
     Node *objnode = universe.ShipList.head;
     Ship *ship;
@@ -789,9 +789,9 @@ void CalculateRollCall()
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
-        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && (ship->shiptype != CryoTray) && (ship->shiptype != Probe) && !(ship->flags & SOF_Disabled))
+        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && (ship->shiptype != CryoTray) && (ship->shiptype != Probe) && !(ship->header.flags & SOF_Disabled))
         {
             if (ship->shipsInsideMe)
             {
@@ -808,7 +808,7 @@ void CalculateRollCall()
             else if (ship->shiptype != Mothership)  // non-mothership hyperspacecapable ships must get in range
             {
                 // is ship in range?
-                if (ship->specialFlags & SPECIAL_SinglePlayerWithinHyperSpaceRange)
+                if (ship->shipOrDerelict.specialFlags & SPECIAL_SinglePlayerWithinHyperSpaceRange)
                 {
                     singlePlayerGameInfo.rollcallShipsDocked++;
                 }
@@ -825,7 +825,7 @@ void CalculateRollCall()
 
 }
 
-void TellShipsToDockForHyperspace()
+void TellShipsToDockForHyperspace(void)
 {
     Node *objnode;
     Ship *ship;
@@ -845,9 +845,9 @@ void TellShipsToDockForHyperspace()
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
-        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && !(ship->flags & SOF_Disabled))
+        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && !(ship->header.flags & SOF_Disabled))
         {
             if (ship->shiptype == DDDFrigate)
             {
@@ -863,9 +863,9 @@ void TellShipsToDockForHyperspace()
     }
 }
 
-bool AreNotInParadeConstraint(Ship *ship)
+bool32 AreNotInParadeConstraint(Ship *ship)
 {
-    if (ship->specialFlags & SPECIAL_SinglePlayerInParade)
+    if (ship->shipOrDerelict.specialFlags & SPECIAL_SinglePlayerInParade)
     {
         return FALSE;
     }
@@ -900,7 +900,7 @@ void MakeShipsNotIncludeLaunchingShips(SelectCommand *selection)
     }
 
 }
-void TellHyperspacingShipsToReady()
+void TellHyperspacingShipsToReady(void)
 {
     SelectCommand *selectAll;
     sdword i;
@@ -912,17 +912,17 @@ void TellHyperspacingShipsToReady()
         ship = selectAll->ShipPtr[i];
         if (ship->shiptype == Mothership)
         {
-            bitSet(ship->specialFlags,SPECIAL_SinglePlayerWithinHyperSpaceRange);
+            bitSet(ship->shipOrDerelict.specialFlags,SPECIAL_SinglePlayerWithinHyperSpaceRange);
         }
         else
         {
             if (shipInMilitaryParade(ship))
             {
-                bitSet(ship->specialFlags,SPECIAL_SinglePlayerWithinHyperSpaceRange|SPECIAL_SinglePlayerInParade);
+                bitSet(ship->shipOrDerelict.specialFlags,SPECIAL_SinglePlayerWithinHyperSpaceRange|SPECIAL_SinglePlayerInParade);
             }
             else
             {
-                bitClear(ship->specialFlags,SPECIAL_SinglePlayerWithinHyperSpaceRange);
+                bitClear(ship->shipOrDerelict.specialFlags,SPECIAL_SinglePlayerWithinHyperSpaceRange);
             }
         }
     }
@@ -953,7 +953,7 @@ sdword HyperspaceRollCallBegin(regionhandle region, sdword ID, udword event, udw
     return 0;
 }
 
-ShipSinglePlayerGameInfo *spNewShipSinglePlayerGameInfo()
+ShipSinglePlayerGameInfo *spNewShipSinglePlayerGameInfo(void)
 {
     ShipSinglePlayerGameInfo *newone = memAlloc(sizeof(ShipSinglePlayerGameInfo),"shipsingleGame",0);
     memset(newone,0,sizeof(*newone));
@@ -975,15 +975,15 @@ void CalculateHyperspaceTimeForShip(Ship *ship,Ship *mothership)
 
     if (mothership != NULL)
     {
-        matGetVectFromMatrixCol3(mothershipheading,mothership->rotinfo.coordsys);
-        matGetVectFromMatrixCol2(mothershipright,mothership->rotinfo.coordsys);
-        matGetVectFromMatrixCol1(mothershipup,mothership->rotinfo.coordsys);
-        mothershipposition = mothership->posinfo.position;
+        matGetVectFromMatrixCol3(mothershipheading,mothership->rotatable.rotinfo.coordsys);
+        matGetVectFromMatrixCol2(mothershipright,mothership->rotatable.rotinfo.coordsys);
+        matGetVectFromMatrixCol1(mothershipup,mothership->rotatable.rotinfo.coordsys);
+        mothershipposition = mothership->obj.posinfo.position;
     }
 
     if ((mothership != NULL) && (ship != mothership))
     {
-        vecSub(mothershipToShip,ship->posinfo.position,mothershipposition);
+        vecSub(mothershipToShip,ship->obj.posinfo.position,mothershipposition);
         shipSinglePlayerGameInfo->forbehind = vecDotProduct(mothershipheading,mothershipToShip);
         shipSinglePlayerGameInfo->rightleft = vecDotProduct(mothershipright,mothershipToShip);
         shipSinglePlayerGameInfo->updown = vecDotProduct(mothershipup,mothershipToShip);
@@ -1010,7 +1010,7 @@ void CalculateHyperspaceTimeForShip(Ship *ship,Ship *mothership)
     }
     shipSinglePlayerGameInfo->timeToHyperspace = universe.totaltimeelapsed + shipSinglePlayerGameInfo->timeToDelayHyperspace;
 
-    bitSet(ship->specialFlags,SPECIAL_Hyperspacing);
+    bitSet(ship->shipOrDerelict.specialFlags,SPECIAL_Hyperspacing);
     shipHasJustDisappeared(ship);
 }
 
@@ -1026,9 +1026,9 @@ void CalculateHyperspaceTimesForShips(void)
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
-        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && !(ship->flags & SOF_Disabled))
+        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && !(ship->header.flags & SOF_Disabled))
         {
             if (ShipCanMakeHyperspace(ship))
             {
@@ -1047,13 +1047,13 @@ void AddShipToHyperspace(Ship *ship)
     insideShip = memAlloc(sizeof(InsideShip),"InsideHyper",0);
     insideShip->ship = ship;
     listAddNode(&singlePlayerGameInfo.ShipsInHyperspace,&insideShip->node,insideShip);
-    bitSet(ship->flags,SOF_Hyperspace);
+    bitSet(ship->header.flags,SOF_Hyperspace);
 
     if(singlePlayerGame)
     {
         // ships in hyperspace are instantly healed/refueled:
         //ONLY in single player game!
-        ship->health = ship->staticinfo->maxhealth;
+        ship->targetable.health = ship->staticinfo->health.maxhealth;
         ship->fuel = ship->staticinfo->maxfuel;
     }
 
@@ -1069,9 +1069,9 @@ void AddShipToHyperspace(Ship *ship)
         {
             insideship2 = (InsideShip *)listGetStructOfNode(insidenode);
             iship = insideship2->ship;
-            dbgAssertOrIgnore(iship->objtype == OBJ_ShipType);
+            dbgAssertOrIgnore(iship->header.objtype == OBJ_ShipType);
 
-            iship->health = iship->staticinfo->maxhealth;
+            iship->targetable.health = iship->staticinfo->health.maxhealth;
             iship->fuel = iship->staticinfo->maxfuel;
 
             insidenode = insidenode->next;
@@ -1079,7 +1079,7 @@ void AddShipToHyperspace(Ship *ship)
     }
 }
 
-bool NoneDoing(udword state)
+bool32 NoneDoing(udword state)
 {
     Node* objnode;
     Ship* ship;
@@ -1088,10 +1088,10 @@ bool NoneDoing(udword state)
     while (objnode != NULL)
     {
         ship = (Ship*)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (allianceIsShipAlly(ship,universe.curPlayerPtr) &&
-            ShipCanMakeHyperspace(ship) && !(ship->flags & SOF_Disabled))
+            ShipCanMakeHyperspace(ship) && !(ship->header.flags & SOF_Disabled))
         {
             if (ship->shipSinglePlayerGameInfo->hsState == state)
             {
@@ -1105,7 +1105,7 @@ bool NoneDoing(udword state)
     return TRUE;
 }
 
-bool AllDoingExceptMe(udword state, Ship* me)
+bool32 AllDoingExceptMe(udword state, Ship* me)
 {
     Node* objnode;
     Ship* ship;
@@ -1114,10 +1114,10 @@ bool AllDoingExceptMe(udword state, Ship* me)
     while (objnode != NULL)
     {
         ship = (Ship*)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (allianceIsShipAlly(ship,universe.curPlayerPtr) &&
-            ShipCanMakeHyperspace(ship) && !(ship->flags & SOF_Disabled))
+            ShipCanMakeHyperspace(ship) && !(ship->header.flags & SOF_Disabled))
         {
             if (ship != me)
             {
@@ -1134,7 +1134,7 @@ bool AllDoingExceptMe(udword state, Ship* me)
     return TRUE;
 }
 
-bool NoneDoingHS(udword state)
+bool32 NoneDoingHS(udword state)
 {
     InsideShip* insideship;
     Node* objnode;
@@ -1145,7 +1145,7 @@ bool NoneDoingHS(udword state)
     {
         insideship = (InsideShip*)listGetStructOfNode(objnode);
         ship = insideship->ship;
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (allianceIsShipAlly(ship,universe.curPlayerPtr) &&
             ShipCanMakeHyperspace(ship))
@@ -1168,7 +1168,7 @@ void InstantlyHyperspaceOut(Ship *ship,Ship *mothership)
 
     //disappear ...
     ship->shipSinglePlayerGameInfo->shipHyperspaceState = SHIPHYPERSPACE_GONE;
-    if ((ship->flags & SOF_Hyperspace) == 0)        // extra safety for hyperspacing ships already hyperspacing
+    if ((ship->header.flags & SOF_Hyperspace) == 0)        // extra safety for hyperspacing ships already hyperspacing
     {
         univRemoveShipFromOutside(ship);
         // ... into the hyperspace ether
@@ -1176,9 +1176,9 @@ void InstantlyHyperspaceOut(Ship *ship,Ship *mothership)
     }
 }
 
-bool UpdateHyperspacingShip(Ship *ship,bool midLevel)
+bool32 UpdateHyperspacingShip(Ship *ship,bool32 midLevel)
 {
-    bool hyperspacedout = FALSE;
+    bool32 hyperspacedout = FALSE;
     ShipSinglePlayerGameInfo *shipSinglePlayerGameInfo = ship->shipSinglePlayerGameInfo;
     static sdword hsSFXHandle = -1;
 
@@ -1281,7 +1281,7 @@ bool UpdateHyperspacingShip(Ship *ship,bool midLevel)
     case HS_FINISHED:
         //disappear ...
         shipSinglePlayerGameInfo->shipHyperspaceState = SHIPHYPERSPACE_GONE;
-        if ((ship->flags & SOF_Hyperspace) == 0)        // extra safety for hyperspacing ships already hyperspacing
+        if ((ship->header.flags & SOF_Hyperspace) == 0)        // extra safety for hyperspacing ships already hyperspacing
         {
             univRemoveShipFromOutside(ship);
 
@@ -1305,21 +1305,21 @@ bool UpdateHyperspacingShip(Ship *ship,bool midLevel)
     return hyperspacedout;
 }
 
-bool UpdateHyperspacingShips(void)
+bool32 UpdateHyperspacingShips(void)
 {
     Node *objnode;
     Ship *ship;
-    bool shipsAllHyperspacedAway = TRUE;
-    bool result;
+    bool32 shipsAllHyperspacedAway = TRUE;
+    bool32 result;
 
     objnode = universe.ShipList.head;
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
         objnode = objnode->next;
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
-        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && !(ship->flags & SOF_Disabled))
+        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && !(ship->header.flags & SOF_Disabled))
         {
             if (ShipCanMakeHyperspace(ship))
             {
@@ -1342,26 +1342,26 @@ bool UpdateHyperspacingShips(void)
     return shipsAllHyperspacedAway;
 }
 
-bool OrientHyperspacingShips(void)
+bool32 OrientHyperspacingShips(void)
 {
     Node *objnode;
     Ship *ship;
     vector mothershipheading;
-    bool shipsoriented = TRUE;
+    bool32 shipsoriented = TRUE;
     Ship *mothership = universe.curPlayerPtr->PlayerMothership;
     udword shipsNotInHyperspaceRange = 0;
 
     dbgAssertOrIgnore(mothership != NULL);
 
-    matGetVectFromMatrixCol3(mothershipheading,mothership->rotinfo.coordsys);
+    matGetVectFromMatrixCol3(mothershipheading,mothership->rotatable.rotinfo.coordsys);
 
     objnode = universe.ShipList.head;
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
-        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && !(ship->flags & SOF_Disabled))
+        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && !(ship->header.flags & SOF_Disabled))
         {
             if (ShipCanHyperspace(ship))
             {
@@ -1370,12 +1370,12 @@ bool OrientHyperspacingShips(void)
 
                 if (ship->shiptype != Mothership)
                 {
-                    if (ship->specialFlags & SPECIAL_SinglePlayerWithinHyperSpaceRange)
+                    if (ship->shipOrDerelict.specialFlags & SPECIAL_SinglePlayerWithinHyperSpaceRange)
                     {
-                        //if (!(ship->specialFlags & SPECIAL_SinglePlayerInParade))
+                        //if (!(ship->shipOrDerelict.specialFlags & SPECIAL_SinglePlayerInParade))
                         {
                             sdword shipready=FALSE;
-                            shipready = aitrackHeadingWithBank(ship,&mothershipheading,HYPERSPACE_HEADINGACCURACY,ship->staticinfo->sinbank);
+                            shipready = aitrackHeadingWithBank(ship,&mothershipheading,HYPERSPACE_HEADINGACCURACY,ship->staticinfo->shipOrDerelict.sinbank);
                             if(!shipready)
                             {
                                 singlePlayerGameInfo.rollcallShipsRemaining++;  //add to count because we really aren't ready
@@ -1392,7 +1392,7 @@ bool OrientHyperspacingShips(void)
                     else
                     {
                         shipsNotInHyperspaceRange++;
-                        if (aiuFindDistanceSquared(ship->posinfo.position,mothership->posinfo.position) < HYPERSPACE_RANGE)
+                        if (aiuFindDistanceSquared(ship->obj.posinfo.position,mothership->obj.posinfo.position) < HYPERSPACE_RANGE)
                         {
                             CommandToDo *shipcommand = getShipAndItsCommand(&universe.mainCommandLayer,ship);
                             if(shipcommand !=NULL)
@@ -1402,7 +1402,7 @@ bool OrientHyperspacingShips(void)
                                     goto notreadyhscrud;
                                 }
                             }
-                            bitSet(ship->specialFlags,SPECIAL_SinglePlayerWithinHyperSpaceRange);
+                            bitSet(ship->shipOrDerelict.specialFlags,SPECIAL_SinglePlayerWithinHyperSpaceRange);
 notreadyhscrud:;
                         }
                         else
@@ -1425,18 +1425,18 @@ void PutShipOutsideAt(Ship *ship,vector *createat,vector *createvelocity,real32 
 {
     sdword i;
 
-    collAddSpaceObjToCollBlobs((SpaceObj *)ship);
-    listAddNode(&universe.SpaceObjList,&(ship->objlink),ship);
+    collAddSpaceObjToCollBlobs(&ship->obj);
+    listAddNode(&universe.SpaceObjList,&(ship->header.objlink),ship);
     listAddNode(&universe.ShipList,&(ship->shiplink),ship);
-    listAddNode(&universe.ImpactableList,&(ship->impactablelink),ship);
-    bitClear(ship->flags, SOF_Hide);
-    ship->posinfo.position = *createat;
-    ship->posinfo.velocity = *createvelocity;
-    ship->rotinfo.coordsys = defaultshipmatrix;
+    listAddNode(&universe.ImpactableList,&(ship->impactable.impactablelink),ship);
+    bitClear(ship->header.flags, SOF_Hide);
+    ship->obj.posinfo.position = *createat;
+    ship->obj.posinfo.velocity = *createvelocity;
+    ship->rotatable.rotinfo.coordsys = defaultshipmatrix;
 
-    univAddObjToRenderList((SpaceObj *)ship);
+    univAddObjToRenderList(&ship->obj);
 
-    univRotateObjYaw((SpaceObjRot *)ship,angle);
+    univRotateObjYaw(&ship->rotatable,angle);
 
     for (i = 0; i < MAX_NUM_TRAILS; i++)
     {
@@ -1447,7 +1447,7 @@ void PutShipOutsideAt(Ship *ship,vector *createat,vector *createvelocity,real32 
     }
 }
 
-void CalculateArrivingTimesForShips()
+void CalculateArrivingTimesForShips(void)
 {
     InsideShip *insideShip;
     Ship *ship;
@@ -1460,7 +1460,7 @@ void CalculateArrivingTimesForShips()
         insideShip = (InsideShip *)listGetStructOfNode(node);
         ship = insideShip->ship;
         shipSinglePlayerGameInfo = ship->shipSinglePlayerGameInfo;
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if ((ship->shiptype == Mothership) && (HYPERSPACE_MOTHERSHIP_ALWAYS_ARRIVES_FIRST))
         {
@@ -1475,10 +1475,10 @@ void CalculateArrivingTimesForShips()
     }
 }
 
-bool UpdateArrivingShip(Ship *ship,hvector *topoint,bool midLevel)
+bool32 UpdateArrivingShip(Ship *ship,hvector *topoint,bool32 midLevel)
 {
     ShipSinglePlayerGameInfo *shipSinglePlayerGameInfo = ship->shipSinglePlayerGameInfo;
-    bool thisShipArrived = FALSE;
+    bool32 thisShipArrived = FALSE;
 
     dbgAssertOrIgnore(shipSinglePlayerGameInfo);
 
@@ -1514,7 +1514,7 @@ bool UpdateArrivingShip(Ship *ship,hvector *topoint,bool midLevel)
                 vecAddTo(createposition,*topoint);
 
                 PutShipOutsideAt(ship,&createposition,&createvelocity,angle);
-                bitClear(ship->flags,SOF_Hyperspace);
+                bitClear(ship->header.flags,SOF_Hyperspace);
 
                 shipSinglePlayerGameInfo->shipHyperspaceState = SHIPHYPERSPACE_DECELERATE;
                 {
@@ -1564,7 +1564,7 @@ bool UpdateArrivingShip(Ship *ship,hvector *topoint,bool midLevel)
         case SHIPHYPERSPACE_DECELERATE:
             if (universe.totaltimeelapsed > shipSinglePlayerGameInfo->timeToHyperspace)
             {
-                vecZeroVector(ship->posinfo.velocity);
+                vecZeroVector(ship->obj.posinfo.velocity);
                 shipSinglePlayerGameInfo->shipHyperspaceState = SHIPHYPERSPACE_DONE;
                 shipSinglePlayerGameInfo->timeToHyperspace = universe.totaltimeelapsed + HYPERSPACE_DECELERATE_TIME;
                 hsStart(ship, HYPERSPACE_SLICE_RATE, FALSE, hsShouldDisplayEffect(ship));
@@ -1607,7 +1607,7 @@ bool UpdateArrivingShip(Ship *ship,hvector *topoint,bool midLevel)
     noupdateonincomminghs:;
                     }
                     break;
-
+                    
                 case HS_COLLAPSE_OUTOF:
                     if (ship->soundevent.hyperspaceHandle != SOUND_NOTINITED)
                     {
@@ -1635,14 +1635,14 @@ bool UpdateArrivingShip(Ship *ship,hvector *topoint,bool midLevel)
     noupdateHSMP:;
                     }
                     break;
-
+                    
                 case HS_INACTIVE:
                     if (universe.totaltimeelapsed > shipSinglePlayerGameInfo->timeToHyperspace)
                     {
                         thisShipArrived = TRUE;
                     }
                     break;
-
+                    
                 default:
                     hsUpdate(ship);
                     break;
@@ -1654,18 +1654,18 @@ bool UpdateArrivingShip(Ship *ship,hvector *topoint,bool midLevel)
 
     if (thisShipArrived)
     {
-        bitClear(ship->specialFlags,SPECIAL_Hyperspacing);
+        bitClear(ship->shipOrDerelict.specialFlags,SPECIAL_Hyperspacing);
     }
 
     return thisShipArrived;
 }
 
-bool UpdateArrivingShips()
+bool32 UpdateArrivingShips(void)
 {
     InsideShip *insideShip;
     Ship *ship;
     Node *node = singlePlayerGameInfo.ShipsInHyperspace.head;
-    bool allShipsArrived = TRUE;
+    bool32 allShipsArrived = TRUE;
     hvector startpoint;
 
     GetStartPointPlayer(&startpoint);
@@ -1675,7 +1675,7 @@ bool UpdateArrivingShips()
     {
         insideShip = (InsideShip *)listGetStructOfNode(node);
         ship = insideShip->ship;
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (allianceIsShipAlly(ship,universe.curPlayerPtr))
         {
@@ -1699,11 +1699,11 @@ void GetShipsClampedToInHS(Ship *clampedto,GrowSelection *clampedships)
     {
         insideShip = (InsideShip *)listGetStructOfNode(node);
         ship = insideShip->ship;
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
-        if (ship->clampInfo)
+        if (ship->guidance.clampInfo)
         {
-            if ((ship->clampInfo->host == (SpaceObjRotImpTarg *)clampedto)
+            if ((ship->guidance.clampInfo->host == &clampedto->targetable)
                 && ship->shipSinglePlayerGameInfo->midlevelHyperspaceIn != TRUE)
             {
                 //add ship to the ships to hs in
@@ -1772,11 +1772,11 @@ void GetShipsClampedTo(Ship *clampedto,GrowSelection *clampedships)
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
-        if (ship->clampInfo)
+        if (ship->guidance.clampInfo)
         {
-            if ((ship->clampInfo->host == (SpaceObjRotImpTarg *)clampedto) && (!ShipInSelection(singlePlayerGameInfo.ShipsToHyperspace.selection,ship)))
+            if ((ship->guidance.clampInfo->host == &clampedto->targetable) && (!ShipInSelection(singlePlayerGameInfo.ShipsToHyperspace.selection,ship)))
             {
                 growSelectAddShip(clampedships,ship);
             }
@@ -1786,9 +1786,9 @@ void GetShipsClampedTo(Ship *clampedto,GrowSelection *clampedships)
     }
 }
 
-bool ShipAlreadyHyperspaceOut(Ship *ship)
+bool32 ShipAlreadyHyperspaceOut(Ship *ship)
 {
-    if ((ship->flags & SOF_Hyperspace) ||
+    if ((ship->header.flags & SOF_Hyperspace) ||
         ShipInSelection(singlePlayerGameInfo.ShipsToHyperspace.selection,ship))
     {
         return TRUE;
@@ -1816,26 +1816,25 @@ void spHyperspaceSelectionOut(SelectCommand *selection)
         ship = selection->ShipPtr[i];
         if (!ShipAlreadyHyperspaceOut(ship))
         {
-            if (ship->attributes & ATTRIBUTES_StartInHS)
+            if (ship->obj.attributes & ATTRIBUTES_StartInHS)
             {
                 InstantlyHyperspaceOut(ship,defactoMothership);
-                bitClear(ship->attributes, ATTRIBUTES_StartInHS);
+                bitClear(ship->obj.attributes, ATTRIBUTES_StartInHS);
             }
             else
             {
                 CalculateHyperspaceTimeForShip(ship,defactoMothership);
                 ship->shipSinglePlayerGameInfo->timeToHyperspace += spHyperspaceDelay;
-                if(ship->clampInfo != NULL)
+                if(ship->guidance.clampInfo != NULL)
                 {
                     //ship is clamped to another ship...
-                    if(ship->clampInfo->host->objtype == OBJ_ShipType)
-                    {
-                        if( ((Ship *)ship->clampInfo->host)->specialFlags & SPECIAL_Hyperspacing)
-                        {
-                            //host has been told to hyperspace
-                            //so lets set the clamped ships hyperspace time, to the same time as its hose
+                    if (ship->guidance.clampInfo->host->header.objtype == OBJ_ShipType) {
+                        Ship* clampHost = (Ship*)ship->guidance.clampInfo->host;
+                        if (clampHost->shipOrDerelict.specialFlags & SPECIAL_Hyperspacing) {
+                            // host has been told to hyperspace
+                            // so lets set the clamped ships hyperspace time, to the same time as its hose
                             ship->shipSinglePlayerGameInfo->timeToHyperspace =
-                                ((Ship *)ship->clampInfo->host)->shipSinglePlayerGameInfo->timeToHyperspace;
+                                clampHost->shipSinglePlayerGameInfo->timeToHyperspace;
                         }
                     }
                 }
@@ -1886,7 +1885,7 @@ void spHyperspaceSelectionOutStatic(SelectCommand *selection)
                 spHyperspaceSelectionOutStatic(clampedShips.selection);
             }
             growSelectClose(&clampedShips);
-            if (ship->attributes & ATTRIBUTES_StartInHS)
+            if (ship->obj.attributes & ATTRIBUTES_StartInHS)
             {
                 InstantlyHyperspaceOut(ship,defactoMothership);
             }
@@ -1958,7 +1957,7 @@ void singlePlayerInit(void)
 
 static udword spLockoutFlags = 0;
 
-void spMainScreen()
+void spMainScreen(void)
 {
     if (smSensorsActive)
     {
@@ -2004,7 +2003,7 @@ void spMainScreenAndLockout(udword flags)
     spLockout(flags);
 }
 
-void spUnlockout()
+void spUnlockout(void)
 {
 //comment out the rest of this function to use NIS debugging keys
     smSensorsDisable = FALSE;
@@ -2106,7 +2105,7 @@ void spTaskBarHyperspaceCB(struct taskbutton *button, ubyte *userData)
     spHyperspaceButtonPushed();
 }
 
-void singlePlayerPostInit(bool loadingSaveGame)
+void singlePlayerPostInit(bool32 loadingSaveGame)
 {
     if (!loadingSaveGame)
     {
@@ -2171,7 +2170,7 @@ void singlePlayerLevelLoaded(void)
     // need to fix up the mission sequence index to match the currentMission
     singlePlayerCurrentMissionIndex
         = convertMissionToSequenceIndex(spGetCurrentMission());
-
+    
     if (spGetCurrentMission() == MISSION_10_SUPER_NOVA_STATION)
     {
         Node *objnode;
@@ -2182,11 +2181,11 @@ void singlePlayerLevelLoaded(void)
         {
             ship = (Ship *)listGetStructOfNode(objnode);
             objnode = objnode->next;
-            dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+            dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
             if ((ship->playerowner->playerIndex == 1) && (ship->shiptype == Carrier))
             {
-                bitSet(ship->specialFlags2,SPECIAL_2_DontPlowThroughEnemyShips);
+                bitSet(ship->shipOrDerelict.specialFlags2,SPECIAL_2_DontPlowThroughEnemyShips);
             }
         }
     }
@@ -2202,7 +2201,7 @@ void CleanupDamageEffects(void)
     {
         insideShip = (InsideShip*)listGetStructOfNode(node);
         ship = insideShip->ship;
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
         node = node->next;
 
         dmgForgetEffects(ship);
@@ -2215,7 +2214,7 @@ void CleanupHyperspacingShip(Ship *ship)
     ship->shipSinglePlayerGameInfo->shipHyperspaceState = SHIPHYPERSPACE_NONE;
 }
 
-void CleanupHyperspacingShipsThatDidntHyperspace()
+void CleanupHyperspacingShipsThatDidntHyperspace(void)
 {
     Node *objnode;
     Ship *ship;
@@ -2225,9 +2224,9 @@ void CleanupHyperspacingShipsThatDidntHyperspace()
     {
         ship = (Ship *)listGetStructOfNode(objnode);
         objnode = objnode->next;
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
-        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && !(ship->flags & SOF_Disabled))
+        if (allianceIsShipAlly(ship,universe.curPlayerPtr) && !(ship->header.flags & SOF_Disabled))
         {
             if (ShipCanMakeHyperspace(ship))
             {
@@ -2237,7 +2236,7 @@ void CleanupHyperspacingShipsThatDidntHyperspace()
     }
 }
 
-void CleanupHyperspacingShips(bool FreeShips,bool cleanupAllPlayersShips)
+void CleanupHyperspacingShips(bool32 FreeShips,bool32 cleanupAllPlayersShips)
 {
     InsideShip *insideShip;
     Ship *ship;
@@ -2248,7 +2247,7 @@ void CleanupHyperspacingShips(bool FreeShips,bool cleanupAllPlayersShips)
     {
         insideShip = (InsideShip *)listGetStructOfNode(node);
         ship = insideShip->ship;
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
         deletenode = node;
         node = node->next;
 
@@ -2287,7 +2286,7 @@ void singlePlayerShipDied(Ship *ship)
         {
             insideShip = (InsideShip *)listGetStructOfNode(node);
             checkship = insideShip->ship;
-            dbgAssertOrIgnore(checkship->objtype == OBJ_ShipType);
+            dbgAssertOrIgnore(checkship->header.objtype == OBJ_ShipType);
 
             if (checkship == ship)
             {
@@ -2343,9 +2342,9 @@ void singlePlayerGameCleanup(void)
     }
 }
 
-void UpdateMidLevelHyperspacingShips()
+void UpdateMidLevelHyperspacingShips(void)
 {
-    bool addedShipToHyperspace = FALSE;
+    bool32 addedShipToHyperspace = FALSE;
     sdword i;
 
     // update any mid-level hyperspacing away ships
@@ -2373,10 +2372,10 @@ void UpdateMidLevelHyperspacingShips()
         {
             insideShip = (InsideShip *)listGetStructOfNode(node);
             ship = insideShip->ship;
-            dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+            dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
             nextnode = node->next;
 
-            if ((ship->attributes & ATTRIBUTES_DeleteAfterHSOut) && (ship->flags & SOF_Hyperspace))
+            if ((ship->obj.attributes & ATTRIBUTES_DeleteAfterHSOut) && (ship->header.flags & SOF_Hyperspace))
             {
                 ship->howDidIDie = DEATH_Left_Behind_At_Hyperspace;
                 univDeleteWipeInsideShipOutOfExistence(ship);   // will wipe out of ShipsInHyperspace list
@@ -2396,7 +2395,7 @@ void UpdateMidLevelHyperspacingShips()
     }
 }
 
-void singlePlayerGameUpdate()
+void singlePlayerGameUpdate(void)
 {
     AIVar *tgui;
     AIVar *nisVariable = aivarFindAnyFSM("PlayNis");
@@ -2412,7 +2411,7 @@ void singlePlayerGameUpdate()
         {
             hvector startpoint;
             char *nis, *script;
-            bool centre;
+            bool32 centre;
 
             GetStartPointPlayer(&startpoint);
             singlePlayerNISNamesGet(&nis, &script, &centre, value);
@@ -2500,7 +2499,7 @@ void singlePlayerGameUpdate()
         case HYPERSPACE_SHIPSLEAVING:
             if (singlePlayerGameInfo.hyperspaceSubState == FOCUSING_ON_MOTHERSHIP)
             {
-                bool shipsoriented = OrientHyperspacingShips();
+                bool32 shipsoriented = OrientHyperspacingShips();
                 if ((universe.totaltimeelapsed >= singlePlayerGameInfo.hyperspaceTimeStamp) && (shipsoriented))
                 {
                     CalculateHyperspaceTimesForShips();
@@ -2542,8 +2541,8 @@ void singlePlayerGameUpdate()
                     //{
                     //    Ship* mo = universe.curPlayerPtr->PlayerMothership;
 //                        spSavedCamera = universe.mainCameraCommand.currentCameraStack->remembercam;
-  //                      vecSubFrom(spSavedCamera.eyeposition, mo->posinfo.position);
-    //                    vecSubFrom(spSavedCamera.lookatpoint, mo->posinfo.position);
+  //                      vecSubFrom(spSavedCamera.eyeposition, mo->obj.posinfo.position);
+    //                    vecSubFrom(spSavedCamera.lookatpoint, mo->obj.posinfo.position);
                         //spSavedCameraYet = TRUE;
                     //}
                 }
@@ -2563,7 +2562,7 @@ void singlePlayerGameUpdate()
                     {
                         animAviPlay(spGetCurrentMission(), spGetNextMission());
                     }
-
+                    
 // was: HW_COMPUTER_GAMING_WORLD_DEMO but the standard demo
 // had a short single player campaign surely? If not get rid of this
 #ifdef HW_GAME_DEMO
@@ -2653,7 +2652,7 @@ void singlePlayerGameUpdate()
                 {
                     hvector startpoint;
                     char *nis, *script;
-                    bool centre;
+                    bool32 centre;
 
                     GetStartPointPlayer(&startpoint);
                     singlePlayerNISNamesGet(&nis, &script, &centre, singlePlayerGameInfo.onLoadPlayNIS);
@@ -2679,7 +2678,7 @@ hyperspacefailed:
                 singlePlayerGameInfo.hyperspaceFails = FALSE;
             }
             break;
-
+            
         default:
             break;
     }
@@ -2704,7 +2703,7 @@ static void SetOnMissionCompleteInfo(char *directory,char *field,void *dataToFil
     }
 }
 
-void DeleteAllRemainingShips()
+void DeleteAllRemainingShips(void)
 {
     Ship *ship;
     Node *node = universe.ShipList.head;
@@ -2720,7 +2719,7 @@ void DeleteAllRemainingShips()
     }
 }
 
-void DeleteAnyMidLevelHyperspacingShips()
+void DeleteAnyMidLevelHyperspacingShips(void)
 {
     Node *node = singlePlayerGameInfo.ShipsInHyperspace.head;
     Node *nextnode;
@@ -2731,7 +2730,7 @@ void DeleteAnyMidLevelHyperspacingShips()
     {
         insideShip = (InsideShip *)listGetStructOfNode(node);
         ship = insideShip->ship;
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
         nextnode = node->next;
 
         if (ship->shipSinglePlayerGameInfo->midlevelHyperspaceOut)
@@ -2846,7 +2845,7 @@ Ship *FindPlayersMothership(Player *player)
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (ship->playerowner == player)
         {
@@ -2875,7 +2874,7 @@ SelectCommand *GetAllPlayersShipsExceptMothership(Player *player)
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (ship->playerowner == player)
         {
@@ -2901,9 +2900,9 @@ udword spOldMissionNumber(MissionEnum missionEnum)
 
     if (missionEnum == MISSION_5B_TURANIC_RAIDER_PLANETOID)
     {
-        oldMissionValue = (udword) MISSION_5_GREAT_WASTELANDS_REVENGE;
+        oldMissionValue = (udword) MISSION_5_GREAT_WASTELANDS_REVENGE;  
     }
-
+    
     return oldMissionValue;
 }
 
@@ -2957,7 +2956,7 @@ void *WatchFunctionAddress(MissionEnum mission)
         case MISSION_15_CHAPEL_PERILOUS:           return &Watch_Mission15;
         case MISSION_16_HIIGARA:                   return &Watch_Mission16;
         case MISSION_TUTORIAL:                     return &Watch_Tutorial1;
-
+        
         default:
             break;
     }
@@ -2966,8 +2965,7 @@ void *WatchFunctionAddress(MissionEnum mission)
 }
 
 /* Get the proper FSM function list for the given mission index. */
-const void **FunctionListAddress(MissionEnum mission)
-{
+void const** FunctionListAddress(MissionEnum mission) {
     switch (mission)
     {
         case MISSION_1_KHARAK_SYSTEM:              return Mission01_FunctionPointers;
@@ -2988,7 +2986,7 @@ const void **FunctionListAddress(MissionEnum mission)
         case MISSION_15_CHAPEL_PERILOUS:           return Mission15_FunctionPointers;
         case MISSION_16_HIIGARA:                   return Mission16_FunctionPointers;
         case MISSION_TUTORIAL:                     return Tutorial1_FunctionPointers;
-
+        
         default:
             break;
     }
@@ -3019,7 +3017,7 @@ udword FunctionListSize(MissionEnum mission)
         case MISSION_15_CHAPEL_PERILOUS:           return Mission15_FunctionPointerCount;
         case MISSION_16_HIIGARA:                   return Mission16_FunctionPointerCount;
         case MISSION_TUTORIAL:                     return Tutorial1_FunctionPointerCount;
-
+        
         default:
             break;
     }
@@ -3045,15 +3043,14 @@ KASWatchFunction MissionEnumToWatchFunction(MissionEnum mission)
 {
     dbgAssertOrIgnore(mission >= MISSION_ENUM_NOT_INITIALISED);
     dbgAssertOrIgnore(mission <  NUMBER_SINGLEPLAYER_MISSIONS);
-
+    
     return WatchFunctionAddress(mission);
 }
 
-const void** MissionEnumToFunctionList(MissionEnum mission)
-{
+void const** MissionEnumToFunctionList(MissionEnum mission) {
     dbgAssertOrIgnore(mission >= MISSION_ENUM_NOT_INITIALISED);
     dbgAssertOrIgnore(mission <  NUMBER_SINGLEPLAYER_MISSIONS);
-
+    
     return FunctionListAddress(mission);
 }
 
@@ -3144,7 +3141,7 @@ nisletnames nisletNames[NUMBER_SINGLEPLAYER_MISSIONS] =
     { { NIS_PATH"m15a", NIS_PATH"m15b", NULL           }, { FALSE, FALSE, FALSE } },
     { { NIS_PATH"m14a", NULL,           NULL           }, { TRUE,  FALSE, FALSE } },
     { { NIS_PATH"m16a", NIS_PATH"m16a", NIS_PATH"m16a" }, { FALSE, FALSE, TRUE  } },
-
+    
     { { NULL,           NULL,           NULL           }, { FALSE, FALSE, FALSE } },
 };
 
@@ -3153,15 +3150,15 @@ bool8 nisPlayRelativeToMothership[NUMBER_SINGLEPLAYER_NIS] =
     FALSE,
     TRUE,
     TRUE,
-
+    
     TRUE,
     TRUE,
     TRUE,
-
+    
     TRUE,
     TRUE,
     TRUE,
-
+    
     TRUE,
     TRUE,
     TRUE
@@ -3169,7 +3166,7 @@ bool8 nisPlayRelativeToMothership[NUMBER_SINGLEPLAYER_NIS] =
 
 void singlePlayerNisStoppedCB(void)
 {
-    bool savefirstlevel = FALSE;
+    bool32 savefirstlevel = FALSE;
     AIVar *var;
     char bufferstr[30];
 
@@ -3239,7 +3236,7 @@ void singlePlayerNisStoppedCB(void)
                   centreMothership - TRUE if the NIS is to be centred about player's mothership
     Return      : void
 ----------------------------------------------------------------------------*/
-void singlePlayerNISNamesGet(char **nisname, char **scriptname, bool *centreMothership, sdword nisNumber)
+void singlePlayerNISNamesGet(char **nisname, char **scriptname, bool32 *centreMothership, sdword nisNumber)
 {
     singlePlayerNisNumber = nisNumber;
     nisNumber--;
@@ -3257,7 +3254,7 @@ void singlePlayerNISNamesGet(char **nisname, char **scriptname, bool *centreMoth
         *scriptname = nisR2Names[nisNumber][1];
     }
     singlePlayerNISName = *nisname;
-    *centreMothership = (bool)nisPlayRelativeToMothership[nisNumber];
+    *centreMothership = (bool32)nisPlayRelativeToMothership[nisNumber];
 }
 
 /*-----------------------------------------------------------------------------
@@ -3269,7 +3266,7 @@ void singlePlayerNISNamesGet(char **nisname, char **scriptname, bool *centreMoth
                   scriptname - name of nis script file
     Return      : TRUE if the NIS can be played properly
 ----------------------------------------------------------------------------*/
-bool singlePlayerNISletNamesGet(char **nisname, char **scriptname, sdword nisletNumber)
+bool32 singlePlayerNISletNamesGet(char **nisname, char **scriptname, sdword nisletNumber)
 {
     sdword missionNumber, insertNumber;
     static char nisFileName[16];
@@ -3331,7 +3328,7 @@ bool singlePlayerNISletNamesGet(char **nisname, char **scriptname, sdword nislet
     Outputs     :
     Return      : void
 ----------------------------------------------------------------------------*/
-void singlePlayerStartNis(char *nisname, char *scriptname, bool centreMothership, hvector *positionAndAngle)
+void singlePlayerStartNis(char *nisname, char *scriptname, bool32 centreMothership, hvector *positionAndAngle)
 {
     matrix thisIdentityMatrix;
     vector position;
@@ -3342,7 +3339,7 @@ void singlePlayerStartNis(char *nisname, char *scriptname, bool centreMothership
     matrix motherMatrix;
     vector tempvec;
     Ship *nisCentreShip = NULL;
-    bool centreShipFound = FALSE;
+    bool32 centreShipFound = FALSE;
     GrowSelection *nisSelection;
     ShipRace raceOfCentreShip = R1;
     ShipType typeOfCentreShip = ShipType_Uninitialized;
@@ -3400,10 +3397,10 @@ void singlePlayerStartNis(char *nisname, char *scriptname, bool centreMothership
         real32 cross;
 
         centreShipFound = nisShipStartPosition(&motherVector, &motherMatrix, thisNisHeader, raceOfCentreShip, typeOfCentreShip, instanceOfCentreShip);
-        position = nisCentreShip->posinfo.position;
+        position = nisCentreShip->obj.posinfo.position;
         //to get the ships rotation abouts Z, get it's heading on the XY plane,
         //cross it with a 'normal' (zero degree) vector and check sign of Y to determine what to do with cross product
-        matGetVectFromMatrixCol3(heading, nisCentreShip->rotinfo.coordsys);
+        matGetVectFromMatrixCol3(heading, nisCentreShip->rotatable.rotinfo.coordsys);
         heading.z = 0;
         vecNormalize(&heading);
         cross = vecDotProduct(heading, normal);
@@ -3434,7 +3431,7 @@ void singlePlayerStartNis(char *nisname, char *scriptname, bool centreMothership
 //        matMultiplyMatByMat(&thisIdentityMatrix,&motherMatrix,&IdentityMatrix);
 //        matTranspose(&thisIdentityMatrix);
         matCopyAndTranspose(&motherMatrix, &thisIdentityMatrix);
-        matMultiplyMatByMat(&nisMatrix,&nisCentreShip->rotinfo.coordsys,&thisIdentityMatrix);
+        matMultiplyMatByMat(&nisMatrix,&nisCentreShip->rotatable.rotinfo.coordsys,&thisIdentityMatrix);
 
         matMultiplyMatByVec(&tempvec,&nisMatrix,&motherVector);
         vecSubFrom(position,tempvec);
@@ -3464,18 +3461,18 @@ void RotatePlayersFleetAbout(Player *player,vector about,real32 deg)
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (ship->playerowner == player)
         {
-            vecSub(position,ship->posinfo.position,about);
+            vecSub(position,ship->obj.posinfo.position,about);
 
             matMakeRotAboutZ(&rotzmat,(real32)cos(rot),(real32)sin(rot));
 
             matMultiplyMatByVec(&rotatedposition,&rotzmat,&position);
-            vecAdd(ship->posinfo.position,about,rotatedposition);
+            vecAdd(ship->obj.posinfo.position,about,rotatedposition);
 
-            univRotateObjYaw((SpaceObjRot *)ship,rot);
+            univRotateObjYaw(&ship->rotatable,rot);
         }
 
         objnode = objnode->next;
@@ -3497,7 +3494,7 @@ void FindShipsOfShipTypeOfPlayer(GrowSelection *growselect,ShipType shiptype,Pla
     for (node = universe.ShipList.head; node != NULL; node = node->next)
     {
         ship = (Ship *)listGetStructOfNode(node);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if ((ship->playerowner == player) && (ship->shiptype == shiptype))
         {
@@ -3509,7 +3506,7 @@ void FindShipsOfShipTypeOfPlayer(GrowSelection *growselect,ShipType shiptype,Pla
 
 #define MAXLINENEED 100
 
-sdword WarpToLevelEnabled()
+sdword WarpToLevelEnabled(void)
 {
     filehandle fh;
     char line[MAXLINENEED];
@@ -3584,7 +3581,7 @@ void WarpFleetStrengthCB(char *directory,char *field,void *dataToFillIn)
     }
 
     shipstatic = GetShipStaticInfo(shiptype,shiprace);
-    dbgAssertOrIgnore(bitTest(shipstatic->staticheader.infoFlags, IF_InfoLoaded));
+    dbgAssertOrIgnore(bitTest(shipstatic->common.infoFlags, IF_InfoLoaded));
 
     spFleetStr += (GetStrengthOfShipStatic(shipstatic)*num);
 }
@@ -3701,7 +3698,7 @@ void WarpInFleet(hvector *startPoint)
 
     ship = univAddShip(Mothership,universe.players[0].race,(vector *)startPoint,&universe.players[0],0);
     gameStatsAddShip(ship,0);
-    univRotateObjYaw((SpaceObjRot *)ship,DEG_TO_RAD(startPoint->w));
+    univRotateObjYaw(&ship->rotatable,DEG_TO_RAD(startPoint->w));
 
     // Update ship totals for player
     unitCapCreateShip(ship,player);
@@ -3734,62 +3731,62 @@ void singleHackResearchWarp(void)
         case MISSION_16_HIIGARA:
         case MISSION_15_CHAPEL_PERILOUS:
             PlayerAcquiredTechnology("HeavyGuns");
-
+        
         case MISSION_14_BRIDGE_OF_SIGHS:
             AllowPlayerToResearch("HeavyGuns");
             PlayerAcquiredTechnology("CloakDefenseFighter");
-
+        
         case MISSION_13_THE_KAROS_GRAVEYARD:
             PlayerAcquiredTechnology("MissileWeapons");
             AllowPlayerToResearch("CloakDefenseFighter");
-
+        
         case MISSION_12_GALACTIC_CORE:
             PlayerAcquiredTechnology("GravityWellGeneratorTech");
-
+        
         case MISSION_11_TENHAUSER_GATE:
             AllowPlayerToResearch("GravityWellGeneratorTech");
             PlayerAcquiredTechnology("ProximityDetector");
             PlayerAcquiredTechnology("RepairTech");
-
+        
         case MISSION_10_SUPER_NOVA_STATION:
             AllowPlayerToResearch("RepairTech");
             AllowPlayerToResearch("MissileWeapons");
-
+        
         case MISSION_9_SEA_OF_LOST_SOULS:
             PlayerAcquiredTechnology("DDDFDFGFTech");
             PlayerAcquiredTechnology("TargetingSystems");
-
+        
         case MISSION_8_THE_CATHEDRAL_OF_KADESH:
             AllowPlayerToResearch("TargetingSystems");
-
+        
         case MISSION_7_THE_GARDENS_OF_KADESH:
             AllowPlayerToResearch("DDDFDFGFTech");
             PlayerAcquiredTechnology("MassDrive1Mt");
             PlayerAcquiredTechnology("FireControl");
-
+            
         case MISSION_6_DIAMOND_SHOALS:
             PlayerAcquiredTechnology("PlasmaWeapons");
             AllowPlayerToResearch("MassDrive1Mt");
             AllowPlayerToResearch("FireControl");
-
+            
         case MISSION_5_GREAT_WASTELANDS_REVENGE:
         case MISSION_5B_TURANIC_RAIDER_PLANETOID:
             AllowPlayerToResearch("PlasmaWeapons");
             PlayerAcquiredTechnology("Chassis3");
             PlayerAcquiredTechnology("IonWeapons");
-
+            
         case MISSION_4_GREAT_WASTELANDS_TRADERS:
             PlayerAcquiredTechnology("MassDrive100Kt");
             AllowPlayerToResearch("Chassis3");
-
+            
         case MISSION_3_RETURN_TO_KHARAK:
             PlayerAcquiredTechnology("Chassis2");
             PlayerAcquiredTechnology("MediumGuns");
-
+            
         case MISSION_2_OUTSKIRTS_OF_KHARAK_SYSTEM:
             PlayerAcquiredTechnology("Chassis1");
             PlayerAcquiredTechnology("MassDrive10Kt");
-
+            
         case MISSION_1_KHARAK_SYSTEM:
             PlayerAcquiredTechnology("MassDrive1Kt");
             AllowPlayerToResearch("Chassis1");
@@ -3801,7 +3798,7 @@ void singlePlayerStartGame(void)
 {
     hvector startPoint;
     char *nis, *script;
-    bool centre;
+    bool32 centre;
 
     universe.players[1].resourceUnits = 0;
 
@@ -3848,7 +3845,7 @@ void singlePlayerStartGame(void)
     singlePlayerLevelLoaded();
     singlePlayerKasMissionStart(spGetCurrentMission());
     GetStartPointPlayer(&startPoint);
-
+    
     singlePlayerNISNamesGet(&nis, &script, &centre, spOldMissionNumber(spGetCurrentMission()));
     singlePlayerStartNis(nis, script, centre, &startPoint);
 }
@@ -3857,7 +3854,7 @@ void singlePlayerNextLevel(void)
 {
     hvector startnisAt = { 0.0f, 0.0f, 0.0f, 0.0f };
     char *nis, *script;
-    bool centre;
+    bool32 centre;
 
     if (spGetCurrentMission() == MISSION_16_HIIGARA)
     {
@@ -4029,7 +4026,7 @@ void spNISletTestAttempt(sdword index)
     Outputs     : position - position for the camera's eye point
     Return      : TRUE if the camera position could be computed, FALSE otherwise
 ----------------------------------------------------------------------------*/
-bool spFindCameraAttitude(vector *position)
+bool32 spFindCameraAttitude(vector *position)
 {
     hvector *hPosition = kasVectorPtrIfExists(SP_CAMERA_POINT_NAME);
 
@@ -4068,3 +4065,4 @@ void LoadSinglePlayerGame(void)
 
     LoadGrowSelectionAndFix(&singlePlayerGameInfo.ShipsToHyperspace);
 }
+

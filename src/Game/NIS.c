@@ -6,11 +6,11 @@
     Copyright Relic Entertainment, Inc.  All rights reserved.
 =============================================================================*/
 
+#include <stdio.h>
 #include "NIS.h"
 
 #include <ctype.h>
 #include <float.h>
-#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,22 +62,22 @@
     Data:
 =============================================================================*/
 extern regionhandle ghMainRegion;
-bool nisScreenStarted = FALSE;
+bool32 nisScreenStarted = FALSE;
 
-bool nisIsRunning = FALSE;
-bool nisCaptureCamera = FALSE;
-bool nisEnabled = TRUE;
+bool32 nisIsRunning = FALSE;
+bool32 nisCaptureCamera = FALSE;
+bool32 nisEnabled = TRUE;
 Camera *nisCamera = NULL;
 
 #if NIS_TIME_CONTROLS
 real32 nisPlayFactor = 1.0f;
 #endif
-bool nisPaused = FALSE;
+bool32 nisPaused = FALSE;
 
 #if NIS_PRINT_INFO
 char nisInfoString[256] = "";
-bool nisPrintInfo = FALSE;
-bool nisNoLockout = FALSE;
+bool32 nisPrintInfo = FALSE;
+bool32 nisNoLockout = FALSE;
 #endif
 
 //for scanning the script part of an NIS
@@ -208,8 +208,8 @@ real32 nisCurrentTime = REALlyBig;              //current time for subsequent ev
 nisheader *testHeader;
 nisplaying *testPlaying = 0;
 taskhandle nisTaskHandle;
-bool nisTaskToPause = FALSE;                    //task to be paused at end of loading
-bool nisTaskToResume = FALSE;                   //task to be resumed at end of loading
+bool32 nisTaskToPause = FALSE;                    //task to be paused at end of loading
+bool32 nisTaskToResume = FALSE;                   //task to be resumed at end of loading
 
 nisplaying *thisNisPlaying = NULL;
 nisheader *thisNisHeader = NULL;
@@ -232,7 +232,7 @@ real32 nisTextScrollDistance = 0.0f;
 //information for zooming the camera and fading in the scissor window
 real32 nisCameraCutTime = 0.0f;
 real32 nisCameraCutStage2 = -1.0f;
-bool nisCameraCutOut = FALSE;
+bool32 nisCameraCutOut = FALSE;
 tcb nisCameraParams[NIS_NCameraKeys] =
 {                                               //b-spline parameters
     {0.8f, 0.0f, 0.0f},
@@ -252,16 +252,16 @@ real32 nisScissorFade = 0.0f;                   //current fade amount (0..1)
 real32 nisBlackFade = 0.0f;                     //the current fade level (0 = normal, 1 = fully faded out)
 real32 nisBlackFadeDest = 0.0f;                 //what we're fading to
 real32 nisBlackFadeRate = 0.0f;                 //at what speed
-bool nisFullyScissored = FALSE;                 //is scissor fully opaque?
-bool bCameraFocussed;                           //set to TRUE if the camera was focussed on command of the script file
-bool bPerfectFocusComputed;                     //set to TRUE when nisBlendCameraEndPoint called
-bool nisSeeking = FALSE;                        //set to TRUE during seeks
-bool nisNewNISStarted = FALSE;                  //set to TRUE when a new NIS is started by an event
+bool32 nisFullyScissored = FALSE;                 //is scissor fully opaque?
+bool32 bCameraFocussed;                           //set to TRUE if the camera was focussed on command of the script file
+bool32 bPerfectFocusComputed;                     //set to TRUE when nisBlendCameraEndPoint called
+bool32 nisSeeking = FALSE;                        //set to TRUE during seeks
+bool32 nisNewNISStarted = FALSE;                  //set to TRUE when a new NIS is started by an event
 real32 nisPreviousCameraDistance = 10.0f;       //zoom distance of the camera when the NIS started
 
 //music playing stuffs.
 real32 nisPreviousSFXVolume, nisPreviousSpeechVolume, nisPreviousMusicVolume;
-bool nisMusicPlaying = FALSE;
+bool32 nisMusicPlaying = FALSE;
 //for pausing/hiding the universe
 bool8 nisUniversePause = FALSE;
 bool8 nisUniverseHidden = FALSE;
@@ -778,7 +778,7 @@ Ship *nisNewObjectCreate(nisplaying *NIS, sdword index, nisheader *header, space
         case Traders:
             race = path->race;
             /*
-            if (!(bitTest(GetShipStaticInfo(path->type,path->race)->staticheader.infoFlags, IF_InfoLoaded)))
+            if (!(bitTest(GetShipStaticInfo(path->type,path->race)->common.infoFlags, IF_InfoLoaded)))
             {
                 if (path->race == R1)       // try other race
                     race = R2;
@@ -788,21 +788,21 @@ Ship *nisNewObjectCreate(nisplaying *NIS, sdword index, nisheader *header, space
             */
             newShip = univAddShip(path->type, race,                                                //2 is flag to indicate no animation doctoring should occur
                  &startVector, &universe.players[((path->race == universe.players[0].race)) ? 0 : 1],2);//universe.curPlayerPtr);
-            newShip->health = REALlyBig;                   //by default, ships are invincible
+            newShip->targetable.health = REALlyBig;                   //by default, ships are invincible
             univAddObjToRenderList((SpaceObj *)newShip);
-            newShip->flags |= SOF_DontApplyPhysics | SOF_Selectable | SOF_Targetable;
+            newShip->header.flags |= SOF_DontApplyPhysics | SOF_Selectable | SOF_Targetable;
             break;
         case NSR_Asteroid:
             newShip = (Ship *)univAddAsteroid(path->type, &startVector);
-            newShip->health = REALlyBig;
+            newShip->targetable.health = REALlyBig;
             break;
         case NSR_DustCloud:
             newShip = (Ship *)univAddDustCloud(path->type, &startVector);
-            newShip->health = REALlyBig;
+            newShip->targetable.health = REALlyBig;
             break;
         case NSR_GasCloud:
             newShip = (Ship *)univAddGasCloud(path->type, &startVector);
-            newShip->health = REALlyBig;
+            newShip->targetable.health = REALlyBig;
             break;
         case NSR_Nebula:
 #if NIS_ERROR_CHECKING
@@ -811,28 +811,28 @@ Ship *nisNewObjectCreate(nisplaying *NIS, sdword index, nisheader *header, space
             break;
         case NSR_Derelict:
             newShip = (Ship *)univAddDerelict(path->type, &startVector);
-            newShip->health = REALlyBig;
+            newShip->targetable.health = REALlyBig;
             break;
         case NSR_Effect:
             newShip = (Ship *)memAlloc(sizeof(SpaceObjRot), "NISEffectSpaceObj", NonVolatile);
             memset(newShip, 0, sizeof(SpaceObjRot));
-            newShip->objtype = -1;
+            newShip->header.objtype = -1;
             break;
         case NSR_Generic:
             newShip = (Ship *)univAddDerelictByStatInfo(NUM_DERELICTTYPES, header->genericObject[path->type]->staticInfo, &startVector);
-            newShip->health = REALlyBig;
+            newShip->targetable.health = REALlyBig;
             break;
         case NSR_Missile:
             newShip = (Ship *)univAddMissile(path->type);   //type is really the race
             ((Missile *)newShip)->totallifetime = header->length;//missile should last the length of the NIS
-            newShip->posinfo.position = startVector;
+            newShip->obj.posinfo.position = startVector;
             break;
         default:;                                            //!!! add asteroids and other stuff
 #if NIS_ERROR_CHECKING
             dbgFatalf(DBG_Loc, "Undefined ship race for NIS spaceobj %d: %d.", index, path->race);
 #endif
     }
-    newShip->flags |= SOF_NISShip;
+    newShip->header.flags |= SOF_NISShip;
     if (path->nSamples == NIS_OneKeyframe)
     {                                                       //if only one keyframe in motion path
         //set the position and rotation of the object only once
@@ -841,15 +841,15 @@ Ship *nisNewObjectCreate(nisplaying *NIS, sdword index, nisheader *header, space
         xyzTemp.y = path->curve[0][NIS_FirstKeyFrame];
         xyzTemp.z = path->curve[1][NIS_FirstKeyFrame];
         matMultiplyMatByVec(&xyz, &NIS->nisMatrix, &xyzTemp);//multiply NIS world matrix
-        newShip->posinfo.position.x = position->x + xyz.x;
-        newShip->posinfo.position.y = position->y + xyz.y;
-        newShip->posinfo.position.z = position->z + xyz.z;
+        newShip->obj.posinfo.position.x = position->x + xyz.x;
+        newShip->obj.posinfo.position.y = position->y + xyz.y;
+        newShip->obj.posinfo.position.z = position->z + xyz.z;
 
         startVector.x = path->curve[3][NIS_FirstKeyFrame];
         startVector.y = path->curve[4][NIS_FirstKeyFrame];
         startVector.z = path->curve[5][NIS_FirstKeyFrame];
         nisShipEulerToMatrix(&tempCoordsys, &startVector);
-        matMultiplyMatByMat(&newShip->rotinfo.coordsys, &NIS->nisMatrix, &tempCoordsys);
+        matMultiplyMatByMat(&newShip->rotatable.rotinfo.coordsys, &NIS->nisMatrix, &tempCoordsys);
 
         univUpdateObjRotInfo((SpaceObjRot *)newShip);
 
@@ -1198,16 +1198,16 @@ void nisStop(nisplaying *NIS)
                 case Traders:
                     ship = (Ship *)NIS->objectsInMotion[index].spaceobj;
 
-                    ship->flags &= ~(SOF_DontApplyPhysics);
+                    ship->header.flags &= ~(SOF_DontApplyPhysics);
                     if (!bitTest(NIS->objectsInMotion[index].flags, OMF_KeepOnMoving))
                     {                                       //if we should stop this ship
-                        vecZeroVector(ship->posinfo.velocity);
-                        vecZeroVector(ship->posinfo.force);
-                        vecZeroVector(ship->rotinfo.torque);
-                        vecZeroVector(ship->rotinfo.rotspeed);
-                        SET_MOVING_IMMOBILE(ship->posinfo.isMoving);
+                        vecZeroVector(ship->obj.posinfo.velocity);
+                        vecZeroVector(ship->obj.posinfo.force);
+                        vecZeroVector(ship->rotatable.rotinfo.torque);
+                        vecZeroVector(ship->rotatable.rotinfo.rotspeed);
+                        SET_MOVING_IMMOBILE(ship->obj.posinfo.isMoving);
                     }
-                    ship->health = ship->staticinfo->maxhealth; //make it 'vincible'
+                    ship->targetable.health = ship->staticinfo->health.maxhealth; //make it 'vincible'
 
                     unitCapEnable();
                     unitCapCreateShip(ship,ship->playerowner);
@@ -1218,25 +1218,25 @@ void nisStop(nisplaying *NIS)
                 case NSR_GasCloud:
                     ship = (Ship *)NIS->objectsInMotion[index].spaceobj;
 
-                    ship->flags &= ~(SOF_DontApplyPhysics | SOF_NISShip);
-                    vecZeroVector(ship->posinfo.velocity);
-                    SET_MOVING_IMMOBILE(ship->posinfo.isMoving);
+                    ship->header.flags &= ~(SOF_DontApplyPhysics | SOF_NISShip);
+                    vecZeroVector(ship->obj.posinfo.velocity);
+                    SET_MOVING_IMMOBILE(ship->obj.posinfo.isMoving);
                     ship = NULL;
                     break;
                 case NSR_Derelict:
                     derelict = (Derelict *)NIS->objectsInMotion[index].spaceobj;
-                    derelict->health = derelict->staticinfo->maxhealth;//make it 'vincible'
-                    derelict->flags &= ~(SOF_DontApplyPhysics | SOF_NISShip);
-                    vecZeroVector(derelict->posinfo.velocity);
-                    SET_MOVING_IMMOBILE(derelict->posinfo.isMoving);
+                    derelict->targetable.health = derelict->staticinfo->health.maxhealth;//make it 'vincible'
+                    derelict->header.flags &= ~(SOF_DontApplyPhysics | SOF_NISShip);
+                    vecZeroVector(derelict->obj.posinfo.velocity);
+                    SET_MOVING_IMMOBILE(derelict->obj.posinfo.isMoving);
                     ship = NULL;
                     break;
                 case NSR_Effect:
                     ship = (Ship *)NIS->objectsInMotion[index].spaceobj;
 
-                    ship->flags &= ~(SOF_DontApplyPhysics | SOF_NISShip);
-                    vecZeroVector(ship->posinfo.velocity);
-                    SET_MOVING_IMMOBILE(ship->posinfo.isMoving);
+                    ship->header.flags &= ~(SOF_DontApplyPhysics | SOF_NISShip);
+                    vecZeroVector(ship->obj.posinfo.velocity);
+                    SET_MOVING_IMMOBILE(ship->obj.posinfo.isMoving);
                     ship = NULL;
                     break;
 #if NIS_ERROR_CHECKING
@@ -1246,7 +1246,7 @@ void nisStop(nisplaying *NIS)
             }
             if (ship != NULL)
             {
-                bitClear(ship->flags, SOF_NISShip);
+                bitClear(ship->header.flags, SOF_NISShip);
             }
         }
         else
@@ -1446,7 +1446,7 @@ void nisSeek(nisplaying *NIS, real32 seekTime)
     Ship *newShip = NULL;
     vector position, startVector;
     real32 seekAmount = 0.0;
-    bool seekRelative;
+    bool32 seekRelative;
     splinecurve *curve;
 /*
     vector xyz, xyzTemp, rot;
@@ -1503,14 +1503,14 @@ void nisSeek(nisplaying *NIS, real32 seekTime)
 
             if (currentPos[j] != REALlyBig)
             {                                               //seek to the current position
-                newShip->posinfo.position.x = position.x - currentPos[2];
-                newShip->posinfo.position.y = position.y + currentPos[0];
-                newShip->posinfo.position.z = position.z + currentPos[1];
+                newShip->obj.posinfo.position.x = position.x - currentPos[2];
+                newShip->obj.posinfo.position.y = position.y + currentPos[0];
+                newShip->obj.posinfo.position.z = position.z + currentPos[1];
 
                 startVector.x = currentPos[3];
                 startVector.y = currentPos[4];
                 startVector.z = currentPos[5];
-                nisShipEulerToMatrix(&newShip->rotinfo.coordsys, &startVector);
+                nisShipEulerToMatrix(&newShip->rotatable.rotinfo.coordsys, &startVector);
 
                 univUpdateObjRotInfo((SpaceObjRot *)newShip);
             }
@@ -1627,13 +1627,13 @@ void nisObjectHierarchyMatrixCompute(objectmotion *paths, sdword index, matrix *
     if (paths[index].parentIndex != -1)
     {
         nisObjectHierarchyMatrixCompute(paths, paths[index].parentIndex, &temp, &tempVec);
-        matMultiplyMatByMat(mat, &paths[index].spaceobj->rotinfo.coordsys, &temp);
-        vecAdd(*vec, paths[index].spaceobj->posinfo.position, tempVec);
+        matMultiplyMatByMat(mat, &paths[index].spaceobj->rotatable.rotinfo.coordsys, &temp);
+        vecAdd(*vec, paths[index].spaceobj->obj.posinfo.position, tempVec);
     }
     else
     {
-        *mat = paths[index].spaceobj->rotinfo.coordsys;
-        *vec = paths[index].spaceobj->posinfo.position;
+        *mat = paths[index].spaceobj->rotatable.rotinfo.coordsys;
+        *vec = paths[index].spaceobj->obj.posinfo.position;
     }
 }
 
@@ -1644,7 +1644,7 @@ void nisObjectHierarchyMatrixCompute(objectmotion *paths, sdword index, matrix *
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void nisPause(bool bPause)
+void nisPause(bool32 bPause)
 {
     nisPaused = bPause;
 }
@@ -1793,14 +1793,14 @@ real32 nisUpdate(nisplaying *NIS, real32 timeElapsed)
         }
         if (path->curve[0] == NULL)
         {                                                   //if NULL motion path or NULL object
-            SET_MOVING_IMMOBILE(path->spaceobj->posinfo.isMoving);
+            SET_MOVING_IMMOBILE(path->spaceobj->obj.posinfo.isMoving);
             continue;                                       //leave this object where it was
         }
         xyz.x = bsCurveUpdate(path->curve[0], timeElapsed); //update the first curve
         //this chunk of code checks if the NIS loops
         if (xyz.x == REALlyBig)                             //if curve ends
         {                                                   //(all curves should end at same time)
-            SET_MOVING_IMMOBILE(path->spaceobj->posinfo.isMoving);
+            SET_MOVING_IMMOBILE(path->spaceobj->obj.posinfo.isMoving);
             continue;                                       //don't update this one anymore
         }
         //get rest of motion path
@@ -1815,51 +1815,52 @@ real32 nisUpdate(nisplaying *NIS, real32 timeElapsed)
         nisShipEulerToMatrix(&tempCoordsys, &rot);          //multiply NIS world matrix
         matMultiplyMatByMat(&coordsys, &NIS->nisMatrix, &tempCoordsys);
         //stuff the new coordinate system and position into the spaceobj
-        lastPos = path->spaceobj->posinfo.position;
+        lastPos = path->spaceobj->obj.posinfo.position;
         //object position:-Z, X, Y (UZI position mode 33)
         xyzTemp.x = -xyz.z;
         xyzTemp.y = xyz.x;
         xyzTemp.z = xyz.y;
         matMultiplyMatByVec(&xyz, &NIS->nisMatrix, &xyzTemp);//multiply NIS world matrix
-        path->spaceobj->posinfo.position.x = nisPos.x + xyz.x;
-        path->spaceobj->posinfo.position.y = nisPos.y + xyz.y;
-        path->spaceobj->posinfo.position.z = nisPos.z + xyz.z;
-        path->spaceobj->rotinfo.coordsys = coordsys;        //set new object coordinate system
+        path->spaceobj->obj.posinfo.position.x = nisPos.x + xyz.x;
+        path->spaceobj->obj.posinfo.position.y = nisPos.y + xyz.y;
+        path->spaceobj->obj.posinfo.position.z = nisPos.z + xyz.z;
+        path->spaceobj->rotatable.rotinfo.coordsys = coordsys;        //set new object coordinate system
 
         //get velocity of ship
-        vecSub(tempVect, path->spaceobj->posinfo.position, lastPos);
+        vecSub(tempVect, path->spaceobj->obj.posinfo.position, lastPos);
         //kill the trails if the ship has jumped to new queue point
-        if (path->spaceobj->objtype == OBJ_ShipType &&
+        if (path->spaceobj->header.objtype == OBJ_ShipType &&
             getVectDistSloppy(tempVect) >= NIS_JumpDistance)
         {
+            Ship* ship = (Ship*)path->spaceobj;
             for (j = 0; j < MAX_NUM_TRAILS; j++)
             {
-                if (((Ship*)path->spaceobj)->trail[j] != NULL)
+                if (ship->trail[j] != NULL)
                 {
-                    trailZeroLength(((Ship*)path->spaceobj)->trail[j]);
+                    trailZeroLength(ship->trail[j]);
                 }
             }
         }
         //cap the velocity vector of the ship
-        if (ABS(tempVect.x) + ABS(tempVect.y) + ABS(tempVect.z) > 0.0f)
+        if (ABS(tempVect.x) + ABS(tempVect.y) + ABS(tempVect.z) > 0.0001f) // only mark object as moving if it's actually moving in a "meaningful" quantity
         {
             if (NIS->header->objectPath[index].type < NUM_RACES)
             {
-                vecCapVector(&tempVect, ((Ship *)path->spaceobj)->staticinfo->staticheader.maxvelocity);
+                vecCapVector(&tempVect, path->spaceobj->obj.staticinfo->maxvelocity);
             }
-            SET_MOVING_LINEARLY(path->spaceobj->posinfo.isMoving);
+            SET_MOVING_LINEARLY(path->spaceobj->obj.posinfo.isMoving);
         }
         else
         {
-            SET_MOVING_IMMOBILE(path->spaceobj->posinfo.isMoving);
+            SET_MOVING_IMMOBILE(path->spaceobj->obj.posinfo.isMoving);
         }
-        path->spaceobj->posinfo.velocity = tempVect;
-        if (path->spaceobj->flags & SOF_Rotatable)
+        path->spaceobj->obj.posinfo.velocity = tempVect;
+        if (path->spaceobj->header.flags & SOF_Rotatable)
         {
-            univUpdateObjRotInfo((SpaceObjRot *)path->spaceobj);
+            univUpdateObjRotInfo(&path->spaceobj->rotatable);
         }
 #if NIS_VERBOSE_LEVEL >= 4
-        dbgMessagef("NIS object at 0x%x at (%.2f, %.2f, %.2f) angles (%.2f, %.2f, %.2f).", path->spaceobj, path->spaceobj->posinfo.position.x, path->spaceobj->posinfo.position.y, path->spaceobj->posinfo.position.z, rot.x, rot.y, rot.z);
+        dbgMessagef("NIS object at 0x%x at (%.2f, %.2f, %.2f) angles (%.2f, %.2f, %.2f).", path->spaceobj, path->spaceobj->obj.posinfo.position.x, path->spaceobj->obj.posinfo.position.y, path->spaceobj->obj.posinfo.position.z, rot.x, rot.y, rot.z);
 #endif
     }
     for (index = 0; index < NIS->nCameras; index++)
@@ -1962,7 +1963,7 @@ real32 nisUpdate(nisplaying *NIS, real32 timeElapsed)
                 if ((Ship *)NIS->objectsInMotion[index].spaceobj == selSelected.ShipPtr[0])
                 {
                     strcat(nisInfoString, " Selected: '");
-                    if (NIS->objectsInMotion[index].spaceobj->objtype == OBJ_ShipType)
+                    if (NIS->objectsInMotion[index].spaceobj->header.objtype == OBJ_ShipType)
                     {                                       //if it's a ship
                         pString = NisRaceToStr(((Ship *)NIS->objectsInMotion[index].spaceobj)->shiprace);
                         if (pString != NULL)
@@ -2282,7 +2283,7 @@ void nisDeathAnything(nisplaying *NIS, nisevent *event)
         return;
     }
 
-    if (deadShip->objtype == OBJ_ShipType)
+    if (deadShip->header.objtype == OBJ_ShipType)
     {
         deleteShip = memAlloc(sizeof(DeleteShip),"DeleteShip",Pyrophoric);
         deleteShip->ship = deadShip;
@@ -2291,7 +2292,7 @@ void nisDeathAnything(nisplaying *NIS, nisevent *event)
     }
     else
     {
-        dbgAssertOrIgnore(deadShip->objtype == OBJ_DerelictType);
+        dbgAssertOrIgnore(deadShip->header.objtype == OBJ_DerelictType);
         AddDerelictToDeleteDerelictList((Derelict *)deadShip, event->param[0]);
     }
     bitSet(NIS->objectsInMotion[event->shipID].flags, OMF_ObjectDied);
@@ -2353,10 +2354,11 @@ void nisObjectShow(nisplaying *NIS, nisevent *event)
         {
             stat = (etgeffectstatic *)NIS->header->objectPath[event->shipID].type;
             univAddObjToRenderList(obj);                    //temp. add this object to render list
-            newEffect = etgEffectCreate(stat, obj, NULL, NULL, NULL, 1.0f, EAF_AllButNLips, 0);
+            dbgAssertOrIgnore(obj->header.objtype != OBJ_BulletType);
+            newEffect = etgEffectCreate(stat, (Ship *)obj, NULL, NULL, NULL, 1.0f, EAF_AllButNLips, 0);
             univRemoveObjFromRenderList(obj);               //don't leave this dummy object in the render list
             obj->staticinfo = (StaticInfo *)newEffect;      //store reference to effect in unused member of the spaceobj structure
-            bitSet(newEffect->flags, SOF_ForceVisible);     //NIS effects should always be on-screen so force them to be visible
+            bitSet(newEffect->header.flags, SOF_ForceVisible);     //NIS effects should always be on-screen so force them to be visible
         }
     }
     else
@@ -2371,8 +2373,8 @@ void nisObjectShow(nisplaying *NIS, nisevent *event)
             dbgMessagef("nisObjectShow: at time %.2f, object#%d is already visible.", event->time, event->shipID);
         }
 #endif
-        bitClear(obj->flags, SOF_Hide);                     //make sure it stays in render list
-        //bitSet(obj->flags, SOF_ForceVisible);
+        bitClear(obj->header.flags, SOF_Hide);                     //make sure it stays in render list
+        //bitSet(obj->header.flags, SOF_ForceVisible);
     }
 }
 void nisObjectHide(nisplaying *NIS, nisevent *event)
@@ -2388,7 +2390,7 @@ void nisObjectHide(nisplaying *NIS, nisevent *event)
             obj = (SpaceObj *)obj->staticinfo;              //this is where the effect pointer is stored.  It better not have deleted itself.
             etgEffectDelete((Effect *)obj);                 //delete the effect
             univRemoveObjFromRenderList(obj);               //remove from render list
-            listDeleteNode(&obj->objlink);                  //remove from object list
+            listDeleteNode(&obj->header.objlink);                  //remove from object list
         }
     }
     else
@@ -2403,18 +2405,18 @@ void nisObjectHide(nisplaying *NIS, nisevent *event)
             dbgMessagef("nisObjectHide: at time %.2f, object#%d is already hidden.", event->time, event->shipID);
         }
 #endif
-        bitSet(obj->flags, SOF_Hide);                       //make sure it stays out of render list
-        //bitClear(obj->flags, SOF_ForceVisible);
+        bitSet(obj->header.flags, SOF_Hide);                       //make sure it stays out of render list
+        //bitClear(obj->header.flags, SOF_ForceVisible);
     }
 }
 void nisInvincible(nisplaying *NIS, nisevent *event)
 {
-    ((Ship *)NIS->objectsInMotion[event->shipID].spaceobj)->health = REALlyBig;
+    ((Ship *)NIS->objectsInMotion[event->shipID].spaceobj)->targetable.health = REALlyBig;
 }
 void nisVincible(nisplaying *NIS, nisevent *event)
 {
     Ship *ship = (Ship *)NIS->objectsInMotion[event->shipID].spaceobj;
-    ship->health = ship->staticinfo->maxhealth;
+    ship->targetable.health = ship->staticinfo->health.maxhealth;
 }
 void nisSoundEvent(nisplaying *NIS, nisevent *event)
 {
@@ -2569,7 +2571,7 @@ void nisHideDerelict(nisplaying *NIS, nisevent *event)
                 }
                 else
                 {
-                    bitSet(derelict->flags, SOF_Hide);
+                    bitSet(derelict->header.flags, SOF_Hide);
                     if (univSpaceObjInRenderList((SpaceObj *)derelict))
                     {
                         univRemoveObjFromRenderList((SpaceObj *)derelict);
@@ -2584,7 +2586,7 @@ void nisHideDerelict(nisplaying *NIS, nisevent *event)
                 }
                 else
                 {
-                    bitClear(derelict->flags, SOF_Hide);
+                    bitClear(derelict->header.flags, SOF_Hide);
                 }
             }
             break;                                          //only process 1 derelict
@@ -2641,7 +2643,7 @@ void nisMinimumLOD(nisplaying *NIS, nisevent *event)
     Ship *goodShip;
 
     goodShip = (Ship *)NIS->objectsInMotion[event->shipID].spaceobj;
-    goodShip->staticinfo->staticheader.LOD->nLevels = event->param[0];
+    goodShip->staticinfo->common.LOD->nLevels = event->param[0];
 }
 
 void nisDamageLevel(nisplaying *NIS, nisevent *event)
@@ -2650,12 +2652,9 @@ void nisDamageLevel(nisplaying *NIS, nisevent *event)
     real32 health = SdwordToReal32(event->param[0]);
 
     goodShip = (Ship *)NIS->objectsInMotion[event->shipID].spaceobj;
-    goodShip->health = health * goodShip->staticinfo->maxhealth;
+    goodShip->targetable.health = health * goodShip->staticinfo->health.maxhealth;
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
 void nisRemainAtEnd(nisplaying *NIS, nisevent *event)
 {
     bitSet(NIS->objectsInMotion[event->shipID].flags, OMF_RemainAtEnd);
@@ -2664,7 +2663,7 @@ void nisRemainAtEnd(nisplaying *NIS, nisevent *event)
         char *str = (char *)event->param[0];
         Ship *ship = (Ship *)NIS->objectsInMotion[event->shipID].spaceobj;
         dbgAssertOrIgnore(strlen(str) > 0);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (singlePlayerGame)
         {
@@ -2675,9 +2674,6 @@ void nisRemainAtEnd(nisplaying *NIS, nisevent *event)
         event->param[0] = 0;
     }
 }
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 void nisCameraFOV(nisplaying *NIS, nisevent *event)
 {
@@ -2937,7 +2933,7 @@ void nisColorScheme(nisplaying *NIS, nisevent *event)
 {
     SpaceObjRotImp *goodShip = NIS->objectsInMotion[event->shipID].spaceobj;
 
-    switch (goodShip->objtype)
+    switch (goodShip->header.objtype)
     {
         case OBJ_ShipType:
             ((Ship *)goodShip)->colorScheme = event->param[0];
@@ -3154,7 +3150,7 @@ void nisTrailMove(nisplaying *NIS, nisevent *event)
     }
 */
     ship = (Ship *)NIS->objectsInMotion[event->shipID].spaceobj;
-    dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+    dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
     curve = NIS->objectsInMotion[event->shipID].curve;
     pointIndex = max(curve[0]->currentPoint + 1, 0);
     for (; pointIndex < curve[0]->nPoints - 1; pointIndex++)
@@ -3447,7 +3443,7 @@ void nisSoundEventSet(char *directory,char *field,void *dataToFillIn)
 {
     nisevent *event = nisNewEvent(NEO_SoundEvent);
     event->param[0] = event->param[1] = 0;
-    int param;
+    int param = event->param[0];
     sscanf(field, "%d", &param);
     event->param[0] = param;
 }
@@ -3514,7 +3510,7 @@ void nisSpeechEventSet(char *directory,char *field,void *dataToFillIn)
     event->param[0] = (udword)(sdword)evaluatedNumber;
     if (*nextString)
     {
-        int param;
+        int param = event->param[1];
         sscanf(nextString + 1, "%d", &param);
         event->param[1] = param;
     }
@@ -3523,11 +3519,11 @@ void nisSpeechEventSet(char *directory,char *field,void *dataToFillIn)
     {
         sscanf(actorString + strlen("ACTOR "), "%d", &actor);
         dbgAssertOrIgnore(actor > 0 && actor <= 3);
-        event->param[1] = actor << NIS_ActorShiftBits;
+        event->param[1] |= actor << NIS_ActorShiftBits;
     }
     else
     {
-        event->param[1] = NIS_ActorMask;
+        event->param[1] |= NIS_ActorMask;
     }
 }
 void nisFleetSpeechEventSet(char *directory,char *field,void *dataToFillIn)
@@ -3550,7 +3546,7 @@ void nisFleetSpeechEventSet(char *directory,char *field,void *dataToFillIn)
     event->param[0] = (udword)(sdword)evaluatedNumber;
     if (*nextString)
     {
-        int param;
+        int param = event->param[1];
         sscanf(nextString + 1, "%d", &param);
         event->param[1] = param;
     }
@@ -3575,14 +3571,12 @@ void nisAnimaticSpeechEventSet(char* directory, char* field, void* dataToFillIn)
     event->param[0] = (udword)(sdword)evaluatedNumber;
     if (*nextString)
     {
-        int param;
+        int param = event->param[1];
         sscanf(nextString + 1, "%d", &param);
         event->param[1] = param;
     }
 }
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
+
 void nisRemainAtEndSet(char *directory,char *field,void *dataToFillIn)
 {
     char optionalTeamName[50];
@@ -3601,14 +3595,11 @@ void nisRemainAtEndSet(char *directory,char *field,void *dataToFillIn)
         event->param[0] = 0;
     }
 }
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 void nisCameraFOVSet(char *directory,char *field,void *dataToFillIn)
 {
     nisevent *event = nisNewEvent(NEO_CameraFOV);
-    int param;
+    int param = event->param[0];
     scanf(field, "%d", &param);
     event->param[0] = param;
 }
@@ -4285,7 +4276,7 @@ void nisStaticOffSet(char *directory, char *field, void *dataToFillIn)
     nisevent *event = nisNewEventNoObject(NEO_StaticOff);
     sdword nScanned;
 
-    int param;
+    int param = event->param[0];
     nScanned = sscanf(field, "%d", &param);
     event->param[0] = param;
     dbgAssertOrIgnore(nScanned == 1);
@@ -4357,7 +4348,7 @@ void nisMinimumLODSet(char *directory, char *field, void *dataToFillIn)
     nisevent *event = nisNewEvent(NEO_MinimumLOD);
     sdword nScanned;
 
-    int param;
+    int param = event->param[0];
     nScanned = sscanf(field, "%d", &param);
     event->param[0] = param;
     dbgAssertOrIgnore(nScanned == 1);
@@ -4538,6 +4529,165 @@ sdword nisGenericObjectRegister(nisheader *header, char *name)
     return(header->nGenericObjects - 1);
 }
 
+
+#ifdef HW_PTR_64
+void nisLoadAndConvertTo64Bit(char *fileName, void** loadAddress)
+{
+    int i;
+    int j;
+
+    int loopvar;
+    int loopcount;
+
+    char oldFile[80];
+    char newFile[80];
+
+    nisheader_disk *oldHeader = NULL;
+    nisheader *newHeader = NULL;
+
+    spaceobjpath_disk *oldObjPath = NULL;
+    spaceobjpath *newObjPath = NULL;
+
+    camerapath_disk *oldCamPath = NULL;
+    camerapath *newCamPath = NULL;
+
+    memsize offset = 0;
+    memsize loopsize = 0;
+
+    ubyte *oldptr = NULL;
+    ubyte *newptr = NULL;
+    ubyte *oldbase = NULL;
+    ubyte *newbase = NULL;
+
+    int oldLength;
+    int newLength;
+
+    oldLength = fileLoadAlloc(fileName, (void **)&oldbase, NonVolatile);
+    //oldbase = fileloadalloc(oldFile, &oldLength, 0);
+
+    oldHeader = oldptr = oldbase;
+
+    newLength = 2 * oldLength;
+
+    newbase = memAlloc(2* oldLength, "nis 64bit conversion", 0);
+    //newbase = malloc(2 * oldLength);
+    newHeader = newbase;
+    newptr = (void *)newbase;
+
+    memset(newbase, 0, 2 * oldLength);
+
+    offset = 0;
+
+    strncpy(newHeader->identifier, oldHeader->identifier, 12);
+    newHeader->version = oldHeader->version;
+    newHeader->flags = oldHeader->flags;
+    newHeader->stringBlockLength = oldHeader->stringBlockLength;
+    newHeader->length = oldHeader->length;
+    newHeader->loop = oldHeader->loop;
+    newHeader->nObjectPaths = oldHeader->nObjectPaths;
+    newHeader->nCameraPaths = oldHeader->nCameraPaths;
+    newHeader->nLightPaths = oldHeader->nLightPaths;
+    newHeader->nEvents = oldHeader->nEvents;
+
+    offset += sizeof(nisheader);
+    newptr += sizeof(nisheader);
+
+    newHeader->objectPath = offset;
+
+    oldObjPath = (spaceobjpath_disk *)((ubyte *)oldHeader + sizeof(nisheader_disk));
+    newObjPath = (spaceobjpath *)newptr;
+
+    offset += sizeof(spaceobjpath) * newHeader->nObjectPaths;
+
+    newHeader->cameraPath = offset;
+
+    offset += sizeof(camerapath) * newHeader->nCameraPaths;
+    offset += sizeof(lightpath) * newHeader->nLightPaths;
+    offset += sizeof(nisevent) * newHeader->nEvents;
+
+    newptr = (void *)((memsize)newbase + offset);
+
+    //printf("offest of objects: %x -- %d:%d:%d:%d\n", offset, newHeader->nObjectPaths, newHeader->nCameraPaths,
+    //        newHeader->nLightPaths, newHeader->nEvents);
+
+    loopcount = newHeader->nObjectPaths;
+    for (loopvar = 0; loopvar < loopcount; loopvar++) {
+        newObjPath[loopvar].instance = (sdword)offset;
+        newObjPath[loopvar].type = oldObjPath[loopvar].type;
+        newObjPath[loopvar].parentIndex = oldObjPath[loopvar].parentIndex;
+        newObjPath[loopvar].race = oldObjPath[loopvar].race;
+        newObjPath[loopvar].nSamples = oldObjPath[loopvar].nSamples;
+        memcpy(newptr, oldptr + oldObjPath[loopvar].instance, 4 * oldObjPath[loopvar].nSamples);
+        offset += 4 * newObjPath[loopvar].nSamples;
+        newptr += 4 * newObjPath[loopvar].nSamples;
+        newObjPath[loopvar].timeOffset = oldObjPath[loopvar].timeOffset;
+
+        newObjPath[loopvar].times = offset;
+        memcpy(newptr, oldptr + oldObjPath[loopvar].times, 4 * oldObjPath[loopvar].nSamples);
+        offset += 4 * newObjPath[loopvar].nSamples;
+        newptr += 4 * newObjPath[loopvar].nSamples;
+
+        newObjPath[loopvar].parameters = offset;
+        memcpy(newptr, oldptr + oldObjPath[loopvar].parameters, sizeof(tcb) * oldObjPath[loopvar].nSamples);
+        offset += sizeof(tcb) * newObjPath[loopvar].nSamples;
+        newptr += sizeof(tcb) * newObjPath[loopvar].nSamples;
+
+        for (j = 0; j < 6; j++) {
+            newObjPath[loopvar].curve[j] = offset;
+            memcpy(newptr, oldptr + oldObjPath[loopvar].curve[j], sizeof(real32) * oldObjPath[loopvar].nSamples);
+            offset += sizeof(real32) * newObjPath[loopvar].nSamples;
+            newptr += sizeof(real32) * newObjPath[loopvar].nSamples;
+        }
+    }
+
+    //    newHeader->cameraPath = offset;
+
+    oldCamPath = (camerapath_disk *)&oldObjPath[loopvar]; // seqential objects!
+    newCamPath = (camerapath *)&newObjPath[loopvar];      // seqential objects!
+
+    loopcount = newHeader->nCameraPaths;
+    for (loopvar = 0; loopvar < loopcount; loopvar++) {
+        newCamPath[loopvar].oLength = (udword)offset;
+        memcpy(newptr, oldptr + oldCamPath[loopvar].oLength, 4 * oldCamPath[loopvar].nSamples);
+        offset += 4 * newCamPath[loopvar].nSamples;
+        newptr += 4 * newCamPath[loopvar].nSamples;
+
+        newCamPath[loopvar].nSamples = oldCamPath[loopvar].nSamples;
+
+        memcpy(newptr, oldptr + oldCamPath[loopvar].oLength, 4 * oldCamPath[loopvar].nSamples);
+        offset += 4 * newCamPath[loopvar].nSamples;
+        newptr += 4 * newCamPath[loopvar].nSamples;
+
+        newCamPath[loopvar].times = offset;
+        memcpy(newptr, oldptr + oldCamPath[loopvar].times, 4 * oldCamPath[loopvar].nSamples);
+        offset += 4 * newCamPath[loopvar].nSamples;
+        newptr += 4 * newCamPath[loopvar].nSamples;
+
+        newCamPath[loopvar].parameters = offset;
+        memcpy(newptr, oldptr + oldCamPath[loopvar].parameters, sizeof(tcb) * oldCamPath[loopvar].nSamples);
+        offset += sizeof(tcb) * newCamPath[loopvar].nSamples;
+        newptr += sizeof(tcb) * newCamPath[loopvar].nSamples;
+
+        for (j = 0; j < 6; j++) {
+            newCamPath[loopvar].curve[j] = offset;
+            memcpy(newptr, oldptr + oldCamPath[loopvar].curve[j], sizeof(real32) * oldCamPath[loopvar].nSamples);
+            offset += sizeof(real32) * newCamPath[loopvar].nSamples;
+            newptr += sizeof(real32) * newCamPath[loopvar].nSamples;
+        }
+    }
+
+    memcpy(newptr, oldptr + (udword)oldHeader->stringBlock, oldHeader->stringBlockLength);
+    newHeader->stringBlock = offset;
+
+    offset += oldHeader->stringBlockLength;
+    
+    memFree(oldbase);
+
+    *loadAddress = newbase;
+}
+#endif
+
+
 /*-----------------------------------------------------------------------------
     Name        : nisLoad
     Description : Load in an NIS from file
@@ -4560,15 +4710,15 @@ nisheader *nisLoad(char *fileName, char *scriptName)
     char *pString;
     char localisedPath[256];
     sdword instanceID;
+    ubyte* loadAddress;
 
-#ifdef _X86_64
-    char newFileName[80];
-    sprintf(newFileName, "%s.64",fileName);
-    fileName = newFileName;
+#ifdef HW_PTR_64
+    nisLoadAndConvertTo64Bit(fileName, (void **)&loadAddress);
+#else
+    fileLoadAlloc(fileName, (void **)&loadAddress, NonVolatile);
 #endif
-
-    f = fileOpen(fileName, 0);                              //open the file
-    fileBlockRead(f, &header, sizeof(nisheader));           //read the header
+    
+    memcpy(&header, loadAddress, sizeof(nisheader));
 
 #if FIX_ENDIAN
 	header.version           = FIX_ENDIAN_INT_32( header.version );
@@ -4603,12 +4753,15 @@ nisheader *nisLoad(char *fileName, char *scriptName)
     newHeader = memAlloc((memsize)header.stringBlock, "NISHeader", NonVolatile);
     memset(newHeader, 0, sizeof(nisheader));
     memcpy(newHeader, &header, sizeof(nisheader));         //make allocated copy of header
-    fileBlockRead(f, (ubyte *)newHeader + sizeof(nisheader),//read in the main body of NIS
-                  (sdword)(memsize)header.stringBlock - sizeof(nisheader));
+    memcpy((ubyte *)newHeader + sizeof(nisheader), loadAddress + sizeof(nisheader), //read in the main body of NIS
+           (sdword)(memsize)header.stringBlock - sizeof(nisheader));
+
     //separately allocate and load in the string block
     newHeader->stringBlock = memAlloc(newHeader->stringBlockLength, "NISStrings", NonVolatile);
-    fileBlockRead(f, newHeader->stringBlock, newHeader->stringBlockLength);
-    fileClose(f);                                           //done with the file
+    memcpy(newHeader->stringBlock, loadAddress + (sdword)(memsize)header.stringBlock, //read in the main body of NIS
+           newHeader->stringBlockLength);
+    memFree(loadAddress); //done with the file
+
     newHeader->flags = 0;
 //    newHeader->name += (udword)newHeader->stringBlock;      //fixup file name
 
@@ -4657,7 +4810,7 @@ nisheader *nisLoad(char *fileName, char *scriptName)
 			objPath->parameters[j].tension    = FIX_ENDIAN_FLOAT_32( objPath->parameters[j].tension );
 			objPath->parameters[j].continuity = FIX_ENDIAN_FLOAT_32( objPath->parameters[j].continuity );
 			objPath->parameters[j].bias       = FIX_ENDIAN_FLOAT_32( objPath->parameters[j].bias );
-
+			
 			for( k = 0; k < 6; k++ )
 			{
 				objPath->curve[k][j] = FIX_ENDIAN_FLOAT_32( objPath->curve[k][j] );
@@ -4818,7 +4971,7 @@ foundOne:;
 			camPath->parameters[j].tension    = FIX_ENDIAN_FLOAT_32( camPath->parameters[j].tension );
 			camPath->parameters[j].continuity = FIX_ENDIAN_FLOAT_32( camPath->parameters[j].continuity );
 			camPath->parameters[j].bias       = FIX_ENDIAN_FLOAT_32( camPath->parameters[j].bias );
-
+			
 			for( k = 0; k < 6; k++ )
 			{
 				camPath->curve[k][j] = FIX_ENDIAN_FLOAT_32( camPath->curve[k][j] );
@@ -4949,7 +5102,7 @@ void nisDelete(nisheader *header)
                         if not found
     Return      : TRUE if found, FALSE otherwise
 ----------------------------------------------------------------------------*/
-bool nisShipStartPosition(vector *destVector, matrix *destMatrix, nisheader *header, ShipRace race, ShipType type, sdword instance)
+bool32 nisShipStartPosition(vector *destVector, matrix *destMatrix, nisheader *header, ShipRace race, ShipType type, sdword instance)
 {
     spaceobjpath *path;
     sdword index, firstIndex = -1;
@@ -5221,7 +5374,6 @@ void nisStaticDraw(nisstatic *snow)
             glEnable(GL_BLEND);
         }
         rndGLStateLog("Textured Static");
-        //glBegin(GL_QUADS);
         glBegin(GL_TRIANGLES);
         while (nLines)
         {
@@ -5238,17 +5390,22 @@ void nisStaticDraw(nisstatic *snow)
 
             glTexCoord2f(s0, t0);
             glVertex2f(x0, y1);
+
             glTexCoord2f(s0, t0);
             glVertex2f(x0, y0);
+
             glTexCoord2f(s1, t0);
-            glVertex2f(x1, y1);
+            glVertex2f(x1, y0);
+
+
+            glTexCoord2f(s0, t0);
+            glVertex2f(x0, y1);
+
+            glTexCoord2f(s1, t0);
+            glVertex2f(x1, y0);
 
             glTexCoord2f(s1, t0);
             glVertex2f(x1, y1);
-            glTexCoord2f(s0, t0);
-            glVertex2f(x0, y0);
-            glTexCoord2f(s1, t0);
-            glVertex2f(x1, y0);
 
         }
     }

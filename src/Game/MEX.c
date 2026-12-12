@@ -6,6 +6,7 @@
     Copyright Relic Entertainment, Inc.  All rights reserved.
 =============================================================================*/
 
+#include <stdio.h>
 #include <string.h>
 
 #if !defined _MSC_VER
@@ -25,7 +26,7 @@
 #define strcasecmp _stricmp
 #endif
 
-bool mexVerify(void *mex)
+bool32 mexVerify(void *mex)
 {
     return (strcasecmp((char *)mex,"mannngo") == 0);
 }
@@ -483,7 +484,7 @@ void mexSetCollisionInfo(StaticCollInfo *staticCollInfo,void *mex,real32 forward
     spherechunk = mexGetChunk(mex,"Col","Col0");
     if (spherechunk != NULL)
     {
-        staticCollInfo->originalcollspheresize = spherechunk->r;
+        staticCollInfo->originalCollSphereSize = spherechunk->r;
         staticCollInfo->collspheresize = spherechunk->r;
         staticCollInfo->approxcollspheresize = spherechunk->r;
         staticCollInfo->avoidcollspheresize = spherechunk->r;
@@ -536,7 +537,7 @@ void mexSetCollisionInfo(StaticCollInfo *staticCollInfo,void *mex,real32 forward
 
             if (minr > staticCollInfo->collspheresize)
             {
-                staticCollInfo->originalcollspheresize = minr;
+                staticCollInfo->originalCollSphereSize = minr;
                 staticCollInfo->collspheresize = minr;
                 staticCollInfo->approxcollspheresize = minr;
                 staticCollInfo->avoidcollspheresize = minr;

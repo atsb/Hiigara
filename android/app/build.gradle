@@ -1,0 +1,650 @@
+import com.android.build.api.artifact.SingleArtifact
+
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+plugins {
+    id 'com.android.application'
+}
+
+// AGP 9 requires generated JNI directories to come from the Variant Sources API.
+// Give the staging task a genuine DirectoryProperty output so AGP can infer
+// ordering and dependencies instead of accepting a Provider via sourceSets.
+abstract class StageHiigaraAndroidLibraries extends DefaultTask {
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Internal
+    abstract DirectoryProperty getVcpkgInstalledRoot()
+
+    // The Android NDK ships libc++_shared.so. vcpkg-built SDL3 uses it, so
+    // the APK must carry the matching runtime for every supported ABI.
+    @Internal
+    abstract DirectoryProperty getAndroidNdkDirectory()
+
+    @Input
+    abstract MapProperty<String, String> getAbiTriplets()
+
+    @TaskAction
+    void stageLibraries() {
+        File output = outputDirectory.get().asFile
+        if (output.exists() && !output.deleteDir()) {
+            throw new GradleException("Cannot clean generated JNI directory: ${output}")
+        }
+        if (!output.mkdirs() && !output.isDirectory()) {
+            throw new GradleException("Cannot create generated JNI directory: ${output}")
+        }
+        abiTriplets.get().each { String abi, String triplet ->
+            // vcpkg puts Android release shared libraries in lib/ normally.
+            // Some ports put runtime libraries in bin/. Never use debug/lib/.
+            // Each ABI has its OWN vcpkg manifest install root. Sharing one
+            // causes the next `vcpkg install --triplet=...` to purge packages
+            // installed for the previous ABI (seen in installed/vcpkg/status).
+            File prefix = new File(vcpkgInstalledRoot.get().asFile,
+                    "targets/${triplet}/${triplet}")
+            List<File> sources = ['lib', 'bin'].collect { new File(prefix, it) }
+                    .findAll { it.isDirectory() }
+            File destination = new File(output, abi)
+            if (!destination.mkdirs() && !destination.isDirectory()) {
+                throw new GradleException("Cannot create JNI directory: ${destination}")
+            }
+            sources.each { File source ->
+                (source.listFiles() ?: [] as File[]).findAll {
+                    it.isFile() && it.name.endsWith('.so')
+                }.each { File library ->
+                    File target = new File(destination, library.name)
+                    if (!target.isFile()) {
+                        Files.copy(library.toPath(), target.toPath(),
+                                StandardCopyOption.REPLACE_EXISTING)
+                    }
+                }
+            }
+            // SDL3 from vcpkg is linked against Android's shared C++ runtime.
+            // It is NOT a vcpkg library and won't appear in the triplet prefix.
+            // Copy it from the exact NDK version selected by the build.
+            File ndkDirectory = androidNdkDirectory.get().asFile
+            // NDK r28 no longer provides the old sources/cxx-stl layout.
+            // Its shared C++ runtime resides under the LLVM sysroot and uses
+            // the target *triple*, not the Android ABI name. Search the
+            // installed host-toolchain directories instead of assuming one
+            // host OS or a particular NDK layout.
+            Map<String, String> llvmTriples = [
+                    'arm64-v8a': 'aarch64-linux-android',
+                    'x86_64': 'x86_64-linux-android'
+            ]
+            String targetTriple = llvmTriples.get(abi)
+            if (targetTriple == null) {
+                throw new GradleException("Unsupported Android ABI for libc++: ${abi}")
+            }
+            File prebuiltRoot = new File(ndkDirectory, 'toolchains/llvm/prebuilt')
+            List<File> runtimeCandidates = []
+            // The NDK host tags are windows-x86_64, linux-x86_64 and
+            // darwin-x86_64/darwin-arm64. Only installed directories qualify.
+            (prebuiltRoot.listFiles() ?: [] as File[])
+                    .findAll { it.isDirectory() }
+                    .each { File hostDir ->
+                        runtimeCandidates.add(new File(hostDir,
+                                "sysroot/usr/lib/${targetTriple}/libc++_shared.so"))
+                    }
+            // Older NDKs used these paths; retain backward compatibility.
+            runtimeCandidates.add(new File(ndkDirectory,
+                    "sysroot/usr/lib/${targetTriple}/libc++_shared.so"))
+            runtimeCandidates.add(new File(ndkDirectory,
+                    "sources/cxx-stl/llvm-libc++/libs/${abi}/libc++_shared.so"))
+            File cxxRuntime = runtimeCandidates.find { it.isFile() && it.length() > 0 }
+            if (cxxRuntime == null) {
+                throw new GradleException(
+                        "Could not find NDK libc++_shared.so for ${abi} (${targetTriple}) " +
+                        "in ${ndkDirectory}. Checked: " +
+                        runtimeCandidates.collect { it.absolutePath }.join('; '))
+            }
+            logger.lifecycle("Hiigara: staging ${abi} C++ runtime from ${cxxRuntime}")
+            Files.copy(cxxRuntime.toPath(),
+                    new File(destination, 'libc++_shared.so').toPath(),
+                    StandardCopyOption.REPLACE_EXISTING)
+
+            List<String> required = ['libc++_shared.so', 'libSDL3.so', 'libopenal.so',
+                    'libavformat.so', 'libavcodec.so', 'libavutil.so',
+                    'libswscale.so', 'libswresample.so']
+            List<String> missing = required.findAll { !new File(destination, it).isFile() }
+            if (!missing.isEmpty()) {
+                def available = prefix.isDirectory() ?
+                    (prefix.listFiles() ?: [] as File[]).collect { it.name }.sort() : []
+                def libs = sources.collect { src ->
+                    "${src.name}: " + ((src.listFiles() ?: [] as File[])
+                         .findAll { it.name.contains('.so') }
+                         .collect { it.name }.sort().join(', ') ?: '(none)')
+                }.join('; ')
+                throw new GradleException(
+                        "Android vcpkg restore did not produce required release shared libraries for ${abi} " +
+                        "(${triplet}). Missing: ${missing.join(', ')}. " +
+                        "vcpkg prefix: ${prefix}; entries: ${available}; shared files: ${libs}. " +
+                        "The locked :app:installAndroidVcpkg task must complete with real .so artifacts. " +
+                        "See that task's vcpkg output for the underlying port/ABI failure.")
+            }
+        }
+    }
+}
+
+// Explicitly stage the *game* shared library after CMake has built it.
+// This is independent of vcpkg (which only supplies third-party libraries).
+// On some AGP configurations CMake completes but the resulting libhiigara.so
+// is omitted from the merged JNI sources. Using a generated JNI directory
+// makes native packaging explicit without copying stale .so files into src/.
+abstract class StageHiigaraGameLibrary extends DefaultTask {
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Internal
+    abstract DirectoryProperty getNativeIntermediates()
+
+    @Input
+    abstract ListProperty<String> getAndroidAbis()
+
+    @Input
+    abstract Property<String> getBuildVariant()
+
+    @TaskAction
+    void stageGameLibrary() {
+        File artifacts = nativeIntermediates.get().asFile
+        String variant = buildVariant.get()
+        String config = variant.substring(0, 1).toUpperCase(Locale.ROOT) + variant.substring(1)
+        File output = outputDirectory.get().asFile
+        if (output.exists() && !output.deleteDir()) {
+            throw new GradleException("Cannot clear generated game JNI directory: ${output}")
+        }
+        if (!output.mkdirs() && !output.isDirectory()) {
+            throw new GradleException("Cannot create generated game JNI directory: ${output}")
+        }
+        androidAbis.get().each { String abi ->
+            List<File> candidates = []
+            File cxx = new File(artifacts, "cxx/${config}")
+            // Each CMake configure has a hash-named directory.
+            (cxx.listFiles() ?: [] as File[]).findAll { it.isDirectory() }.each { hashDir ->
+                candidates.add(new File(hashDir, "obj/${abi}/libhiigara.so"))
+            }
+            // Older Android Gradle Plugin builds use this layout.
+            candidates.add(new File(artifacts, "cmake/${variant.toLowerCase(Locale.ROOT)}/obj/${abi}/libhiigara.so"))
+            List<File> present = candidates.findAll { it.isFile() && it.length() > 0 }
+            if (present.isEmpty()) {
+                throw new GradleException(
+                        "CMake completed without producing libhiigara.so for ${abi}. " +
+                        "Searched: ${candidates*.absolutePath}. " +
+                        'Check the externalNativeBuild task and the hiigara SHARED_LIBRARY target.')
+            }
+            // Prefer the newest output when multiple CMake configure hashes exist.
+            File library = present.max { it.lastModified() }
+            // Reject wrong-architecture or non-ELF files; JNI packaging must
+            // never silently embed a host binary or a different ABI.
+            library.withInputStream { stream ->
+                byte[] header = new byte[20]
+                if (stream.read(header) != header.length ||
+                        (header[0] & 0xff) != 0x7f || (header[1] & 0xff) != 0x45 ||
+                        (header[2] & 0xff) != 0x4c || (header[3] & 0xff) != 0x46) {
+                    throw new GradleException("Not an ELF shared library: ${library}")
+                }
+                int machine = (header[18] & 0xff) | ((header[19] & 0xff) << 8)
+                int expectedMachine = abi == 'arm64-v8a' ? 183 : abi == 'x86_64' ? 62 : -1
+                if (machine != expectedMachine) {
+                    throw new GradleException(
+                            "Wrong ELF machine for ${abi} in ${library}: ${machine} (expected ${expectedMachine})")
+                }
+            }
+            File destination = new File(output, "${abi}/libhiigara.so")
+            if (!destination.parentFile.mkdirs() && !destination.parentFile.isDirectory()) {
+                throw new GradleException("Cannot create JNI directory: ${destination.parentFile}")
+            }
+            Files.copy(library.toPath(), destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING)
+            logger.lifecycle('Staged {} for {} from {}', library.name, abi, library)
+        }
+    }
+}
+
+def dependencyRoot = rootProject.file('../.android-deps')
+def archiveCache = providers.gradleProperty('hiigaraArchiveCache').orNull
+
+def prepareSource = { String folder, String archiveName, String url, String hash ->
+    def source = new File(dependencyRoot, folder)
+    if (new File(source, 'CMakeLists.txt').isFile()) return source
+    dependencyRoot.mkdirs()
+    def staging = Files.createTempDirectory(dependencyRoot.toPath(), 'unpack-').toFile()
+    try {
+        def archive = new File(staging, archiveName)
+        def cached = archiveCache == null ? null : new File(archiveCache, archiveName)
+        if (cached?.isFile()) {
+            Files.copy(cached.toPath(), archive.toPath())
+        } else {
+            def connection = new URI(url).toURL().openConnection()
+            connection.connectTimeout = 15000
+            connection.readTimeout = 60000
+            connection.inputStream.withCloseable { input ->
+                archive.withOutputStream { output -> input.transferTo(output) }
+            }
+        }
+        def digest = MessageDigest.getInstance(hash.length() == 128 ? 'SHA-512' : 'SHA-256')
+        archive.withInputStream { input ->
+            byte[] buffer = new byte[65536]
+            int count
+            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count)
+        }
+        if (!digest.digest().encodeHex().toString().equalsIgnoreCase(hash)) {
+            throw new GradleException("Checksum mismatch for ${archiveName}")
+        }
+        copy {
+            from tarTree(resources.gzip(archive))
+            into new File(staging, 'sources')
+        }
+        def unpacked = new File(staging, "sources/${folder}")
+        if (!new File(unpacked, 'CMakeLists.txt').isFile()) {
+            throw new GradleException("Missing source directory ${folder} in ${archiveName}")
+        }
+        Files.move(unpacked.toPath(), source.toPath())
+    } finally {
+        delete(staging)
+    }
+    return source
+}
+
+// The Android Java bridge must exactly match the native SDL3 version restored by vcpkg.
+// SDLActivity checks the version at startup and refuses to load a mismatch.
+// This SHA-512 matches the official vcpkg sdl3 3.4.20 port archive.
+def sdl = prepareSource('SDL-release-3.4.20', 'libsdl-org-SDL-release-3.4.20.tar.gz',
+        'https://codeload.github.com/libsdl-org/SDL/tar.gz/refs/tags/release-3.4.20',
+        '8b2c4596f51a2e49e0b54629f440b17952562ec0d403e7852b0148487c89a0f2a28cfe0e700a6bb3278b0191d3eff30b5e0cddc2498783180c16806d4b943173')
+
+// Native dependencies are installed with vcpkg, not downloaded manually.
+// The SDL tarball above is retained ONLY for SDLActivity's Java sources.
+// Gradle provides its NDK toolchain; the CMake hook imports vcpkg packages
+// without trying to replace the toolchain after compiler detection.
+def vcpkgManifest = rootProject.file('vcpkg')
+def vcpkgOverlay = rootProject.file('vcpkg/triplets')
+// Common parent, not a vcpkg manifest install root. Each triplet lives under
+// installed/targets/<triplet>/<triplet> to avoid cross-ABI manifest purging.
+def vcpkgInstalled = rootProject.file('.android-vcpkg/installed')
+// Android Studio only needs the normal SDK/NDK + JDK installation. For an
+// untouched checkout we obtain a pinned, private vcpkg copy automatically.
+// Existing installations can be reused via VCPKG_ROOT / hiigaraVcpkgRoot.
+def windowsHost = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+def configuredVcpkgRoot = providers.gradleProperty('hiigaraVcpkgRoot').orNull ?:
+        System.getenv('VCPKG_ROOT')
+def legacyWindowsRoot = new File('C:/vcpkg')
+def autoVcpkgRoot = rootProject.file('.android-vcpkg/tool')
+def vcpkgRoot = configuredVcpkgRoot ? file(configuredVcpkgRoot) :
+        (windowsHost && new File(legacyWindowsRoot, 'scripts/bootstrap.ps1').isFile() ?
+                legacyWindowsRoot : autoVcpkgRoot)
+def vcpkgBinary = new File(vcpkgRoot, windowsHost ? 'vcpkg.exe' : 'vcpkg')
+def nativeAbis = ['arm64-v8a': 'arm64-hiigara-android', 'x86_64': 'x64-hiigara-android']
+def stagedJniLibraries = layout.buildDirectory.dir('generated/hiigara-vcpkg-jniLibs')
+
+// Resolve the SDK without instantiating AGP's internal DSL SdkComponentsImpl.
+// That internal accessor throws during task execution with some AGP/Gradle
+// combinations; using local.properties and Android SDK environment variables
+// avoids relying on AGP's service-injection implementation.
+def requiredAndroidNdkVersion = '28.2.13676358'
+def requiredAndroidCmakeVersion = '4.1.2'
+def locateAndroidSdk = {
+    File propertiesFile = rootProject.file('local.properties')
+    String configuredSdk = null
+    if (propertiesFile.isFile()) {
+        Properties props = new Properties()
+        propertiesFile.withInputStream { stream -> props.load(stream) }
+        configuredSdk = props.getProperty('sdk.dir')?.trim()
+    }
+    String sdkPath = configuredSdk ?: System.getenv('ANDROID_HOME') ?:
+            System.getenv('ANDROID_SDK_ROOT')
+    // Match the default SDK locations used by Android Studio when an explicit
+    // SDK location hasn't been supplied yet.
+    if (!sdkPath) {
+        if (windowsHost) {
+            String localAppData = System.getenv('LOCALAPPDATA')
+            sdkPath = localAppData ? new File(localAppData, 'Android/Sdk').absolutePath :
+                    new File(System.getProperty('user.home'), 'AppData/Local/Android/Sdk').absolutePath
+        } else if (System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('mac')) {
+            sdkPath = new File(System.getProperty('user.home'), 'Library/Android/sdk').absolutePath
+        } else {
+            sdkPath = new File(System.getProperty('user.home'), 'Android/Sdk').absolutePath
+        }
+    }
+    File sdk = new File(sdkPath).absoluteFile
+    if (!sdk.isDirectory()) {
+        throw new GradleException(
+                "Android SDK directory not found: ${sdk}. Set sdk.dir in " +
+                "android/local.properties or ANDROID_HOME, then sync again.")
+    }
+    return sdk
+}
+
+// Deliberately run the child processes in a task, never while Gradle is
+// configuring the project. This prevents a normal Android Studio sync from
+// silently running a multi-hour dependency install.
+def checkedProcess = { List<String> args, File cwd, Map<String, String> environment ->
+    logger.lifecycle('Hiigara dependencies: {}', args.join(' '))
+    def processBuilder = new ProcessBuilder(args)
+    processBuilder.directory(cwd)
+    processBuilder.inheritIO()
+    processBuilder.environment().putAll(environment)
+    def process = processBuilder.start()
+    if (process.waitFor() != 0) {
+        throw new GradleException("Hiigara dependency setup failed: ${args.join(' ')}")
+    }
+}
+
+// The release tag also determines the port registry used by the private copy.
+// No host-wide vcpkg installation, environment variable, or manual bootstrap
+// command is needed when Git is available on PATH.
+def ensureVcpkg = tasks.register('prepareAndroidVcpkg') {
+    group = 'hiigara android'
+    description = 'Locate or automatically download and bootstrap the pinned vcpkg tool'
+    doLast {
+        if (!vcpkgBinary.isFile()) {
+            if (!vcpkgRoot.isDirectory()) {
+                if (configuredVcpkgRoot) {
+                    throw new GradleException("Configured vcpkg directory does not exist: ${vcpkgRoot}")
+                }
+                vcpkgRoot.parentFile.mkdirs()
+                checkedProcess(['git', 'clone', '--depth', '1', '--branch', '2026.10.16',
+                        'https://github.com/microsoft/vcpkg.git', vcpkgRoot.absolutePath],
+                        vcpkgRoot.parentFile, [:])
+            }
+            def bootstrap = new File(vcpkgRoot,
+                    windowsHost ? 'bootstrap-vcpkg.bat' : 'bootstrap-vcpkg.sh')
+            if (!bootstrap.isFile()) {
+                throw new GradleException("Missing vcpkg bootstrap script: ${bootstrap}")
+            }
+            def command = windowsHost ?
+                    ['cmd', '/c', bootstrap.absolutePath, '-disableMetrics'] :
+                    ['sh', bootstrap.absolutePath, '-disableMetrics']
+            checkedProcess(command, vcpkgRoot, [:])
+        }
+        if (!vcpkgBinary.isFile()) {
+            throw new GradleException("vcpkg bootstrap did not create ${vcpkgBinary}")
+        }
+    }
+}
+
+// If the pinned NDK was not selected in SDK Manager yet, install it using
+// Android's own SDK manager (subject to Google's SDK license acceptance).
+// This is only invoked during Build, never at Gradle configuration time.
+def ensureNdk = tasks.register('prepareAndroidNdk') {
+    group = 'hiigara android'
+    description = 'Install the required Android NDK automatically when missing'
+    doLast {
+        File sdk = locateAndroidSdk()
+        File ndk = new File(sdk, "ndk/${requiredAndroidNdkVersion}")
+        if (new File(ndk, 'build/cmake/android.toolchain.cmake').isFile()) return
+        def sdkManagerName = windowsHost ? 'sdkmanager.bat' : 'sdkmanager'
+        def candidates = [new File(sdk, "cmdline-tools/latest/bin/${sdkManagerName}"),
+                new File(sdk, "tools/bin/${sdkManagerName}")]
+        def cmdlineTools = new File(sdk, 'cmdline-tools')
+        (cmdlineTools.listFiles() ?: [] as File[]).each { dir ->
+            candidates.add(new File(dir, "bin/${sdkManagerName}"))
+        }
+        def manager = candidates.find { it.isFile() }
+        if (manager == null) {
+            throw new GradleException('Android SDK Command-line Tools are missing. ' +
+                    'Install them once from Android Studio > SDK Manager > SDK Tools.')
+        }
+        def managerArgs = [manager.absolutePath, "--sdk_root=${sdk.absolutePath}",
+                "ndk;${requiredAndroidNdkVersion}"]
+        checkedProcess(windowsHost ? ['cmd', '/c'] + managerArgs : managerArgs,
+                sdk, [:])
+        if (!new File(ndk, 'build/cmake/android.toolchain.cmake').isFile()) {
+            throw new GradleException("Android NDK ${requiredAndroidNdkVersion} installation failed")
+        }
+    }
+}
+
+// Android Studio's CMake sync and Gradle builds both restore libraries. They
+// MUST use the same CMake helper and cross-process file lock, otherwise CMake
+// and Gradle can mutate the same vcpkg install directory concurrently.
+def dependencyTasks = nativeAbis.collect { abi, triplet ->
+    def suffix = abi == 'arm64-v8a' ? 'Arm64' : 'X64'
+    tasks.register("installAndroidVcpkg${suffix}", Exec) {
+        group = 'hiigara android'
+        description = "Restore ${triplet}: SDL3, OpenAL Soft, FFmpeg and SDL3_net"
+        dependsOn ensureNdk
+        workingDir vcpkgManifest
+        inputs.file(new File(vcpkgManifest, 'vcpkg.json'))
+        inputs.file(new File(vcpkgOverlay, "${triplet}.cmake"))
+        inputs.file(rootProject.file('cmake/EnsureAndroidVcpkg.cmake'))
+        outputs.upToDateWhen { false } // vcpkg's binary cache handles no-op restores
+        doFirst {
+            File sdkDir = locateAndroidSdk()
+            File ndkDir = new File(sdkDir, "ndk/${requiredAndroidNdkVersion}")
+            if (!new File(ndkDir, 'build/cmake/android.toolchain.cmake').isFile()) {
+                throw new GradleException("Android NDK missing: ${ndkDir}")
+            }
+            File cmakeExe = new File(sdkDir,
+                    "cmake/${requiredAndroidCmakeVersion}/bin/${windowsHost ? 'cmake.exe' : 'cmake'}")
+            if (!cmakeExe.isFile()) {
+                throw new GradleException("Android Studio CMake ${requiredAndroidCmakeVersion} not installed: ${cmakeExe}")
+            }
+            commandLine cmakeExe.absolutePath,
+                    "-DHIIGARA_ANDROID_VCPKG_TRIPLET=${triplet}",
+                    "-DHIIGARA_ANDROID_VCPKG_TOOL_ROOT=${vcpkgRoot.absolutePath.replace('\\', '/')}",
+                    "-DHIIGARA_ANDROID_VCPKG_INSTALL_ROOT=${vcpkgInstalled.absolutePath.replace('\\', '/')}",
+                    "-DHIIGARA_ANDROID_VCPKG_MANIFEST_DIR=${vcpkgManifest.absolutePath.replace('\\', '/')}",
+                    "-DHIIGARA_ANDROID_VCPKG_OVERLAY_DIR=${vcpkgOverlay.absolutePath.replace('\\', '/')}",
+                    "-DANDROID_NDK=${ndkDir.absolutePath.replace('\\', '/')}",
+                    '-P', rootProject.file('cmake/EnsureAndroidVcpkg.cmake').absolutePath
+        }
+    }
+}
+
+// Keep the two ABIs serialized for tool bootstrapping/first restore, even
+// though they now use separate vcpkg install roots.
+dependencyTasks[1].configure { mustRunAfter dependencyTasks[0] }
+
+tasks.register('installAndroidDependencies') {
+    group = 'hiigara android'
+    description = 'Restore and cache native dependencies for both Android ABIs'
+    dependsOn dependencyTasks
+}
+
+// Every actual IDE Build/Run/assemble, and direct CMake invocation through
+// Gradle, restores its dependencies first. No separate task or terminal step.
+tasks.configureEach { task ->
+    if (task.name == 'preBuild' || task.name.startsWith('configureCMake') ||
+            task.name.startsWith('buildCMake') ||
+            (task.name.startsWith('externalNativeBuild') &&
+                    !task.name.toLowerCase(Locale.ROOT).contains('clean'))) {
+        task.dependsOn dependencyTasks
+    }
+}
+
+// AGP packages CMake IMPORTED shared libraries automatically. Stage all
+// vcpkg .so files, including transitive FFmpeg dependencies, in a declared
+// generated output directory. The Variant API wires the task to JNI merging.
+def syncAndroidRuntime = tasks.register('syncAndroidVcpkgRuntime', StageHiigaraAndroidLibraries) {
+    group = 'hiigara android'
+    description = 'Stage vcpkg native runtime libraries for APK packaging'
+    dependsOn dependencyTasks
+    outputDirectory.set(stagedJniLibraries)
+    vcpkgInstalledRoot.fileValue(vcpkgInstalled)
+    androidNdkDirectory.fileValue(new File(locateAndroidSdk(),
+            "ndk/${requiredAndroidNdkVersion}"))
+    abiTriplets.set(nativeAbis)
+    // A restored vcpkg binary may change even when the manifest is unchanged.
+    outputs.upToDateWhen { false }
+}
+
+android {
+    namespace 'org.hiigara.android'
+    compileSdk 37
+    ndkVersion requiredAndroidNdkVersion
+
+    defaultConfig {
+        applicationId 'org.hiigara.android'
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName '2.0.0'
+
+        ndk {
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+        externalNativeBuild {
+            cmake {
+                arguments "-DHIIGARA_ANDROID_VCPKG_INSTALL_ROOT=${vcpkgInstalled.absolutePath.replace('\\', '/')}",
+                        "-DHIIGARA_ANDROID_VCPKG_TOOL_ROOT=${vcpkgRoot.absolutePath.replace('\\', '/')}",
+                        "-DHIIGARA_ANDROID_VCPKG_MANIFEST_DIR=${vcpkgManifest.absolutePath.replace('\\', '/')}",
+                        "-DHIIGARA_ANDROID_VCPKG_OVERLAY_DIR=${vcpkgOverlay.absolutePath.replace('\\', '/')}",
+                        "-DCMAKE_PROJECT_INCLUDE=${rootProject.file('cmake/InitAndroidVcpkg.cmake').absolutePath.replace('\\', '/')}",
+                        '-DHW_AUTO_DEPENDENCIES=OFF', '-DHW_MOVIES=ON', '-DHW_NETWORK=OFF',
+                        '-DHW_RENDER_ENHANCEMENTS=OFF', '-DHW_BUILD_TOOLS=OFF',
+                        '-DHW_DEBUG_ASSERTS=OFF'
+                targets 'hiigara'
+            }
+        }
+    }
+
+    signingConfigs {
+        release {
+            def ksPath = System.getenv('HIIGARA_KEYSTORE_PATH') ?:
+                    providers.gradleProperty('hiigaraKeystorePath').orNull
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv('HIIGARA_KEYSTORE_PASSWORD') ?:
+                        providers.gradleProperty('hiigaraKeystorePassword').orNull
+                keyAlias System.getenv('HIIGARA_KEY_ALIAS') ?:
+                        providers.gradleProperty('hiigaraKeyAlias').orNull
+                keyPassword System.getenv('HIIGARA_KEY_PASSWORD') ?:
+                        providers.gradleProperty('hiigaraKeyPassword').orNull
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            def hasReleaseKey = (System.getenv('HIIGARA_KEYSTORE_PATH') ?:
+                    providers.gradleProperty('hiigaraKeystorePath').orNull) as boolean
+            signingConfig hasReleaseKey ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file('../../CMakeLists.txt')
+            version requiredAndroidCmakeVersion
+        }
+    }
+
+    sourceSets.main.java.srcDir(new File(sdl, 'android-project/app/src/main/java'))
+    packaging {
+        jniLibs {
+            // AGP may also package these directly from IMPORTED CMake targets.
+            pickFirsts.addAll(['lib/**/libhiigara.so', 'lib/**/libSDL3.so', 'lib/**/libopenal.so',
+                    'lib/**/libavformat.so', 'lib/**/libavcodec.so',
+                    'lib/**/libavutil.so', 'lib/**/libswscale.so',
+                    'lib/**/libswresample.so', 'lib/**/libSDL3_net.so',
+                    'lib/**/libc++_shared.so'])
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+
+// Generated JNI libraries must be registered via AGP's Variant Sources API,
+// not sourceSets.main.jniLibs.srcDir(Provider). AGP now records the producer
+// task dependency itself, for both Debug and Release APKs.
+// The audit consumes AGP's actual APK artifact, not a guessed outputs/apk
+// directory. Because the APK provider carries its producing task dependency,
+// packaging must finish before the audit can inspect the APK.
+//
+// Make assemble<Variant> depend on the audit rather than finalizing assemble:
+// a Gradle finalizer can run even when the assembly failed before an APK was
+// created. A normal dependency stops the audit when packaging fails.
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(
+                syncAndroidRuntime, { task -> task.outputDirectory })
+
+        String suffix = variant.name.substring(0, 1).toUpperCase(Locale.ROOT) +
+                variant.name.substring(1)
+        // CMake's built libhiigara.so is not a vcpkg artifact. Wire its own
+        // generated JNI source to the native build, before AGP merges JNI libs.
+        def stageGame = tasks.register("stage${suffix}HiigaraGameLibrary", StageHiigaraGameLibrary) {
+            group = 'hiigara android'
+            description = "Stage the built Hiigara game library for ${variant.name} APK packaging"
+            buildVariant.set(variant.name)
+            androidAbis.set(nativeAbis.keySet().toList())
+            nativeIntermediates.set(layout.buildDirectory.dir('intermediates'))
+            outputDirectory.set(layout.buildDirectory.dir("generated/hiigaraGameJni/${variant.name}"))
+            // This is a lazy task collection, so configuration does not require
+            // AGP to have registered its externalNativeBuild task yet.
+            dependsOn tasks.matching { it.name == "externalNativeBuild${suffix}" }
+            outputs.upToDateWhen { false }
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(
+                stageGame, { task -> task.outputDirectory })
+        def apkArtifact = variant.artifacts.get(
+                SingleArtifact.APK.INSTANCE)
+
+        def audit = tasks.register("audit${suffix}AndroidNativeDependencies") {
+            group = 'verification'
+            description = "Inspect the ${variant.name} APK for game and vcpkg shared libraries"
+            // These file inputs carry their producer task dependencies.
+            inputs.dir(apkArtifact).withPropertyName('apkDirectory')
+            inputs.dir(syncAndroidRuntime.flatMap { task -> task.outputDirectory })
+                    .withPropertyName('stagedJniLibraries')
+            inputs.dir(stageGame.flatMap { task -> task.outputDirectory })
+                    .withPropertyName('stagedGameLibraries')
+            // Audit the APK again even if Gradle believes the task is up-to-date.
+            outputs.upToDateWhen { false }
+            doLast {
+                File apkDirectory = apkArtifact.get().asFile
+                def apks = (apkDirectory.listFiles() ?: [] as File[])
+                        .findAll { it.isFile() && it.name.endsWith('.apk') }
+                if (apks.isEmpty()) {
+                    throw new GradleException(
+                            "No ${variant.name} APK produced in ${apkDirectory}; " +
+                            'check the preceding Android packaging task output.')
+                }
+
+                apks.each { apk ->
+                    new ZipFile(apk).withCloseable { archive ->
+                        def entries = archive.entries().collect { it.name } as Set
+                        nativeAbis.each { String abi, String triplet ->
+                            File stage = new File(stagedJniLibraries.get().asFile, abi)
+                            def required = ['libhiigara.so']
+                            required.addAll((stage.listFiles() ?: [] as File[])
+                                    .findAll { it.isFile() && it.name.endsWith('.so') }
+                                    .collect { it.name })
+                            required.each { String library ->
+                                String apkEntry = "lib/${abi}/${library}"
+                                if (archive.getEntry(apkEntry) == null) {
+                                    def packaged = entries.findAll { it.startsWith("lib/${abi}/") }
+                                            .sort().join(', ')
+                                    throw new GradleException(
+                                            "${apk.name} is missing ${apkEntry}; packaged for ${abi}: " +
+                                            (packaged ?: '(none)') +
+                                            '. Native game library must be produced and staged before packaging.')
+                                }
+                            }
+                        }
+                    }
+                    logger.lifecycle('Checked Android native libraries in {}', apk)
+                }
+            }
+        }
+
+        // Unlike finalizedBy(), dependsOn() does not run the audit after an
+        // unsuccessful package/assemble. It also works for normal Studio Build.
+        tasks.matching { it.name == "assemble${suffix}" }.configureEach {
+            dependsOn audit
+        }
+    }
+}
+
+tasks.register('verifyAndroidNativeDependencies') {
+    group = 'verification'
+    description = 'Build and audit the debug APK, including every native library'
+    dependsOn 'assembleDebug'
+}

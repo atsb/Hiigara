@@ -152,8 +152,8 @@ void mouseDisable(void);
 void mouseEnable(void);
 
 //click special callbacks
-bool mouseLDoubleClick(void);
-bool mouseDoubleClickCheck(void);
+bool32 mouseLDoubleClick(void);
+bool32 mouseDoubleClickCheck(void);
 void mouseLClick(void);
 void mouseClickShipDied(ShipPtr deadship);
 
@@ -163,8 +163,6 @@ void mouseClipToRect(rectangle *rect);
 void mouseClipPointToRect(sdword *x, sdword *y, rectangle *rect);
 
 //draw mouse cursor and update cursor position/button flags
-void mouseStoreCursorUnder(void);
-void mouseRestoreCursorUnder(void);
 void mouseDraw(void);
 void mouseDrawType(mouseCursor cursortype);
 void mouseSelectCursorSetting();

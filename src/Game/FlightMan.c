@@ -305,7 +305,7 @@ scriptEntry FlightmanTweaks[] =
 =============================================================================*/
 
 typedef void (*FlightmanSpecificInit) (Ship *ship,smemsize flags);
-typedef bool (*FlightmanSpecificExecute) (Ship *ship);
+typedef bool32 (*FlightmanSpecificExecute) (Ship *ship);
 typedef void (*FlightmanSpecificClose) (Ship *ship);
 
 /*=============================================================================
@@ -348,8 +348,8 @@ void flightmanTest()
                 testcurflightman = 0;
             }
             aitrackForceSteadyShip(testflightmanship);
-            vecZeroVector(testflightmanship->posinfo.force);
-            vecZeroVector(testflightmanship->rotinfo.torque);
+            vecZeroVector(testflightmanship->obj.posinfo.force);
+            vecZeroVector(testflightmanship->rotatable.rotinfo.torque);
             testflightmanship = NULL;
         }
     }
@@ -361,9 +361,9 @@ void flightmanTest()
     Flight maneuver utilities
 =============================================================================*/
 
-bool flightmanPitchDown(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
+bool32 flightmanPitchDown(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
 {
-    real32 rotspeedy = ship->rotinfo.rotspeed.y;
+    real32 rotspeedy = ship->rotatable.rotinfo.rotspeed.y;
     *totalAngleRotated += universe.phystimeelapsed * rotspeedy;
 
     if (*totalAngleRotated <= -degreesToRotate)
@@ -374,15 +374,15 @@ bool flightmanPitchDown(Ship *ship,real32 *totalAngleRotated,real32 degreesToRot
     {
         if (rotspeedy > -maxrotspeed)
         {
-            physApplyRotToObj((SpaceObjRot *)ship,ship->nonstatvars.rotstrength[ROT_PITCHDOWN] * rotaccelmodifier,ROT_PITCHDOWN);
+            physApplyRotToObj(&ship->rotatable,ship->guidance.nonstatvars.rotstrength[ROT_PITCHDOWN] * rotaccelmodifier,ROT_PITCHDOWN);
         }
         return FALSE;
     }
 }
 
-bool flightmanPitchUp(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
+bool32 flightmanPitchUp(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
 {
-    real32 rotspeedy = ship->rotinfo.rotspeed.y;
+    real32 rotspeedy = ship->rotatable.rotinfo.rotspeed.y;
     *totalAngleRotated += universe.phystimeelapsed * rotspeedy;
 
     if (*totalAngleRotated >= degreesToRotate)
@@ -393,15 +393,15 @@ bool flightmanPitchUp(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotat
     {
         if (rotspeedy < maxrotspeed)
         {
-            physApplyRotToObj((SpaceObjRot *)ship,ship->nonstatvars.rotstrength[ROT_PITCHUP] * rotaccelmodifier,ROT_PITCHUP);
+            physApplyRotToObj(&ship->rotatable,ship->guidance.nonstatvars.rotstrength[ROT_PITCHUP] * rotaccelmodifier,ROT_PITCHUP);
         }
         return FALSE;
     }
 }
 
-bool flightmanRollRight(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
+bool32 flightmanRollRight(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
 {
-    real32 rotspeedz = ship->rotinfo.rotspeed.z;
+    real32 rotspeedz = ship->rotatable.rotinfo.rotspeed.z;
     *totalAngleRotated += universe.phystimeelapsed * rotspeedz;
 
     if (*totalAngleRotated >= degreesToRotate)
@@ -412,15 +412,15 @@ bool flightmanRollRight(Ship *ship,real32 *totalAngleRotated,real32 degreesToRot
     {
         if (rotspeedz < maxrotspeed)
         {
-            physApplyRotToObj((SpaceObjRot *)ship,ship->nonstatvars.rotstrength[ROT_ROLLRIGHT] * rotaccelmodifier,ROT_ROLLRIGHT);
+            physApplyRotToObj(&ship->rotatable,ship->guidance.nonstatvars.rotstrength[ROT_ROLLRIGHT] * rotaccelmodifier,ROT_ROLLRIGHT);
         }
         return FALSE;
     }
 }
 
-bool flightmanRollLeft(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
+bool32 flightmanRollLeft(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
 {
-    real32 rotspeedz = ship->rotinfo.rotspeed.z;
+    real32 rotspeedz = ship->rotatable.rotinfo.rotspeed.z;
     *totalAngleRotated += universe.phystimeelapsed * rotspeedz;
 
     if (*totalAngleRotated <= -degreesToRotate)
@@ -431,15 +431,15 @@ bool flightmanRollLeft(Ship *ship,real32 *totalAngleRotated,real32 degreesToRota
     {
         if (rotspeedz > -maxrotspeed)
         {
-            physApplyRotToObj((SpaceObjRot *)ship,ship->nonstatvars.rotstrength[ROT_ROLLLEFT] * rotaccelmodifier,ROT_ROLLLEFT);
+            physApplyRotToObj(&ship->rotatable,ship->guidance.nonstatvars.rotstrength[ROT_ROLLLEFT] * rotaccelmodifier,ROT_ROLLLEFT);
         }
         return FALSE;
     }
 }
 
-bool flightmanYawRight(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
+bool32 flightmanYawRight(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
 {
-    real32 rotspeedx = ship->rotinfo.rotspeed.x;
+    real32 rotspeedx = ship->rotatable.rotinfo.rotspeed.x;
     *totalAngleRotated += universe.phystimeelapsed * rotspeedx;
 
     if (*totalAngleRotated <= -degreesToRotate)
@@ -450,15 +450,15 @@ bool flightmanYawRight(Ship *ship,real32 *totalAngleRotated,real32 degreesToRota
     {
         if (rotspeedx > -maxrotspeed)
         {
-            physApplyRotToObj((SpaceObjRot *)ship,ship->nonstatvars.rotstrength[ROT_YAWRIGHT] * rotaccelmodifier,ROT_YAWRIGHT);
+            physApplyRotToObj(&ship->rotatable,ship->guidance.nonstatvars.rotstrength[ROT_YAWRIGHT] * rotaccelmodifier,ROT_YAWRIGHT);
         }
         return FALSE;
     }
 }
 
-bool flightmanYawLeft(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
+bool32 flightmanYawLeft(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotate,real32 maxrotspeed,real32 rotaccelmodifier)
 {
-    real32 rotspeedx = ship->rotinfo.rotspeed.x;
+    real32 rotspeedx = ship->rotatable.rotinfo.rotspeed.x;
     *totalAngleRotated += universe.phystimeelapsed * rotspeedx;
 
     if (*totalAngleRotated >= degreesToRotate)
@@ -469,72 +469,72 @@ bool flightmanYawLeft(Ship *ship,real32 *totalAngleRotated,real32 degreesToRotat
     {
         if (rotspeedx < maxrotspeed)
         {
-            physApplyRotToObj((SpaceObjRot *)ship,ship->nonstatvars.rotstrength[ROT_YAWLEFT] * rotaccelmodifier,ROT_YAWLEFT);
+            physApplyRotToObj(&ship->rotatable,ship->guidance.nonstatvars.rotstrength[ROT_YAWLEFT] * rotaccelmodifier,ROT_YAWLEFT);
         }
         return FALSE;
     }
 }
 
-bool flightmanStabilizePitch(Ship *ship)
+bool32 flightmanStabilizePitch(Ship *ship)
 {
-    ShipStaticInfo *shipstaticinfo = (ShipStaticInfo *)ship->staticinfo;
-    real32 rotspeedy = ship->rotinfo.rotspeed.y;
+    ShipStaticInfo *shipstaticinfo = ship->staticinfo;
+    real32 rotspeedy = ship->rotatable.rotinfo.rotspeed.y;
     real32 rotstr;
 
     if (rotspeedy > STILL_ROT_HI)
     {
-        rotstr = rotspeedy * shipstaticinfo->staticheader.momentOfInertiaY / universe.phystimeelapsed;
-        physApplyRotToObj((SpaceObjRot *)ship,capNumber(rotstr,ship->nonstatvars.rotstrength[ROT_ABOUTYCW]),ROT_ABOUTYCW);
+        rotstr = rotspeedy * shipstaticinfo->common.momentOfInertiaY / universe.phystimeelapsed;
+        physApplyRotToObj(&ship->rotatable,capNumber(rotstr,ship->guidance.nonstatvars.rotstrength[ROT_ABOUTYCW]),ROT_ABOUTYCW);
         return FALSE;
     }
     else if (rotspeedy < STILL_ROT_LO)
     {
-        rotstr = -rotspeedy * shipstaticinfo->staticheader.momentOfInertiaY / universe.phystimeelapsed;
-        physApplyRotToObj((SpaceObjRot *)ship,capNumber(rotstr,ship->nonstatvars.rotstrength[ROT_ABOUTYCCW]),ROT_ABOUTYCCW);
+        rotstr = -rotspeedy * shipstaticinfo->common.momentOfInertiaY / universe.phystimeelapsed;
+        physApplyRotToObj(&ship->rotatable,capNumber(rotstr,ship->guidance.nonstatvars.rotstrength[ROT_ABOUTYCCW]),ROT_ABOUTYCCW);
         return FALSE;
     }
 
     return TRUE;
 }
 
-bool flightmanStabilizeRoll(Ship *ship)
+bool32 flightmanStabilizeRoll(Ship *ship)
 {
-    ShipStaticInfo *shipstaticinfo = (ShipStaticInfo *)ship->staticinfo;
-    real32 rotspeedz = ship->rotinfo.rotspeed.z;
+    ShipStaticInfo *shipstaticinfo = ship->staticinfo;
+    real32 rotspeedz = ship->rotatable.rotinfo.rotspeed.z;
     real32 rotstr;
 
     if (rotspeedz > STILL_ROT_HI)
     {
-        rotstr = rotspeedz * shipstaticinfo->staticheader.momentOfInertiaZ / universe.phystimeelapsed;
-        physApplyRotToObj((SpaceObjRot *)ship,capNumber(rotstr,ship->nonstatvars.rotstrength[ROT_ABOUTZCW]),ROT_ABOUTZCW);
+        rotstr = rotspeedz * shipstaticinfo->common.momentOfInertiaZ / universe.phystimeelapsed;
+        physApplyRotToObj(&ship->rotatable,capNumber(rotstr,ship->guidance.nonstatvars.rotstrength[ROT_ABOUTZCW]),ROT_ABOUTZCW);
         return FALSE;
     }
     else if (rotspeedz < STILL_ROT_LO)
     {
-        rotstr = -rotspeedz * shipstaticinfo->staticheader.momentOfInertiaZ / universe.phystimeelapsed;
-        physApplyRotToObj((SpaceObjRot *)ship,capNumber(rotstr,ship->nonstatvars.rotstrength[ROT_ABOUTZCCW]),ROT_ABOUTZCCW);
+        rotstr = -rotspeedz * shipstaticinfo->common.momentOfInertiaZ / universe.phystimeelapsed;
+        physApplyRotToObj(&ship->rotatable,capNumber(rotstr,ship->guidance.nonstatvars.rotstrength[ROT_ABOUTZCCW]),ROT_ABOUTZCCW);
         return FALSE;
     }
 
     return TRUE;
 }
 
-bool flightmanStabilizeYaw(Ship *ship)
+bool32 flightmanStabilizeYaw(Ship *ship)
 {
-    ShipStaticInfo *shipstaticinfo = (ShipStaticInfo *)ship->staticinfo;
-    real32 rotspeedx = ship->rotinfo.rotspeed.x;
+    ShipStaticInfo *shipstaticinfo = ship->staticinfo;
+    real32 rotspeedx = ship->rotatable.rotinfo.rotspeed.x;
     real32 rotstr;
 
     if (rotspeedx > STILL_ROT_HI)
     {
-        rotstr = rotspeedx * shipstaticinfo->staticheader.momentOfInertiaX / universe.phystimeelapsed;
-        physApplyRotToObj((SpaceObjRot *)ship,capNumber(rotstr,ship->nonstatvars.rotstrength[ROT_ABOUTXCW]),ROT_ABOUTXCW);
+        rotstr = rotspeedx * shipstaticinfo->common.momentOfInertiaX / universe.phystimeelapsed;
+        physApplyRotToObj(&ship->rotatable,capNumber(rotstr,ship->guidance.nonstatvars.rotstrength[ROT_ABOUTXCW]),ROT_ABOUTXCW);
         return FALSE;
     }
     else if (rotspeedx < STILL_ROT_LO)
     {
-        rotstr = -rotspeedx * shipstaticinfo->staticheader.momentOfInertiaX / universe.phystimeelapsed;
-        physApplyRotToObj((SpaceObjRot *)ship,capNumber(rotstr,ship->nonstatvars.rotstrength[ROT_ABOUTXCCW]),ROT_ABOUTXCCW);
+        rotstr = -rotspeedx * shipstaticinfo->common.momentOfInertiaX / universe.phystimeelapsed;
+        physApplyRotToObj(&ship->rotatable,capNumber(rotstr,ship->guidance.nonstatvars.rotstrength[ROT_ABOUTXCCW]),ROT_ABOUTXCCW);
         return FALSE;
     }
 
@@ -549,7 +549,7 @@ bool flightmanStabilizeYaw(Ship *ship)
     Do nothing flight maneuver
 =============================================================================*/
 
-bool flightmanDoNothingExecute(Ship *ship)
+bool32 flightmanDoNothingExecute(Ship *ship)
 {
     dbgAssertOrIgnore(ship->flightman == FLIGHTMAN_DONOTHING);
     return TRUE;
@@ -587,7 +587,7 @@ void flightmanFlipTurnInit(Ship *ship,smemsize flags)
     flipturninfo->rollleft = flags & 1;
 }
 
-bool flightmanFlipTurnExecute(Ship *ship)
+bool32 flightmanFlipTurnExecute(Ship *ship)
 {
     FlipTurnInfo *flipturninfo;
 
@@ -608,7 +608,7 @@ bool flightmanFlipTurnExecute(Ship *ship)
         case 1:
             flightmanStabilizePitch(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD]*FLIPTURN_AFTERFLIPTHRUSTMOD,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD]*FLIPTURN_AFTERFLIPTHRUSTMOD,TRANS_FORWARD);
 
             if ((universe.totaltimeelapsed - flipturninfo->finishedfliptimestamp) > FLIPTURN_PAUSEAFTERFLIPTIME)
             {
@@ -617,7 +617,7 @@ bool flightmanFlipTurnExecute(Ship *ship)
             return FALSE;
 
         case 2:
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD]*FLIPTURN_ROLLTHRUSTMOD,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD]*FLIPTURN_ROLLTHRUSTMOD,TRANS_FORWARD);
 
             if (flipturninfo->rollleft)
             {
@@ -670,7 +670,7 @@ void flightmanCorkscrewInit(Ship *ship,smemsize flags)
     corkscrewinfo->finishedfliptimestamp = 0.0f;
 }
 
-bool flightmanCorkscrewExecute(Ship *ship)
+bool32 flightmanCorkscrewExecute(Ship *ship)
 {
     CorkscrewInfo *corkscrewinfo;
 
@@ -700,8 +700,8 @@ typedef struct
     sdword size;
     real32 totalpitchrotated;
     real32 totalrollrotated;
-    bool inverted;
-    bool rollleft;
+    bool32 inverted;
+    bool32 rollleft;
 } ImmelmanInfo;
 
 void flightmanImmelmanInit(Ship *ship,smemsize flags)
@@ -723,10 +723,10 @@ void flightmanImmelmanInit(Ship *ship,smemsize flags)
     immelmaninfo->totalrollrotated = 0.0f;
 }
 
-bool flightmanImmelmanExecute(Ship *ship)
+bool32 flightmanImmelmanExecute(Ship *ship)
 {
     ImmelmanInfo *immelmaninfo;
-    bool result;
+    bool32 result;
 
     dbgAssertOrIgnore(ship->flightman == FLIGHTMAN_IMMELMAN);
     immelmaninfo = (ImmelmanInfo *)ship->flightmanInfo;
@@ -750,14 +750,14 @@ bool flightmanImmelmanExecute(Ship *ship)
             }
             else
             {
-                physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * IMMELMAN_THRUSTMOD,TRANS_FORWARD);
+                physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * IMMELMAN_THRUSTMOD,TRANS_FORWARD);
             }
             return FALSE;
 
         case 1:
             flightmanStabilizePitch(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD]*IMMELMAN_ROLLTHRUSTMOD,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD]*IMMELMAN_ROLLTHRUSTMOD,TRANS_FORWARD);
 
             if (immelmaninfo->rollleft)
             {
@@ -808,10 +808,10 @@ void flightmanSplitSInit(Ship *ship,smemsize flags)
     splitsinfo->inverted = (bool16)(flags & 2);
 }
 
-bool flightmanSplitSExecute(Ship *ship)
+bool32 flightmanSplitSExecute(Ship *ship)
 {
     SplitSInfo *splitsinfo;
-    bool result;
+    bool32 result;
 
     dbgAssertOrIgnore(ship->flightman == FLIGHTMAN_SPLIT_S);
     splitsinfo = (SplitSInfo *)ship->flightmanInfo;
@@ -854,7 +854,7 @@ bool flightmanSplitSExecute(Ship *ship)
             }
             else
             {
-                physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * SPLIT_S_THRUSTMOD,TRANS_FORWARD);
+                physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * SPLIT_S_THRUSTMOD,TRANS_FORWARD);
             }
             return FALSE;
 
@@ -874,7 +874,7 @@ typedef struct
     sdword size;
     real32 totalpitchrotated;
     real32 totalrollrotated;
-    bool rollleft;
+    bool32 rollleft;
 } HardBankInfo;
 
 void flightmanHardBankInit(Ship *ship,smemsize flags)
@@ -896,10 +896,10 @@ void flightmanHardBankInit(Ship *ship,smemsize flags)
     hardbankinfo->rollleft = flags & 1;
 }
 
-bool flightmanHardBankExecute(Ship *ship)
+bool32 flightmanHardBankExecute(Ship *ship)
 {
     HardBankInfo *hardbankinfo;
-    bool result;
+    bool32 result;
 
     dbgAssertOrIgnore(ship->flightman == FLIGHTMAN_HARDBANK);
     hardbankinfo = (HardBankInfo *)ship->flightmanInfo;
@@ -932,7 +932,7 @@ bool flightmanHardBankExecute(Ship *ship)
             }
             else
             {
-                physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * HARDBANK_THRUSTMOD,TRANS_FORWARD);
+                physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * HARDBANK_THRUSTMOD,TRANS_FORWARD);
             }
             return FALSE;
 
@@ -951,7 +951,7 @@ typedef struct
     sdword size;
     real32 totalpitchrotated;
     real32 totalrollrotated;
-    bool rollleft;
+    bool32 rollleft;
 } SoftBankInfo;
 
 void flightmanSoftBankInit(Ship *ship,smemsize flags)
@@ -973,10 +973,10 @@ void flightmanSoftBankInit(Ship *ship,smemsize flags)
     softbankinfo->rollleft = flags & SOFTBANK_LEFT;
 }
 
-bool flightmanSoftBankExecute(Ship *ship)
+bool32 flightmanSoftBankExecute(Ship *ship)
 {
     SoftBankInfo *softbankinfo;
-    bool result;
+    bool32 result;
 
     dbgAssertOrIgnore(ship->flightman == FLIGHTMAN_SOFTBANK);
     softbankinfo = (SoftBankInfo *)ship->flightmanInfo;
@@ -1009,7 +1009,7 @@ bool flightmanSoftBankExecute(Ship *ship)
             }
             else
             {
-                physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * SOFTBANK_THRUSTMOD,TRANS_FORWARD);
+                physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * SOFTBANK_THRUSTMOD,TRANS_FORWARD);
             }
             return FALSE;
 
@@ -1034,7 +1034,7 @@ typedef struct
 void flightmanSlalomInit(Ship *ship,smemsize flags)
 {
     SlalomInfo *slalominfo;
-    bool rightdirection;
+    bool32 rightdirection;
     sdword i;
     vector position;
     vector heading;
@@ -1061,8 +1061,8 @@ void flightmanSlalomInit(Ship *ship,smemsize flags)
     dbgAssertOrIgnore(slalominfo->numwaypoints < SLALOM_MAXITERATIONS);
     dbgAssertOrIgnore((SLALOM_BASEITERATIONS + SLALOM_RANDOMITERATIONS - 1) < SLALOM_MAXITERATIONS);
 
-    matGetVectFromMatrixCol2(right,ship->rotinfo.coordsys);
-    matGetVectFromMatrixCol3(heading,ship->rotinfo.coordsys);
+    matGetVectFromMatrixCol2(right,ship->rotatable.rotinfo.coordsys);
+    matGetVectFromMatrixCol3(heading,ship->rotatable.rotinfo.coordsys);
 
     vecAdd(forwardright,heading,right);
     vecSub(forwardleft,heading,right);
@@ -1070,7 +1070,7 @@ void flightmanSlalomInit(Ship *ship,smemsize flags)
     vecMultiplyByScalar(forwardright,SLALOM_RUN_LENGTH);
     vecMultiplyByScalar(forwardleft,SLALOM_RUN_LENGTH);
 
-    position = ship->posinfo.position;
+    position = ship->obj.posinfo.position;
 
     if (rightdirection)
     {
@@ -1102,7 +1102,7 @@ void flightmanSlalomInit(Ship *ship,smemsize flags)
     slalominfo->timestamp = universe.totaltimeelapsed;
 }
 
-bool flightmanSlalomExecute(Ship *ship)
+bool32 flightmanSlalomExecute(Ship *ship)
 {
     SlalomInfo *slalominfo;
     vector *curwaypoint;
@@ -1160,13 +1160,13 @@ void flightmanSandwichInit(Ship *ship,smemsize flags)
     real32 rotangle;
     matrix rotmatz;
 
-    dbgAssertOrIgnore(target->objtype == OBJ_ShipType);
+    dbgAssertOrIgnore(target->header.objtype == OBJ_ShipType);
 
     dbgAssertOrIgnore(ship->flightman == FLIGHTMAN_SANDWICH);
     sandwichinfo = ship->flightmanInfo = memAlloc(sizeof(SandwichInfo),"SandwichInfo",0);
     sandwichinfo->size = sizeof(SandwichInfo);
 
-    vecSub(diff,target->posinfo.position,ship->posinfo.position);
+    vecSub(diff,target->obj.posinfo.position,ship->obj.posinfo.position);
     vecMultiplyByScalar(diff,SANDWICH_PINCHER_SCALE);
 
     if (ship->flightmanState2 == SANDWICH_RIGHT)
@@ -1181,12 +1181,12 @@ void flightmanSandwichInit(Ship *ship,smemsize flags)
     matMakeRotAboutZ(&rotmatz,(real32)cos(rotangle),(real32)sin(rotangle));
     matMultiplyMatByVec(&sandwichinfo->waypoint,&rotmatz,&diff);
 
-    vecAddTo(sandwichinfo->waypoint,ship->posinfo.position);
+    vecAddTo(sandwichinfo->waypoint,ship->obj.posinfo.position);
 
     sandwichinfo->timestamp = universe.totaltimeelapsed;
 }
 
-bool flightmanSandwichExecute(Ship *ship)
+bool32 flightmanSandwichExecute(Ship *ship)
 {
     SandwichInfo *sandwichinfo = (SandwichInfo *)ship->flightmanInfo;
     dbgAssertOrIgnore(sandwichinfo->size == sizeof(SandwichInfo));
@@ -1215,7 +1215,7 @@ typedef struct
 {
     sdword size;
     real32 totalrotated;
-    bool rollleft;
+    bool32 rollleft;
 } RollInfo;
 
 void flightmanBarrelRollInit(Ship *ship,smemsize flags)
@@ -1236,7 +1236,7 @@ void flightmanBarrelRollInit(Ship *ship,smemsize flags)
     barrelrollinfo->rollleft = flags & 1;
 }
 
-bool flightmanBarrelRollExecute(Ship *ship)
+bool32 flightmanBarrelRollExecute(Ship *ship)
 {
     RollInfo *barrelrollinfo;
 
@@ -1280,7 +1280,7 @@ void flightmanSwarmerBRollInit(Ship *ship,smemsize flags)
     sbrollinfo->rollleft = flags & 1;
 }
 
-bool flightmanSwarmerBRollExecute(Ship *ship)
+bool32 flightmanSwarmerBRollExecute(Ship *ship)
 {
     RollInfo *sbrollinfo;
 
@@ -1324,7 +1324,7 @@ void flightmanRoll180Init(Ship *ship,smemsize flags)
     rollinfo->rollleft = flags & 1;
 }
 
-bool flightmanRoll180Execute(Ship *ship)
+bool32 flightmanRoll180Execute(Ship *ship)
 {
     RollInfo *rollinfo;
 
@@ -1362,7 +1362,7 @@ void flightmanBRollOutInit(Ship *ship,smemsize flags)
     rollinfo->rollleft = FALSE;
 }
 
-bool flightmanBRollOutExecute(Ship *ship)
+bool32 flightmanBRollOutExecute(Ship *ship)
 {
     RollInfo *rollinfo;
 
@@ -1373,7 +1373,7 @@ bool flightmanBRollOutExecute(Ship *ship)
     switch (ship->flightmanState1)
     {
         case 0:
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * 0.50f, TRANS_UP);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * 0.50f, TRANS_UP);
             return(flightmanRollLeft(ship,&rollinfo->totalrotated,DEG_TO_RAD(180.0f), 1.70f, 0.25f));
 
         default:
@@ -1392,7 +1392,7 @@ typedef struct
     real32 totalrotated;
     real32 amount_to_rotate;
     real32 increment;
-    bool rollleft;
+    bool32 rollleft;
 } EndoverInfo;
 
 void flightmanEndoverInit(Ship *ship,smemsize flags)
@@ -1415,7 +1415,7 @@ void flightmanEndoverInit(Ship *ship,smemsize flags)
     rollinfo->increment = ENDOVER_MAXROTSPEED;
 }
 
-bool flightmanEndoverExecute(Ship *ship)
+bool32 flightmanEndoverExecute(Ship *ship)
 {
     EndoverInfo *rollinfo;
 
@@ -1455,7 +1455,7 @@ void flightmanCelebFlipInit(Ship *ship,smemsize flags)
     cfinfo->rollleft = FALSE;
 }
 
-bool flightmanCelebFlipExecute(Ship *ship)
+bool32 flightmanCelebFlipExecute(Ship *ship)
 {
     RollInfo *cfinfo;
 
@@ -1498,10 +1498,10 @@ void flightmanWhipStrafeInit(Ship *ship,smemsize flags)
 //    whipstrafeinfo->totalpitchrotated = 0.0f;
 }
 
-bool flightmanWhipStrafeExecute(Ship *ship)
+bool32 flightmanWhipStrafeExecute(Ship *ship)
 {
     WhipStrafeInfo *whipstrafeinfo;
-    ShipStaticInfo *shipstaticinfo = (ShipStaticInfo *)ship->staticinfo;
+    ShipStaticInfo *shipstaticinfo = ship->staticinfo;
     vector updownvector = { 0.0f, 0.0f, 1.0f };
 
     dbgAssertOrIgnore(ship->flightman == FLIGHTMAN_WHIP_STRAFE);
@@ -1517,7 +1517,7 @@ bool flightmanWhipStrafeExecute(Ship *ship)
                 updownvector.z = -1.0f;
             }
 
-            if (aitrackHeadingWithBankFlags(ship,&updownvector,WHIPSTRAFE_FACEDOWNUP_ACCURACY,shipstaticinfo->sinbank,AITRACKHEADING_IGNOREUPVEC))
+            if (aitrackHeadingWithBankFlags(ship,&updownvector,WHIPSTRAFE_FACEDOWNUP_ACCURACY,shipstaticinfo->shipOrDerelict.sinbank,AITRACKHEADING_IGNOREUPVEC))
             {
                 ship->flightmanState1 = 1;
                 whipstrafeinfo->whiptimestamp = universe.totaltimeelapsed;
@@ -1525,7 +1525,7 @@ bool flightmanWhipStrafeExecute(Ship *ship)
             return FALSE;
 
         case 1:
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * WHIPSTRAFE_WHIPTHRUSTMOD,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * WHIPSTRAFE_WHIPTHRUSTMOD,TRANS_FORWARD);
 
             if ((universe.totaltimeelapsed - whipstrafeinfo->whiptimestamp) > WHIPSTRAFE_WHIPTIME)
             {
@@ -1551,7 +1551,7 @@ typedef struct
     sdword size;
     real32 totalrollrotated;
     real32 upsidedowntimestamp;
-    bool rollleft;
+    bool32 rollleft;
 } RollAwayInfo;
 
 void flightmanRollAwayInit(Ship *ship,smemsize flags)
@@ -1573,10 +1573,10 @@ void flightmanRollAwayInit(Ship *ship,smemsize flags)
     rollawayinfo->rollleft = flags & 1;
 }
 
-bool flightmanRollAwayExecute(Ship *ship)
+bool32 flightmanRollAwayExecute(Ship *ship)
 {
     RollAwayInfo *rollawayinfo;
-    bool result;
+    bool32 result;
 
     dbgAssertOrIgnore(ship->flightman == FLIGHTMAN_ROLLAWAY);
     rollawayinfo = (RollAwayInfo *)ship->flightmanInfo;
@@ -1594,7 +1594,7 @@ bool flightmanRollAwayExecute(Ship *ship)
                 result = flightmanRollRight(ship,&rollawayinfo->totalrollrotated,DEG_TO_RAD(180.0f),ROLLAWAY_MAXROTSPEEDROLL,ROLLAWAY_ACCELMODIFIERROLL);
             }
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_UP] * ROLLAWAY_THRUSTMOD,TRANS_UP);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_UP] * ROLLAWAY_THRUSTMOD,TRANS_UP);
 
             if (result)
             {
@@ -1606,7 +1606,7 @@ bool flightmanRollAwayExecute(Ship *ship)
         case 1:
             flightmanStabilizeRoll(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_UP] * ROLLAWAY_THRUSTMOD,TRANS_UP);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_UP] * ROLLAWAY_THRUSTMOD,TRANS_UP);
 
             if ((universe.totaltimeelapsed - rollawayinfo->upsidedowntimestamp) > ROLLAWAY_THRUSTDOWNTIME)
             {
@@ -1624,7 +1624,7 @@ bool flightmanRollAwayExecute(Ship *ship)
                 result = flightmanRollRight(ship,&rollawayinfo->totalrollrotated,DEG_TO_RAD(360.0f),ROLLAWAY_MAXROTSPEEDROLL,ROLLAWAY_ACCELMODIFIERROLL);
             }
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_UP] * ROLLAWAY_THRUSTMOD,TRANS_UP);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_UP] * ROLLAWAY_THRUSTMOD,TRANS_UP);
 
             if (result)
             {
@@ -1647,7 +1647,7 @@ typedef struct
     sdword size;
     real32 totalpitchrotated;
     real32 totalrollrotated;
-    bool rollleft;
+    bool32 rollleft;
 } SplitSEvasiveInfo;
 
 void flightmanSplitSEvasiveInit(Ship *ship,smemsize flags)
@@ -1669,10 +1669,10 @@ void flightmanSplitSEvasiveInit(Ship *ship,smemsize flags)
     splitsevasiveinfo->rollleft = flags & 1;
 }
 
-bool flightmanSplitSEvasiveExecute(Ship *ship)
+bool32 flightmanSplitSEvasiveExecute(Ship *ship)
 {
     SplitSEvasiveInfo *splitsevasiveinfo;
-    bool result;
+    bool32 result;
 
     dbgAssertOrIgnore(ship->flightman == FLIGHTMAN_SPLITS_EVASIVE);
     splitsevasiveinfo = (SplitSEvasiveInfo *)ship->flightmanInfo;
@@ -1690,7 +1690,7 @@ bool flightmanSplitSEvasiveExecute(Ship *ship)
                 result = flightmanRollRight(ship,&splitsevasiveinfo->totalrollrotated,DEG_TO_RAD(90.0f),SPLITSEVASIVE_MAXROTSPEEDROLL,SPLITSEVASIVE_ACCELMODIFIERROLL);
             }
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * SPLITSEVASIVE_THRUSTMOD,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * SPLITSEVASIVE_THRUSTMOD,TRANS_FORWARD);
 
             if (result)
             {
@@ -1701,7 +1701,7 @@ bool flightmanSplitSEvasiveExecute(Ship *ship)
         case 1:
             flightmanStabilizeRoll(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * SPLITSEVASIVE_THRUSTMOD,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * SPLITSEVASIVE_THRUSTMOD,TRANS_FORWARD);
 
             if (flightmanPitchUp(ship,&splitsevasiveinfo->totalpitchrotated,DEG_TO_RAD(90.0f),SPLITSEVASIVE_MAXROTSPEEDPITCH,SPLITSEVASIVE_ACCELMODIFIERPITCH))
             {
@@ -1712,7 +1712,7 @@ bool flightmanSplitSEvasiveExecute(Ship *ship)
         case 2:
             flightmanStabilizePitch(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * SPLITSEVASIVE_THRUSTMOD,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * SPLITSEVASIVE_THRUSTMOD,TRANS_FORWARD);
 
             if (splitsevasiveinfo->rollleft)
             {
@@ -1733,7 +1733,7 @@ bool flightmanSplitSEvasiveExecute(Ship *ship)
         case 3:
             flightmanStabilizeRoll(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * SPLITSEVASIVE_THRUSTMOD,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * SPLITSEVASIVE_THRUSTMOD,TRANS_FORWARD);
 
             if (flightmanPitchUp(ship,&splitsevasiveinfo->totalpitchrotated,DEG_TO_RAD(180.0f),SPLITSEVASIVE_MAXROTSPEEDPITCH,SPLITSEVASIVE_ACCELMODIFIERPITCH))
             {
@@ -1770,7 +1770,7 @@ void flightmanHiYoYoInit(Ship *ship,smemsize flags)
     hiyoyoinfo->totalpitchrotated = 0.0f;
 }
 
-bool flightmanHiYoYoExecute(Ship *ship)
+bool32 flightmanHiYoYoExecute(Ship *ship)
 {
     HiYoYoInfo *hiyoyoinfo;
 
@@ -1781,7 +1781,7 @@ bool flightmanHiYoYoExecute(Ship *ship)
     switch (ship->flightmanState1)
     {
         case 0:
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * HIYOYO_THRUSTMOD0,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * HIYOYO_THRUSTMOD0,TRANS_FORWARD);
 
             if (flightmanPitchUp(ship,&hiyoyoinfo->totalpitchrotated,DEG_TO_RAD(90.0f),HIYOYO_MAXROTSPEEDPITCH,HIYOYO_ACCELMODIFIERPITCH))
             {
@@ -1793,7 +1793,7 @@ bool flightmanHiYoYoExecute(Ship *ship)
         case 1:
             flightmanStabilizePitch(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * HIYOYO_THRUSTMOD1,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * HIYOYO_THRUSTMOD1,TRANS_FORWARD);
 
             if ((universe.totaltimeelapsed - hiyoyoinfo->timestamp) > HIYOYO_GOUP_TIME)
             {
@@ -1803,7 +1803,7 @@ bool flightmanHiYoYoExecute(Ship *ship)
             return FALSE;
 
         case 2:
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * HIYOYO_THRUSTMOD2,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * HIYOYO_THRUSTMOD2,TRANS_FORWARD);
 
             if (flightmanPitchDown(ship,&hiyoyoinfo->totalpitchrotated,DEG_TO_RAD(180.0f),HIYOYO_MAXROTSPEEDPITCH,HIYOYO_ACCELMODIFIERPITCH))
             {
@@ -1815,7 +1815,7 @@ bool flightmanHiYoYoExecute(Ship *ship)
         case 3:
             flightmanStabilizePitch(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * HIYOYO_THRUSTMOD3,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * HIYOYO_THRUSTMOD3,TRANS_FORWARD);
 
             if ((universe.totaltimeelapsed - hiyoyoinfo->timestamp) > HIYOYO_GODOWN_TIME)
             {
@@ -1825,7 +1825,7 @@ bool flightmanHiYoYoExecute(Ship *ship)
             return FALSE;
 
         case 4:
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * HIYOYO_THRUSTMOD4,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * HIYOYO_THRUSTMOD4,TRANS_FORWARD);
 
             if (flightmanPitchUp(ship,&hiyoyoinfo->totalpitchrotated,DEG_TO_RAD(90.0f),HIYOYO_MAXROTSPEEDPITCH,HIYOYO_ACCELMODIFIERPITCH))
             {
@@ -1864,7 +1864,7 @@ void flightmanLoYoYoInit(Ship *ship,smemsize flags)
     loyoyoinfo->totalpitchrotated = 0.0f;
 }
 
-bool flightmanLoYoYoExecute(Ship *ship)
+bool32 flightmanLoYoYoExecute(Ship *ship)
 {
     LoYoYoInfo *loyoyoinfo;
 
@@ -1875,7 +1875,7 @@ bool flightmanLoYoYoExecute(Ship *ship)
     switch (ship->flightmanState1)
     {
         case 0:
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * LOYOYO_THRUSTMOD0,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * LOYOYO_THRUSTMOD0,TRANS_FORWARD);
 
             if (flightmanPitchDown(ship,&loyoyoinfo->totalpitchrotated,DEG_TO_RAD(90.0f),LOYOYO_MAXROTSPEEDPITCH,LOYOYO_ACCELMODIFIERPITCH))
             {
@@ -1887,7 +1887,7 @@ bool flightmanLoYoYoExecute(Ship *ship)
         case 1:
             flightmanStabilizePitch(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * LOYOYO_THRUSTMOD1,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * LOYOYO_THRUSTMOD1,TRANS_FORWARD);
 
             if ((universe.totaltimeelapsed - loyoyoinfo->timestamp) > LOYOYO_GODOWN_TIME)
             {
@@ -1897,7 +1897,7 @@ bool flightmanLoYoYoExecute(Ship *ship)
             return FALSE;
 
         case 2:
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * LOYOYO_THRUSTMOD2,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * LOYOYO_THRUSTMOD2,TRANS_FORWARD);
 
             if (flightmanPitchUp(ship,&loyoyoinfo->totalpitchrotated,DEG_TO_RAD(180.0f),LOYOYO_MAXROTSPEEDPITCH,LOYOYO_ACCELMODIFIERPITCH))
             {
@@ -1909,7 +1909,7 @@ bool flightmanLoYoYoExecute(Ship *ship)
         case 3:
             flightmanStabilizePitch(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * LOYOYO_THRUSTMOD3,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * LOYOYO_THRUSTMOD3,TRANS_FORWARD);
 
             if ((universe.totaltimeelapsed - loyoyoinfo->timestamp) > LOYOYO_GOUP_TIME)
             {
@@ -1919,7 +1919,7 @@ bool flightmanLoYoYoExecute(Ship *ship)
             return FALSE;
 
         case 4:
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * LOYOYO_THRUSTMOD4,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * LOYOYO_THRUSTMOD4,TRANS_FORWARD);
 
             if (flightmanPitchDown(ship,&loyoyoinfo->totalpitchrotated,DEG_TO_RAD(90.0f),LOYOYO_MAXROTSPEEDPITCH,LOYOYO_ACCELMODIFIERPITCH))
             {
@@ -1946,8 +1946,8 @@ typedef struct
     real32 totalpitchrotated;
     real32 totalyawrotated;
     real32 timestamp;
-    bool rollleft;
-    bool yawleft;
+    bool32 rollleft;
+    bool32 yawleft;
 } SideStepInfo;
 
 void flightmanSideStepInit(Ship *ship,smemsize flags)
@@ -1972,11 +1972,11 @@ void flightmanSideStepInit(Ship *ship,smemsize flags)
     sidestepinfo->yawleft = flags & 2;
 }
 
-bool flightmanSideStepExecute(Ship *ship)
+bool32 flightmanSideStepExecute(Ship *ship)
 {
     SideStepInfo *sidestepinfo;
-    bool result;
-    bool pitchresult;
+    bool32 result;
+    bool32 pitchresult;
 
     dbgAssertOrIgnore(ship->flightman == FLIGHTMAN_SIDESTEP);
     sidestepinfo = (SideStepInfo *)ship->flightmanInfo;
@@ -2001,7 +2001,7 @@ bool flightmanSideStepExecute(Ship *ship)
 
             pitchresult = flightmanPitchUp(ship,&sidestepinfo->totalpitchrotated,SIDESTEP_PITCHROTATE,SIDESTEP_MAXROTSPEEDPITCH,SIDESTEP_ACCELMODIFIERPITCH);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * SIDESTEP_THRUSTMODTURN,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * SIDESTEP_THRUSTMODTURN,TRANS_FORWARD);
 
             if (result & pitchresult)
             {
@@ -2014,7 +2014,7 @@ bool flightmanSideStepExecute(Ship *ship)
         case 2:
             flightmanStabilizePitch(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * SIDESTEP_THRUSTMOD,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * SIDESTEP_THRUSTMOD,TRANS_FORWARD);
 
             if ((universe.totaltimeelapsed - sidestepinfo->timestamp) > SIDESTEP_PAUSETIME)
             {
@@ -2042,7 +2042,7 @@ bool flightmanSideStepExecute(Ship *ship)
         case 4:
             flightmanStabilizeYaw(ship);
 
-            physApplyForceToObj((SpaceObj *)ship,ship->nonstatvars.thruststrength[TRANS_FORWARD] * SIDESTEP_THRUSTMOD,TRANS_FORWARD);
+            physApplyForceToObj(&ship->obj,ship->guidance.nonstatvars.thruststrength[TRANS_FORWARD] * SIDESTEP_THRUSTMOD,TRANS_FORWARD);
 
             if ((universe.totaltimeelapsed - sidestepinfo->timestamp) > SIDESTEP_BOOTITTIME)
             {
@@ -2131,7 +2131,7 @@ void flightmanClose(Ship *ship)
     ship->tacticsTalk = 0;
 }
 
-bool flightmanExecute(Ship *ship)
+bool32 flightmanExecute(Ship *ship)
 {
     dbgAssertOrIgnore(ship->flightman < NUM_FLIGHTMANEUVERS);
     if (ship->flightman == FLIGHTMAN_NULL)
@@ -2250,7 +2250,7 @@ udword flightmanGetRandom(FlightManProb *prob,udword flightmanSubtype)
     return FLIGHTMAN_DONOTHING;
 }
 
-bool flightmanTestRandom(FlightManProb *prob,udword flightmanSubtype,udword flightman)
+bool32 flightmanTestRandom(FlightManProb *prob,udword flightmanSubtype,udword flightman)
 {
     udword sumtotal;
     udword randnum;
@@ -2388,7 +2388,7 @@ void setFlightManProb(char *field,udword *flightprobs,udword *flightcums,udword 
     *sumtotal = cum;
 }
 
-void scriptSetFlightManTurnaroundCB(char *directory,char *field, FlightManProb *dataToFillIn)
+void scriptSetFlightManTurnaroundCB(char *directory,char *field, void *dataToFillIn)
 {
     char tactic_buffer[32];
     char class_buffer[64];
@@ -2410,13 +2410,13 @@ void scriptSetFlightManTurnaroundCB(char *directory,char *field, FlightManProb *
     CheckValidTacticsClass(tactic,shipclass,field);
 #endif
 
-    dataToFillIn += (tactic * (NUM_CLASSES + 1)) + shipclass;
-    prob = dataToFillIn;
+    prob = (FlightManProb *)dataToFillIn;
+    prob += (tactic * (NUM_CLASSES + 1)) + shipclass;
     setFlightManProb(field2,prob->flightprobTurnaround,prob->flightcumTurnaround,&prob->sumtotalTurnaround,FLIGHTMAN_TYPE_TURNAROUND_NUM);
     prob->valid = FLIGHTPROB_VALID;
 }
 
-void scriptSetFlightManAIPCB(char *directory,char *field,FlightManProb *dataToFillIn)
+void scriptSetFlightManAIPCB(char *directory,char *field,void *dataToFillIn)
 {
     char tactic_buffer[32];
     char class_buffer[64];
@@ -2438,13 +2438,13 @@ void scriptSetFlightManAIPCB(char *directory,char *field,FlightManProb *dataToFi
     CheckValidTacticsClass(tactic,shipclass,field);
 #endif
 
-    dataToFillIn += (tactic * (NUM_CLASSES + 1)) + shipclass;
-    prob = dataToFillIn;
+    prob = (FlightManProb *)dataToFillIn;
+    prob += (tactic * (NUM_CLASSES + 1)) + shipclass;
     setFlightManProb(field2,prob->flightprobAIP,prob->flightcumAIP,&prob->sumtotalAIP,FLIGHTMAN_TYPE_AIP_NUM);
     prob->valid = FLIGHTPROB_VALID;
 }
 
-void scriptSetFlightManEvasiveBehindCB(char *directory,char *field,FlightManProb *dataToFillIn)
+void scriptSetFlightManEvasiveBehindCB(char *directory,char *field,void *dataToFillIn)
 {
     char tactic_buffer[32];
     char class_buffer[64];
@@ -2466,13 +2466,13 @@ void scriptSetFlightManEvasiveBehindCB(char *directory,char *field,FlightManProb
     CheckValidTacticsClass(tactic,shipclass,field);
 #endif
 
-    dataToFillIn += (tactic * (NUM_CLASSES + 1)) + shipclass;
-    prob = dataToFillIn;
+    prob = (FlightManProb *)dataToFillIn;
+    prob += (tactic * (NUM_CLASSES + 1)) + shipclass;
     setFlightManProb(field2,prob->flightprobEvasiveBehind,prob->flightcumEvasiveBehind,&prob->sumtotalEvasiveBehind,FLIGHTMAN_TYPE_TURNAROUND_NUM);
     prob->valid = FLIGHTPROB_VALID;
 }
 
-void scriptSetFlightManEvasiveFrontCB(char *directory,char *field,FlightManProb *dataToFillIn)
+void scriptSetFlightManEvasiveFrontCB(char *directory,char *field,void *dataToFillIn)
 {
     char tactic_buffer[32];
     char class_buffer[64];
@@ -2494,13 +2494,13 @@ void scriptSetFlightManEvasiveFrontCB(char *directory,char *field,FlightManProb 
     CheckValidTacticsClass(tactic,shipclass,field);
 #endif
 
-    dataToFillIn += (tactic * (NUM_CLASSES + 1)) + shipclass;
-    prob = dataToFillIn;
+    prob = (FlightManProb *)dataToFillIn;
+    prob += (tactic * (NUM_CLASSES + 1)) + shipclass;
     setFlightManProb(field2,prob->flightprobEvasiveFront,prob->flightcumEvasiveFront,&prob->sumtotalEvasiveFront,FLIGHTMAN_TYPE_TURNAROUND_NUM);
     prob->valid = FLIGHTPROB_VALID;
 }
 
-void scriptSetFlightManEvasivePureCB(char *directory,char *field,FlightManProb *dataToFillIn)
+void scriptSetFlightManEvasivePureCB(char *directory,char *field,void *dataToFillIn)
 {
     char tactic_buffer[32];
     char class_buffer[64];
@@ -2522,8 +2522,8 @@ void scriptSetFlightManEvasivePureCB(char *directory,char *field,FlightManProb *
     CheckValidTacticsClass(tactic,shipclass,field);
 #endif
 
-    dataToFillIn += (tactic * (NUM_CLASSES + 1)) + shipclass;
-    prob = dataToFillIn;
+    prob = (FlightManProb *)dataToFillIn;
+    prob += (tactic * (NUM_CLASSES + 1)) + shipclass;
     setFlightManProb(field2,prob->flightprobEvasivePure,prob->flightcumEvasivePure,&prob->sumtotalEvasivePure,FLIGHTMAN_TYPE_TURNAROUND_NUM);
     prob->valid = FLIGHTPROB_VALID;
 }
@@ -2621,4 +2621,3 @@ static FlightmanSpecificClose flightmanSpecificCloseTable[NUM_FLIGHTMANEUVERS] =
   NULL,
   NULL
 };
-

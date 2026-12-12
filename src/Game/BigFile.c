@@ -1,3 +1,4 @@
+#include <ctype.h>
 // =============================================================================
 //  BigFile.c
 // =============================================================================
@@ -9,8 +10,8 @@
 /* If it is not Windows, it must be POSIX... right?
    Unfortunately POSIX does not define a way to test whether a system is
    POSIX-compatible. */
+#include <stdio.h>
 #include <fnmatch.h>
-#include <limits.h>
 #else
 #include <sys/stat.h>
 #endif
@@ -21,6 +22,11 @@
 #include "LZSS.h"
 #include "standard_library.h"
 
+#ifdef _MSC_VER
+#define strcasecmp _stricmp
+#else
+#include <strings.h>
+#endif
 
 #ifdef BF_HOMEWORLD
     #include "Memory.h"
@@ -47,7 +53,7 @@
 //  NOTE: This slows the initial (blackscreen) load of the
 //  game a bit, and we could probably eliminate it for
 //  the retail version.
-bool CompareBigfiles =
+bool32 CompareBigfiles =
 #ifdef HW_BUILD_FOR_DISTRIBUTION
     FALSE
 #else
@@ -57,34 +63,21 @@ bool CompareBigfiles =
 
 //  allows you to force loading from regular filesystem,
 //  even if files are available in a bigfile
-bool IgnoreBigfiles = FALSE;
+bool32 IgnoreBigfiles = FALSE;
 
 //  allows you to create a text file of all data file loads
 //  (useful for ordering or creating a bigfile)
-bool LogFileLoads = FALSE;
+bool32 LogFileLoads = FALSE;
 
 #endif
-
 
 bigFileConfiguration bigFilePrecedence[] = {
     {
-        "HomeworldSDL.big",         // bigFileName
-        FALSE,                      // required
-        NULL,                       // filePtr
-        UNINITIALISED_BIG_TOC,      // tableOfContents
-        NULL,                       // localFileRelativeAge
-    },
-    {
-#if defined(HW_GAME_RAIDER_RETREAT) && defined(_MACOSX)
-        // rename allows this to live alongside 1.05 patch's Update.big in standard installation
-        "OEM_Update.big",
-#else
-        "Update.big",
-#endif
-        TRUE,
-        NULL,
-        UNINITIALISED_BIG_TOC,
-        NULL,
+        "Update.big",          // bigFileName
+        FALSE,                 // required
+        NULL,                  // filePtr
+        UNINITIALISED_BIG_TOC, // tableOfContents
+        NULL,                  // localFileRelativeAge
     },
     {
 #ifdef HW_GAME_DEMO
@@ -110,7 +103,7 @@ static udword numOpenedBigFiles = 0;
 //
 //  (operate on the string in place)
 //
-static void filenameSlashMassage(char *filename, bool bLocalPath)
+static void filenameSlashMassage(char *filename, bool32 bLocalPath)
 {
     udword i, j;
     char slash_ch, not_slash_ch;
@@ -149,7 +142,7 @@ static void filenameSlashMassage(char *filename, bool bLocalPath)
             {
                 filename[j] = filename[j+1];
             }
-
+            
             filename[j] = 0;
         }
         ++i;
@@ -296,7 +289,7 @@ static int bigCopyFile(char *existingFilename, char *newFilename, int failIfExis
             break;
         putc(ch, newfp);
     }
-
+    
     fclose(oldfp);
     fclose(newfp);
     return 1;
@@ -464,7 +457,7 @@ static int bigTOCRead(FILE *fp, bigTOC *toc)
 		}
 #endif
     }
-
+    
     return 1;
 }
 
@@ -534,13 +527,13 @@ static int bigSort(char *bigfilename)
     {
         return 0;
     }
-
+    
     if (!bigHeaderVerify(bigFP)) // ensure correct file type & version
     {
         fclose(bigFP);
         return 0;
     }
-
+    
     bigTOCRead(bigFP, &toc);
     bigTOCSort(&toc);
     fseek(bigFP, strlen(BF_FILE_HEADER BF_VERSION), SEEK_SET);
@@ -557,7 +550,7 @@ static int bigSort(char *bigfilename)
     Outputs     : fileNum - 0...numFiles, if it's found
     Return      : 1 if found, 0 otherwise
 ----------------------------------------------------------------------------*/
-bool bigTOCFileExists(bigTOC *toc, char *filename, udword *fileNum)
+bool32 bigTOCFileExists(bigTOC *toc, char *filename, udword *fileNum)
 {
     char filenamei[PATH_MAX] = "";
     bigTOCFileEntry target;
@@ -569,7 +562,7 @@ bool bigTOCFileExists(bigTOC *toc, char *filename, udword *fileNum)
     {
         return FALSE;
     }
-
+    
     if ((filename == NULL) || (filename[0] == 0))
     {
         return FALSE;
@@ -593,7 +586,7 @@ bool bigTOCFileExists(bigTOC *toc, char *filename, udword *fileNum)
     {
         return TRUE;
     }
-
+    
     // The bug is that the CRC2 calculation is told to read namelength/2 bytes
     // starting from the middle of the filename. That sounds fine but as soon as
     // you start playing with integer arithmetic and filenames with an odd
@@ -1370,10 +1363,10 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
             {
                 printf("ERROR: Can't overwrite %s\n", bigfilename);
             }
-
+            
             return 0;
         }
-
+        
         if (consoleOutput)
         {
             printf("Fast-creating %s (overwriting old file)\n", bigfilename);
@@ -1391,7 +1384,7 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
         {
             printf("ERROR: Can't create %s\n", bigfilename);
         }
-
+        
         return 0;
     }
 
@@ -1415,14 +1408,14 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
                 filelistName = filenames[f] + 1;
                 filelist = 1;
                 filelistFP = fopen(filelistName, "r");
-
+                
                 if (!filelistFP)
                 {
                     if (consoleOutput)
                     {
                         printf("ERROR: Can't open filelist: %s\n", filelistName);
                     }
-
+                    
                     free(moveFiles);
                     return 0;
                 }
@@ -1440,11 +1433,11 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
                     {
                         break;
                     }
-
+                    
                     // get next filename
                     fgets(filelistLine, BF_MAX_FILENAME_LENGTH, filelistFP);
                     filelistLine[BF_MAX_FILENAME_LENGTH] = 0;
-
+                    
                     if (sscanf(filelistLine, "%s", filename) != 1 || !strlen(filename))
                     {
                         continue;
@@ -1473,7 +1466,7 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
                 {
                     tempshortfilenamei[j] = tolower(tempshortfilename[j]);
                 }
-
+                
                 tempshortfilenamei[j] = '\0';
 
                 // convert all slashes to backslashes and whittle multiple slashes down to a single one
@@ -1507,7 +1500,7 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
                         }
                     }
                 }
-
+                
                 // revert back to local path variant
                 filenameSlashMassage(filename, TRUE);
 
@@ -1516,14 +1509,14 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
                     case -1:
                         // count everything, even dupes
                         break;
-
+                        
                     case 0:
                         if (dupe)
                         {
                             continue;
                         }
                         break;
-
+                        
                     case 1:
                         // used to write TOC header entry here, but because
                         // of compression possibility (ie, unknown stored size),
@@ -1533,7 +1526,7 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
                             continue;
                         }
                         break;
-
+                        
                     case 2:
                         // TOC header entry & data
 
@@ -1553,7 +1546,7 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
                             {
                                 printf("\nERROR: Can't find %s\n", filename);
                             }
-
+                            
                             fclose(bigFP);
                             unlink(bigfilename);
                             free(moveFiles);
@@ -1670,7 +1663,7 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
 #endif
                 fwrite((void *)&(filesAdded), sizeof(filesAdded), 1, bigFP);
                 filesAdded = 0;
-
+                
 #if FIX_ENDIAN
                 toc.flags = FIX_ENDIAN_INT_32( toc.flags );
 #endif
@@ -1704,7 +1697,7 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
     {
         printf("Sorting table of contents");
     }
-
+    
     if (!bigSort(bigfilename))
     {
         printf("\nERROR: Can't sort bigfile %s\n", bigfilename);
@@ -1712,12 +1705,12 @@ int bigFastCreate(char *bigfilename, int numFiles, char *filenames[], int optCom
         free(moveFiles);
         return 0;
     }
-
+    
     if (consoleOutput)
     {
         printf("\n");
     }
-
+    
     // "move" (delete) files if necessary
     for (f = 0; f < numFiles; ++f)
     {
@@ -1913,7 +1906,7 @@ int bigAddFile(char *bigFilename, char *filename, char *storedFilename, int optC
         {
             goto abort;
         }
-
+        
         if (strcasecmp(storedFilename, compareFilename))
         {
             if (consoleOutput)
@@ -1921,7 +1914,7 @@ int bigAddFile(char *bigFilename, char *filename, char *storedFilename, int optC
                 printf("\nERROR: Can't add %s (same CRC as %s)\n",
                     storedFilename, compareFilename);
             }
-
+            
             goto abort;
         }
 
@@ -2006,7 +1999,7 @@ int bigAddFile(char *bigFilename, char *filename, char *storedFilename, int optC
             {
                 (newtoc.fileEntries + i)->offset += sizeof(bigTOCFileEntry);
             }
-
+            
             fileEntry.offset = (newtoc.fileEntries + oldtoc.numFiles - 1)->offset +
                 (newtoc.fileEntries + oldtoc.numFiles - 1)->storedLength +
                 (newtoc.fileEntries + oldtoc.numFiles - 1)->nameLength + 1;
@@ -2017,7 +2010,7 @@ int bigAddFile(char *bigFilename, char *filename, char *storedFilename, int optC
             fileEntry.offset = strlen(BF_FILE_HEADER BF_VERSION) + sizeof(oldtoc.numFiles) + sizeof(oldtoc.flags) +
                 sizeof(bigTOCFileEntry);
         }
-
+        
         memcpy(newtoc.fileEntries + oldtoc.numFiles, &fileEntry, sizeof(bigTOCFileEntry));
 
         bigTOCWrite(newfp, &newtoc); // (unsorted)
@@ -2041,7 +2034,7 @@ int bigAddFile(char *bigFilename, char *filename, char *storedFilename, int optC
             {
                 printf("\nERROR: Can't open %s\n", optCompression ? compressedTempFilename : filename);
             }
-
+            
             goto abort;
         }
         bigFilenameEncrypt(storedFilename);
@@ -2078,7 +2071,7 @@ int bigAddFile(char *bigFilename, char *filename, char *storedFilename, int optC
         {
             printf("\nERROR: Can't overwrite %s with new file (%s)\n", bigFilename, tempFilename);
         }
-
+        
         return 0;
     }
 
@@ -2089,7 +2082,7 @@ int bigAddFile(char *bigFilename, char *filename, char *storedFilename, int optC
         {
             printf("\nERROR: Can't remove temporary file %s\n", tempFilename);
         }
-
+        
         return 0;
     }
 
@@ -2101,7 +2094,7 @@ int bigAddFile(char *bigFilename, char *filename, char *storedFilename, int optC
             {
                 printf("\nERROR: Can't remove temporary file %s\n", compressedTempFilename);
             }
-
+            
             return 0;
         }
     }
@@ -2113,11 +2106,11 @@ abort:
     {
         free(newtoc.fileEntries);
     }
-
+    
     free(oldtoc.fileEntries);
     fclose(newfp);
     fclose(oldfp);
-
+    
     return 0;
 }
 
@@ -2218,14 +2211,14 @@ int bigView(char *bigFilename, int consoleOutput)
             printf("                  ------------  ------------  -----\n");
             if (totalCompressed == totalExpanded)
             {
-                PrettyFilesize(totalExpanded, pRealSize),
+                PrettyFilesize(totalExpanded, pRealSize);
                 strcpy(pStoredSize, "");
                 strcpy(pRatio, "  na ");
             }
             else
             {
-                PrettyFilesize(totalCompressed, pStoredSize),
-                PrettyFilesize(totalExpanded, pRealSize),
+                PrettyFilesize(totalCompressed, pStoredSize);
+                PrettyFilesize(totalExpanded, pRealSize);
                 sprintf(pRatio, "%05.3f",
                     (totalExpanded ? (float)totalCompressed/(float)totalExpanded : 0.0));
             }
@@ -2295,7 +2288,7 @@ int bigExtract(char *bigFilename, int numFiles, char *filenames[], int optFreshe
     {
         int i;
         char *ptr = NULL;
-
+        
         FILE *extractFp = fp;                            // take a copy of the main BigFile file pointer
         bigTOCFileEntry *fileEntry = NULL;               // an entry in the table of contents
         char filename[BF_MAX_FILENAME_LENGTH] = {'\0'};  // filename stored in the .big file
@@ -2306,26 +2299,26 @@ int bigExtract(char *bigFilename, int numFiles, char *filenames[], int optFreshe
         char outdir[PATH_MAX];                           // directory output files are written to
         FILE *output;                                    // file writing file handle
         char outfilename[BF_MAX_FILENAME_LENGTH];        // the path/filename of the output file
-
+        
         // output directory name will be something like "Homeworld.big.contents"
         strcpy(outdir, bigFilename);
         strcat(outdir, ".contents");
-
+        
         printf("\nExtracting %d files from:\n    %s\nto:\n    %s\n\n",
                toc.numFiles, bigFilename, outdir);
-
+        
         // go through the table of contents
         for (i = 0; i < toc.numFiles; i++)
         {
             int j = 0;
-            bool matches_args = 0;
+            bool32 matches_args = 0;
 
             // get the entry in the TOC for the next file
             fileEntry = toc.fileEntries + i;
 
             // seek to the start of the data for the file
             fseek(extractFp, fileEntry->offset, SEEK_SET);
-
+            
             // first thing is the filename - this includes a NULL terminator
             fread(filename, 1, fileEntry->nameLength + 1, extractFp);
             bigFilenameDecrypt(filename, fileEntry->nameLength);
@@ -2361,13 +2354,13 @@ int bigExtract(char *bigFilename, int numFiles, char *filenames[], int optFreshe
 
             // the rest is the (possibly compressed) file
             printf("Extracting: %s", filename);
-
+            
             // uncompress file if necessary
             if (fileEntry->compressionType == '\1')
             {
                 compressedFile   = (char *) malloc(fileEntry->storedLength);
                 uncompressedFile = (char *) malloc(fileEntry->realLength);
-
+                
                 if (compressedFile != NULL && uncompressedFile != NULL)
                 {
                     fread(compressedFile, 1, fileEntry->storedLength, extractFp);
@@ -2375,10 +2368,10 @@ int bigExtract(char *bigFilename, int numFiles, char *filenames[], int optFreshe
                                          uncompressedFile, fileEntry->realLength) == -1)
                     {
                         printf(" - DECOMPRESSION FAILED!\n");
-
+                        
                         free(compressedFile);
                         compressedFile = NULL;
-
+                        
                         free(uncompressedFile);
                         uncompressedFile = NULL;
 
@@ -2388,7 +2381,7 @@ int bigExtract(char *bigFilename, int numFiles, char *filenames[], int optFreshe
                 else
                 {
                     printf(" - MEMORY ALLOCATION FAILED!\n");
-
+                    
                     // either or both allocations may have failed so check both
                     if (compressedFile != NULL)
                     {
@@ -2419,12 +2412,12 @@ int bigExtract(char *bigFilename, int numFiles, char *filenames[], int optFreshe
                 }
 
             }
-
+            
             // this isn't strictly necessary but Homeworld.big will create a
             // hell of a mess otherwise; semi-bug
             strcpy(outfilename, outdir);
             strcat(outfilename, "/");
-
+            
             // fiddle directory delimiters
             strcat(outfilename, filename);
             ptr = outfilename;
@@ -2434,10 +2427,10 @@ int bigExtract(char *bigFilename, int numFiles, char *filenames[], int optFreshe
                 {
                     *ptr = '/';
                 }
-
+                
                 ptr++;
             }
-
+            
             // what's the function call in C to create directories?
             // system() isn't the way to be doing this...
             ptr = strrchr(outfilename, '/');
@@ -2445,24 +2438,24 @@ int bigExtract(char *bigFilename, int numFiles, char *filenames[], int optFreshe
             {
                 char mkdir[1024];
                 *ptr = '\0';
-
+                
                 // quoting path to ensure characters like spaces are parsed correctly
                 strcpy(mkdir, "/bin/mkdir -p '");
                 strcat(mkdir, outfilename);
                 strcat(mkdir, "'");
-
+                
                 // actually create the directory
                 system(mkdir);
-
+                
                 // put the string back the way it was before
                 *ptr = '/';
             }
-
+            
             // open the new file
             if ((output = fopen(outfilename, "wb")) == NULL)
             {
                 printf(" - UNABLE TO OPEN OUTPUT FILE %s!\n", outfilename);
-
+                
                 if (compressedFile != NULL)
                 {
                     free(compressedFile);
@@ -2493,7 +2486,7 @@ int bigExtract(char *bigFilename, int numFiles, char *filenames[], int optFreshe
                     uncompressedFile = NULL;
                 }
             }
-
+            
             printf("\n");
         }
     }
@@ -2511,7 +2504,7 @@ abort:
 //
 #ifdef BF_HOMEWORLD
 
-bool bigOpenAllBigFiles(void)
+bool32 bigOpenAllBigFiles(void)
 {
     udword bigfile_i = 0;
     char bigFilePath[PATH_MAX] = "";
@@ -2520,7 +2513,7 @@ bool bigOpenAllBigFiles(void)
     {
         strcpy(bigFilePath,
                filePathPrepend(bigFilePrecedence[bigfile_i].bigFileName, FF_HomeworldDataPath));
-
+        
         if (!fileExists(bigFilePath, FF_IgnorePrepend))
         {
             if (bigFilePrecedence[bigfile_i].required)
@@ -2528,10 +2521,14 @@ bool bigOpenAllBigFiles(void)
                 dbgFatalf(DBG_Loc, "Unable to find required .big file: %s", bigFilePath);
             }
         }
+        
+        /* fileExists resolves case in filePathTempBuffer. Open that resolved
+         * spelling too, for Linux and case-sensitive APFS installations. */
+        strcpy(bigFilePath, filePathTempBuffer);
 
         // can't fileOpen them because fileOpen wraps the .big archives themselves
         bigFilePrecedence[bigfile_i].filePtr = fopen(bigFilePath, "rb");
-
+        
         if (bigFilePrecedence[bigfile_i].filePtr == NULL)
         {
             if (bigFilePrecedence[bigfile_i].required)
@@ -2540,6 +2537,10 @@ bool bigOpenAllBigFiles(void)
             }
             else
             {
+                // This may or may not be a problem.
+                // E.g. Update.big is not required if we use `homeworld.big` from the
+                // Remastered collection.
+                dbgWarningf(DBG_Loc, "Unable to open optional .big file: %s", filePathTempBuffer);
                 continue;
             }
         }
@@ -2558,20 +2559,20 @@ bool bigOpenAllBigFiles(void)
 
             bigTOCRead(bigFilePrecedence[bigfile_i].filePtr,
                       &bigFilePrecedence[bigfile_i].tableOfContents);
-
+            
             dbgMessagef("%8d files found in %s",
                 bigFilePrecedence[bigfile_i].tableOfContents.numFiles,
                 bigFilePrecedence[bigfile_i].bigFileName);
-
+        
             bigFilePrecedence[bigfile_i].localFileRelativeAge
                 = memAlloc(bigFilePrecedence[bigfile_i].tableOfContents.numFiles,
                            "bigLocalFileRelativeAge", 0);                   // 0 => no memAlloc flags
-
+                           
             memset(bigFilePrecedence[bigfile_i].localFileRelativeAge,
                 0, bigFilePrecedence[bigfile_i].tableOfContents.numFiles);  // 0 = LOCAL_FILE_DOES_NOT_EXIST
         }
     }
-
+    
     bigFilesystemCompare(fileOverrideBigPath, "");
 
     return TRUE;
@@ -2594,7 +2595,7 @@ sdword bigFileLoadAlloc(bigTOC *toc, FILE *bigFP, char *filename, udword fileNum
     {
         return -1;
     }
-
+    
     // go there
     entry = toc->fileEntries + fileNum;
     fseek(bigFP, entry->offset + entry->nameLength+1, SEEK_SET);
@@ -2610,13 +2611,13 @@ sdword bigFileLoadAlloc(bigTOC *toc, FILE *bigFP, char *filename, udword fileNum
     {
         memoryName = filename;
     }
-
+    
     *address = memAllocAttempt(length, memoryName, NonVolatile | MBF_String);
     if (*address == NULL)
     {
         dbgFatalf(DBG_Loc, "bigFileLoadAlloc: couldn't allocate %d bytes for %s", length, filename);
     }
-
+    
     if (entry->compressionType)
     {
         // expand compressed file data directly into memory
@@ -2651,7 +2652,7 @@ sdword bigFileLoad(bigTOC *toc, FILE *bigFP, udword fileNum, void *address)
     {
         return -1;
     }
-
+    
     // go there
     entry = toc->fileEntries + fileNum;
     fseek(bigFP, entry->offset + entry->nameLength+1, SEEK_SET);
@@ -2709,30 +2710,30 @@ void bigFilesystemCompare(char *baseDirectory, char *directory)
 {
 #ifdef _WIN32
     struct _finddata_t findData;
-    sdword hFile;
+    intptr_t hFile;
 #else
     struct stat file_stat;
     DIR *dp;
     struct dirent* dir_entry;
-    char fullStatPath[PATH_MAX] = "";
+    char fullStatPath[PATH_MAX] = ""; 
 #endif  // _WIN32
     char filespec[PATH_MAX];
     char subpath[PATH_MAX];
     udword fileNum;
     udword bigfile_i = 0;
     static udword compared = 0;
-    static udword numOverriddenLocal[NUMBER_CONFIGURED_BIG_FILES] = {0,0,0};
+    static udword numOverriddenLocal[NUMBER_CONFIGURED_BIG_FILES] = {0};
 
     if (IgnoreBigfiles || !CompareBigfiles)
     {
         return;
     }
-
+    
     if (!directory[0])
     {
         dbgMessagef("Scanning for newer files in %s", baseDirectory);
     }
-
+    
 #ifdef _WIN32
 
     sprintf(filespec, "%s\\%s%s*.*", baseDirectory, directory, directory[0] ? "\\" : "");
@@ -2741,14 +2742,14 @@ void bigFilesystemCompare(char *baseDirectory, char *directory)
     {
         return;
     }
-
+    
     do
     {
         if (!strcmp(findData.name, ".") || !strcmp(findData.name, ".."))
         {
             continue;
         }
-
+        
         sprintf(subpath, "%s%s%s", directory, directory[0] ? "\\" : "", findData.name);
         if (findData.attrib & _A_SUBDIR)
         {
@@ -2759,7 +2760,7 @@ void bigFilesystemCompare(char *baseDirectory, char *directory)
         else
         {
             udword bigfile_i = 0;
-
+            
             for (bigfile_i = 0; bigfile_i < NUMBER_CONFIGURED_BIG_FILES; ++bigfile_i)
             {
                 if (bigTOCFileExists(&bigFilePrecedence[bigfile_i].tableOfContents,
@@ -2770,9 +2771,9 @@ void bigFilesystemCompare(char *baseDirectory, char *directory)
                         ? LOCAL_FILE_IS_NEWER
                         : LOCAL_FILE_IS_OLDER
                         ;
-
+                        
                     numOverriddenLocal[bigfile_i]++;
-
+                    
 #ifdef HW_BUILD_FOR_DEBUGGING
                     if (bigFilePrecedence[bigfile_i].localFileRelativeAge[fileNum] == LOCAL_FILE_IS_NEWER)
                     {
@@ -2807,14 +2808,14 @@ void bigFilesystemCompare(char *baseDirectory, char *directory)
         {
             continue;
         }
-
+        
         // the relative path that would be within the .big
         snprintf(subpath, PATH_MAX, "%s%s%s", directory, directory[0] ? "/" : "", dir_entry->d_name);
-
+        
         // the relative path from the current directory to the actual file
         snprintf(fullStatPath, PATH_MAX, "%s/%s", baseDirectory, subpath);
         stat(fullStatPath, &file_stat);
-
+        
         if (S_ISDIR(file_stat.st_mode))
         {
             // recurse subdirectories
@@ -2824,7 +2825,7 @@ void bigFilesystemCompare(char *baseDirectory, char *directory)
         else
         {
             udword bigfile_i = 0;
-
+            
             for (bigfile_i = 0; bigfile_i < NUMBER_CONFIGURED_BIG_FILES; ++bigfile_i)
             {
                 if (bigTOCFileExists(&bigFilePrecedence[bigfile_i].tableOfContents,
@@ -2835,9 +2836,9 @@ void bigFilesystemCompare(char *baseDirectory, char *directory)
                         ? LOCAL_FILE_IS_NEWER
                         : LOCAL_FILE_IS_OLDER
                         ;
-
+                        
                     numOverriddenLocal[bigfile_i]++;
-
+                    
 #ifdef HW_BUILD_FOR_DEBUGGING
                     if (bigFilePrecedence[bigfile_i].localFileRelativeAge[fileNum] == LOCAL_FILE_IS_NEWER)
                     {
@@ -2847,7 +2848,7 @@ void bigFilesystemCompare(char *baseDirectory, char *directory)
                 }
             }
         }
-
+        
         ++compared;
     }
 
@@ -2859,7 +2860,7 @@ void bigFilesystemCompare(char *baseDirectory, char *directory)
     {
         dbgMessagef("Compared %d filesystem files with %d .big files:",
                     compared, numOpenedBigFiles);
-
+        
         for (bigfile_i = 0; bigfile_i < NUMBER_CONFIGURED_BIG_FILES; ++bigfile_i)
         {
             if (bigFilePrecedence[bigfile_i].filePtr != NULL)
@@ -2871,15 +2872,15 @@ void bigFilesystemCompare(char *baseDirectory, char *directory)
     }
 }
 
-bool bigFindFile(char *filename, bigFileConfiguration **whereFound, udword *fileIndex)
+bool32 bigFindFile(char *filename, bigFileConfiguration **whereFound, udword *fileIndex)
 {
     udword bigfile_i = 0;
-
+    
     if (IgnoreBigfiles)
     {
         return FALSE;
     }
-
+    
     for (bigfile_i = 0; bigfile_i < NUMBER_CONFIGURED_BIG_FILES; ++bigfile_i)
     {
         if (bigTOCFileExists(&(bigFilePrecedence[bigfile_i].tableOfContents), filename, fileIndex))
@@ -2891,7 +2892,7 @@ bool bigFindFile(char *filename, bigFileConfiguration **whereFound, udword *file
             }
         }
     }
-
+    
     return FALSE;
 }
 
@@ -2901,7 +2902,7 @@ bool bigFindFile(char *filename, bigFileConfiguration **whereFound, udword *file
 void bigCloseAllBigFiles(void)
 {
     udword bigfile_i = 0;
-
+    
     for (bigfile_i = 0; bigfile_i < NUMBER_CONFIGURED_BIG_FILES; ++bigfile_i)
     {
         if (bigFilePrecedence[bigfile_i].filePtr != NULL)
@@ -2923,14 +2924,14 @@ void bigCRC(udword *bigCRCArray, udword arraySize)
     udword  bigfile_i = 0,
             crcCount  = 1,
            *crcPtr    = bigCRCArray;
-
+    
     for (bigfile_i = 0; bigfile_i < NUMBER_CONFIGURED_BIG_FILES; ++bigfile_i)
     {
         if (crcCount > arraySize)
         {
             break;
         }
-
+        
         *(crcPtr++) = (bigFilePrecedence[bigfile_i].filePtr != NULL)
                     ? bigTOCCRC(&bigFilePrecedence[bigfile_i].tableOfContents)
                     : 0;

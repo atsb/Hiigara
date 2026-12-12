@@ -37,7 +37,7 @@ static real32 shDockScalarRed, shDockScalarGreen, shDockScalarBlue;
 static real32 shSpecularDefault[3] = {11.0f, 2.0f, 4.0f};
 static real32 shSpecularExponent[3] = {11.0f, 2.0f, 4.0f};
 
-static bool shNormalize = TRUE;
+static bool32 shNormalize = TRUE;
 
 static real32 shGammaAdjust;
 static real32 shBrightness;
@@ -149,14 +149,14 @@ void shShutdown(void)
 }
 
 //increase "gamma" (brightness)
-void shGammaUp()
+void shGammaUp(void)
 {
     shGammaAdjust += 0.05f;
     shBrightness = shGammaAdjust * 127.0f;
 }
 
 //decrease "gamma" (brightness)
-void shGammaDown()
+void shGammaDown(void)
 {
     shGammaAdjust -= 0.05f;
     if (shGammaAdjust < 0.0f)
@@ -167,7 +167,7 @@ void shGammaDown()
 }
 
 //reset "gamma" (brightness) to default
-void shGammaReset()
+void shGammaReset(void)
 {
     shGammaAdjust = 0.15f;
     shBrightness = shGammaAdjust * 127.0f;
@@ -247,6 +247,9 @@ void shSetLighting(sdword index, real32* diffuse, real32* ambient)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
+static real32 shVisualAmbient[3];
+void shVisualAmbientSet(const real32 *rgb) { memcpy(shVisualAmbient,rgb,sizeof(shVisualAmbient)); }
+
 void shUpdateLighting()
 {
     sdword l;
@@ -263,6 +266,10 @@ void shUpdateLighting()
     shStdBaseColor[1] = shGlobalAmbient[1] * 0.196078f;
     shStdBaseColor[2] = shGlobalAmbient[2] * 0.196078f;
     shStdBaseColor[3] = shBaseColor[3];
+    for (l=0; l<3; ++l) {
+        shBaseColor[l] += shVisualAmbient[l] * shMaterial.ambient[l];
+        shStdBaseColor[l] += shVisualAmbient[l] * 0.196078f;
+    }
 
     for (l = 0; l < lightNumLights; l++)
     {
@@ -755,7 +762,7 @@ void shSpecularColour(
     real32 nx, ny, nz;
     real32 alpha, nDotVP;
     real32 fade;
-    extern bool bFade;
+    extern bool32 bFade;
     extern real32 meshFadeAlpha;
 
     fade = bFade ? meshFadeAlpha : 1.0f;
@@ -1151,3 +1158,4 @@ void shPopLightMatrix(void)
 
 	shUpdateLightsFromMatrix(&shLightMatStack[shLightMatStackPos]);
 }
+

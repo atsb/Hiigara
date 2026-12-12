@@ -1,3 +1,4 @@
+#include "graphics.h"
 /*=============================================================================
     Name    : particle.c
     Purpose : maintain and render particle systems
@@ -30,13 +31,10 @@
 #include "Universe.h"
 #include "AutoLOD.h"
 #include "Shader.h"
-#include "devstats.h"
 
 #if defined _MSC_VER
 	#define isnan(x) _isnan(x)
 #endif
-
-extern unsigned int gDevcaps;
 
 #ifndef RUB
 #define RUB(c) (ubyte)(c * 255.0f)
@@ -61,7 +59,7 @@ typedef struct alternate_s
 static alternate_t alternates[PART_NUM_ALTERNATES];
 
 static GLfloat illumSave[4];
-static bool wasStippled;
+static bool32 wasStippled;
 
 //function called for each particle created
 void (*partCreateCallback)(sdword userValue, ubyte *userData) = NULL;
@@ -157,12 +155,12 @@ typedef struct
     real32  gbiasDist;
     real32  bbiasDist;
     //flags
-    bool    specularOnly;
-    bool    stippleAlpha;
-    bool    noDepthWrite;
-    bool    additiveBlends;
-    bool    pseudoBillboard;
-    bool    trueBillboard;
+    bool32    specularOnly;
+    bool32    stippleAlpha;
+    bool32    noDepthWrite;
+    bool32    additiveBlends;
+    bool32    pseudoBillboard;
+    bool32    trueBillboard;
 } particleAttribs;
 
 particleAttribs defaultParticleAttribs =
@@ -322,7 +320,7 @@ void partShutdown(void)
     Outputs     : pat is filled with defaultParticleAttribs
     Return      :
 ----------------------------------------------------------------------------*/
-void partSetDefaults()
+void partSetDefaults(void)
 {
     memcpy(&pat, &defaultParticleAttribs, sizeof(particleAttribs));
 }
@@ -345,7 +343,7 @@ color  partEffectColor;
 real32 partNLips;
 
 //box helper
-static void drawBox(GLfloat size, GLenum type, particle *p, bool alpha)
+static void drawBox(GLfloat size, GLenum type, particle *p, bool32 alpha)
 {
     static GLfloat n[6][3] =
     {
@@ -378,7 +376,6 @@ static void drawBox(GLfloat size, GLenum type, particle *p, bool alpha)
     for (i = 0; i < 6; i++)
     {
         glBegin(type);
-        //glNormal3fv(&n[i][0]);
         if (alpha)
         {
             glNormal3fv(&n[i][0]);
@@ -426,7 +423,6 @@ void partCircleSolid3(vector *centre, real32 radius, sdword nSlices, color c)
     GLfloat v[3];
     double theta;
 
-    //glColor4ub(colRed(c), colGreen(c), colBlue(c), colAlpha(c));
     v[0] = centre->x;
     v[1] = centre->y;
     v[2] = centre->z;
@@ -456,7 +452,7 @@ void partCircleSolid3(vector *centre, real32 radius, sdword nSlices, color c)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void partBillboardEnable(vector *v, bool isWorldspace)
+void partBillboardEnable(vector *v, bool32 isWorldspace)
 {
     if (isWorldspace)
     {
@@ -483,7 +479,7 @@ void partBillboardEnable(vector *v, bool isWorldspace)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void partBillboardDisable()
+void partBillboardDisable(void)
 {
     //disable billboarding
     rndBillboardDisable();
@@ -496,7 +492,7 @@ void partBillboardDisable()
     Outputs     : global illumSave contains parameters
     Return      :
 ----------------------------------------------------------------------------*/
-void storeIllum()
+void storeIllum(void)
 {
     glGetFloatv(GL_LIGHT_MODEL_AMBIENT, illumSave);
 }
@@ -528,7 +524,7 @@ void handleIllum(particle *p)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void restoreIllum()
+void restoreIllum(void)
 {
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, illumSave);
 }
@@ -573,7 +569,7 @@ void partPerformHacking(matrix* partMat, vector particleTranslation)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void partFilter(bool on)
+void partFilter(bool32 on)
 {
     if (on)
     {
@@ -631,12 +627,6 @@ void partBindAlternate(trhandle tex)
         return;
     }
 
-    //check devcaps for valid GetTexImage
-    if (bitTest(gDevcaps, DEVSTAT_NO_GETTEXIMAGE))
-    {
-        return;
-    }
-
 #ifndef HW_ENABLE_GLES
     //check alternates
     for (i = 0; i < alternateIndex; i++)
@@ -663,21 +653,7 @@ void partBindAlternate(trhandle tex)
     // ... from the data of the old texture (ASSERT: currently bound)
     data = (ubyte*)memAlloc(4*reg->scaledWidth*reg->scaledHeight, "temp part alternate", Pyrophoric);
 
-#ifndef __EMSCRIPTEN__
     glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
-#else
-    // webgl does not support glgetteximage so we have to use read pixels via framebuffer attachements
-    GLuint fbo;
-    glGenFramebuffers(1, &fbo);
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, reg->handle, 0);
-
-    glReadPixels(0, 0, reg->scaledWidth, reg->scaledHeight, GL_RGBA, GL_UNSIGNED_BYTE, data);
-
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDeleteFramebuffers(1, &fbo);
-#endif
 
     for (i = 0; i < 4*reg->scaledWidth*reg->scaledHeight; i += 4)
     {
@@ -713,7 +689,7 @@ void partBindAlternate(trhandle tex)
 ----------------------------------------------------------------------------*/
 udword partRenderBillSystem(udword n, particle* p, udword flags,
                             vector particleTranslation, udword uv[2][2],
-                            billSystem* bpart, bool isWorldspace)
+                            billSystem* bpart, bool32 isWorldspace)
 {
     udword i, hits;
     vector pos;
@@ -728,7 +704,7 @@ udword partRenderBillSystem(udword n, particle* p, udword flags,
     matrix* partMat;
     trhandle tex;
     real32 saturatedBias[3] = {0.0, 0.0, 0.0};
-    real32 tmpColors[4] = {0.0, 0.0, 0.0};
+    real32 tmpColors[4] = {0.0, 0.0, 0.0, 0.0};
     sdword blended;
 
     slices = bpart->slices;
@@ -770,7 +746,6 @@ udword partRenderBillSystem(udword n, particle* p, udword flags,
             hits++;
         if (p->waitspan > 0.0f)
             continue;
-
         pos = p->position;
         if (!isWorldspace)
         {
@@ -790,23 +765,17 @@ udword partRenderBillSystem(udword n, particle* p, udword flags,
         saturatedBias[1] = p->bias[1];
         saturatedBias[2] = p->bias[2];
 
-        //see if device can handle multiple pass rendering
-        if (!bitTest(gDevcaps, DEVSTAT_NO_GETTEXIMAGE))
+        if ((p->bias[0] + p->bias[1] + p->bias[2]) > 0.0f)
         {
-            if ((p->bias[0] + p->bias[1] + p->bias[2]) > 0.0f)
-            {
-                blended = 1;
-            }
+            blended = 1;
         }
 
         if (p->icolor[3] == 1.0f)
         {
-            //glColor3f(p->icolor[0], p->icolor[1], p->icolor[2]);
             glDisable(GL_BLEND);
         }
         else
         {
-            //glColor4f(p->icolor[0], p->icolor[1], p->icolor[2], p->icolor[3]);
             glEnable(GL_BLEND);
         }
         tmpColors[0] = p->icolor[0];
@@ -851,6 +820,7 @@ udword partRenderBillSystem(udword n, particle* p, udword flags,
             if (p->rot == 0.0f)
             {
 AGAIN0:
+                if (!p->lit && p->bias[0]==0 && p->bias[1]==0 && p->bias[2]==0) catSDLSoftParticleBegin();
                 glBegin(GL_TRIANGLE_STRIP);
                 glColor4f(tmpColors[0], tmpColors[1], tmpColors[2], tmpColors[3]);
                 glTexCoord2f(TEXX(uv[0][0]), TEXY(uv[0][1]));
@@ -869,15 +839,15 @@ AGAIN0:
                 glVertex3f(sx, sy, 0.0f);
 
                 glEnd();
+                catSDLSoftParticleEnd();
                 if (blended)
                 {
                     blended--;
                     rndAdditiveBlends(TRUE);
-                    //glColor4f(saturatedBias[0], saturatedBias[1], saturatedBias[2], p->icolor[3]);
                     tmpColors[0] = saturatedBias[0];
                     tmpColors[1] = saturatedBias[1];
                     tmpColors[2] = saturatedBias[2];
-                    tmpColors[3] = saturatedBias[3];
+                    tmpColors[3] = p->icolor[3];
                     //render this guy again, additively blending over the last
                     partBindAlternate(currentTex);
                     partFilter(TRUE);
@@ -887,6 +857,7 @@ AGAIN0:
             else
             {
 AGAIN1:
+                if (!p->lit && p->bias[0]==0 && p->bias[1]==0 && p->bias[2]==0) catSDLSoftParticleBegin();
                 glBegin(GL_TRIANGLE_STRIP);
                 glColor4f(tmpColors[0], tmpColors[1], tmpColors[2], tmpColors[3]);
                 glTexCoord2f(TEXX(uv[0][0]), TEXY(uv[0][1]));
@@ -913,17 +884,15 @@ AGAIN1:
                            0.0f);
 
                 glEnd();
+                catSDLSoftParticleEnd();
                 if (blended)
                 {
                     blended--;
                     rndAdditiveBlends(TRUE);
-                    //glColor4f(saturatedBias[0], saturatedBias[1], saturatedBias[2], p->icolor[3]);
-
                     tmpColors[0] = saturatedBias[0];
                     tmpColors[1] = saturatedBias[1];
                     tmpColors[2] = saturatedBias[2];
-                    tmpColors[3] = saturatedBias[3];
-
+                    tmpColors[3] = p->icolor[3];
                     //render again, additively blending over previous
                     partBindAlternate(currentTex);
                     partFilter(TRUE);
@@ -939,7 +908,6 @@ AGAIN1:
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 
-    partFilter(FALSE);
     rndAdditiveBlends(FALSE);
     return hits;
 }
@@ -955,7 +923,7 @@ AGAIN1:
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void partMeshMaterialPrepare(particle *p, trhandle currentTex, materialentry *material, bool alpha)
+void partMeshMaterialPrepare(particle *p, trhandle currentTex, materialentry *material, bool32 alpha)
 {
     texreg *reg;
     GLfloat attribs[4];
@@ -1026,7 +994,7 @@ void calcBillboardMatrixNotWorld(matrix* mat, vector* pos)
     //nothing here
 }
 
-void undoBillboardMatrix()
+void undoBillboardMatrix(void)
 {
     //nothing here
 }
@@ -1146,7 +1114,7 @@ void calcPseudoBillboardMatrixNotWorld(matrix* mat, vector* pos, particle* p, me
     glMultMatrixf((GLfloat*)&hmatResult);
 }
 
-void undoPseudoBillboardMatrix()
+void undoPseudoBillboardMatrix(void)
 {
     //ASSERT: MatrixMode == MODELVIEW
     glPopMatrix();
@@ -1161,7 +1129,7 @@ void undoPseudoBillboardMatrix()
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void partMeshOrient(particle* p, bool bRescaleNormal, meshSystem* meshPart)
+void partMeshOrient(particle* p, bool32 bRescaleNormal, meshSystem* meshPart)
 {
     vector velocity;
     hmatrix velHMatrix;
@@ -1283,7 +1251,7 @@ udword partRenderMeshSystem(udword n, particle *p, udword flags, trhandle tex, m
     materialentry *materialList;
     real32 frac;
     trhandle currentTex = tex;
-    bool hsColor;
+    bool32 hsColor;
     extern bool8 g_SpecHack;
 
     glColor3ub(200,200,200);
@@ -1320,12 +1288,14 @@ udword partRenderMeshSystem(udword n, particle *p, udword flags, trhandle tex, m
         if (bitTest(p->flags, PART_SPECULAR))
         {
             g_SpecHack = TRUE;
-            meshSetSpecular(0, 200,200,200,200);
+            if (usingShader)
+                meshSetSpecular(0, 200,200,200,200);
         }
         else
         {
             g_SpecHack = FALSE;
-            meshSetSpecular(-1, 0,0,0,0);
+            if (usingShader)
+                meshSetSpecular(-1, 0,0,0,0);
         }
 
         if (bitTest(p->flags, PART_NODEPTHWRITE))
@@ -1340,30 +1310,21 @@ udword partRenderMeshSystem(udword n, particle *p, udword flags, trhandle tex, m
         glPushMatrix();
 
         mesh = p->mesh;
-// MeshMorphedObjectRender crash fixme part 1
-/* this will catch stuff like 0x9cce2641ffffffff on 64-bit... but source of 32/64 should really be found and fixed */
-      if ( 0xffffffff == ((memsize)mesh & 0xffffffff)) {
-        dbgMessagef("partRenderMeshSystem: Got mesh with suspect flag: %d",mesh);
-        return 0; //kill the render system
-      }
-#if !defined(__FreeBSD__) && defined(_LINUX_FIX_ME)
-        if ((mesh != NULL) && (mesh != (meshdata*) 0x7fffffff))
-#else
-        if ((mesh != NULL) && (mesh != (meshdata*) 0xffffffff))
-#endif
+        if ((mesh != NULL) && (mesh != (meshdata*) 0xffffffff) && (mesh != (meshdata*) 0x7fffffff))
         {
             partMeshOrient(p, TRUE, meshPart);
 
             if (g_SpecHack)
             {
-                shSetExponent(0, p->exponent);
+                if (usingShader)
+                    shSetExponent(0, p->exponent);
             }
 
             if (bitTest(flags, PART_ALPHA))
             {
                 glColor4f(p->icolor[0], p->icolor[1], p->icolor[2], p->icolor[3]);
                 glEnable(GL_BLEND);
-                if (g_SpecHack)
+                if (usingShader && g_SpecHack)
                 {
                     meshSetSpecular(0, RUB(p->icolor[0]), RUB(p->icolor[1]), RUB(p->icolor[2]), RUB(p->icolor[3]));
                 }
@@ -1371,7 +1332,7 @@ udword partRenderMeshSystem(udword n, particle *p, udword flags, trhandle tex, m
             else
             {
                 glColor3f(p->icolor[0], p->icolor[1], p->icolor[2]);
-                if (g_SpecHack)
+                if (usingShader && g_SpecHack)
                 {
                     meshSetSpecular(0, RUB(p->icolor[0]), RUB(p->icolor[1]), RUB(p->icolor[2]), 255);
                 }
@@ -1459,7 +1420,11 @@ udword partRenderMeshSystem(udword n, particle *p, udword flags, trhandle tex, m
             {                                               //else there is a morph animation
                 mesh2 = partMeshNextMesh(meshPart, p);
               /* it will catch stuff like 0x9cce2641ffffffff on 64-bit... but source of 32/64 should really be found and fixed */
-              if ( 0xffffffff == ((memsize)mesh2 & 0xffffffff)) {
+              if ( (0xffffffff == ((memsize)mesh & 0xffffffff)) || (0x7fffffff == ((memsize)mesh & 0x7fffffff))) {
+                dbgMessagef("partRenderMeshSystem: Got mesh with suspected flag: %d",mesh);
+                return 0; //kill the render system
+              }
+              if ( (0xffffffff == ((memsize)mesh2 & 0xffffffff)) || (0x7fffffff == ((memsize)mesh2 & 0x7fffffff))) {
                 dbgMessagef("partRenderMeshSystem: Got mesh2 with suspected flag: %d",mesh2);
                 return 0; //kill the render system
               }
@@ -1523,11 +1488,9 @@ udword partRenderLineSystem(udword n, particle *p, udword flags)
 {
     udword i, hits;
     vector pos;
-    bool texEnabled, lightEnabled;
-    bool alpha = FALSE;
-    GLfloat linewidth;
+    bool32 texEnabled, lightEnabled;
+    bool32 alpha = FALSE;
 
-    //glGetFloatv(GL_LINE_WIDTH, &linewidth);
     if (bitTest(flags, PART_ALPHA))
     {
         alpha = TRUE;
@@ -1618,7 +1581,6 @@ udword partRenderLineSystem(udword n, particle *p, udword flags)
     rndTextureEnable(texEnabled);
     rndLightingEnable(lightEnabled);
 
-    //glLineWidth(linewidth);
     return hits;
 }
 
@@ -1634,7 +1596,7 @@ udword partRenderLineSystem(udword n, particle *p, udword flags)
 udword partRenderCubeSystem(udword n, particle *p, udword flags)
 {
     udword i, hits;
-    bool alpha = FALSE;
+    bool32 alpha = FALSE;
 
     if (bitTest(flags, PART_ALPHA))
     {
@@ -1653,10 +1615,6 @@ udword partRenderCubeSystem(udword n, particle *p, udword flags)
             continue;
         glPushMatrix();
         glTranslatef(p->position.x, p->position.y, p->position.z);
-        //if (alpha)
-        //    glColor4f(p->icolor[0], p->icolor[1], p->icolor[2], p->icolor[3]);
-        //else
-        //    glColor3f(p->icolor[0], p->icolor[1], p->icolor[2]);
         handleIllum(p);
         drawBox(p->scale * 0.5f, GL_TRIANGLE_STRIP, p, alpha);
         glPopMatrix();
@@ -1680,15 +1638,13 @@ udword partRenderCubeSystem(udword n, particle *p, udword flags)
 udword partRenderPointSystem(udword n, particle *p, udword flags)
 {
     udword i, hits;
-    bool alpha = FALSE;
+    bool32 alpha = FALSE;
 
-    bool texEnabled, lightEnabled;
-    GLfloat pointsize;
+    bool32 texEnabled, lightEnabled;
 
     texEnabled = rndTextureEnable(FALSE);
     lightEnabled = rndLightingEnable(FALSE);
 
-    //glGetFloatv(GL_POINT_SIZE, &pointsize);
     if (bitTest(flags, PART_ALPHA))
     {
         alpha = TRUE;
@@ -1732,7 +1688,6 @@ udword partRenderPointSystem(udword n, particle *p, udword flags)
     rndTextureEnable(texEnabled);
     rndLightingEnable(lightEnabled);
 
-    //glPointSize(pointsize);
     rndAdditiveBlends(FALSE);
     return hits;
 }
@@ -1751,7 +1706,7 @@ void partRenderSystem(psysPtr psys)
     particle *p = NULL;
     udword hits;
     sdword wasLit;
-    bool isWorldspace;
+    bool32 isWorldspace;
     vector position;
 
     billSystem* billPart;
@@ -1956,7 +1911,7 @@ meshdata* partMeshNextMesh(meshSystem* psys, particle* p)
     sdword    frameNo   = partAdvanceMeshMorph(psys, p);
     meshAnim* animblock = (meshAnim*)p->mstruct;
     meshAnim* frame     = animblock + frameNo;
-
+    
     return frame->mesh;
 }
 
@@ -2011,12 +1966,7 @@ sdword partAdvanceMeshMorph(meshSystem* psys, particle* p)
     //find the trivial next
     frame = (sdword)p->meshFrame + 1;
     next = animblock + frame;
-// MeshMorphedObjectRender crash fixme part 2
-#if !defined(__FreeBSD__) && defined(_LINUX_FIX_ME)
-    if (next->mesh == NULL || next->mesh == (meshdata*) 0x7fffffff)
-#else
-    if (next->mesh == NULL || next->mesh == (meshdata*) 0xffffffff)
-#endif
+    if (next->mesh == NULL || next->mesh == (meshdata*) 0xffffffff || next->mesh == (meshdata*) 0x7fffffff)
     {
         if (p->loopCount == 0)
         {
@@ -2100,26 +2050,22 @@ void partUpdateMeshAnimation(meshSystem* psys, particle* part, real32 dt)
  */
 int is_final_tex(trhandle tex)
 {
-    //printf("%08x \n", tex);
-    if (tex == 0xffffffff) return 1;
-#ifdef _MACOSX_FIX_86
-    if (tex == 0xffffffff) return 1;
-#else
     if (tex == 0x7fffffff) return 1;
-#endif
 
-#ifdef _X86_64_FIX_ME
+#ifdef HW_PTR_64_FIX_ME
     if (tex == 0xffffffff) {
       return 1;
     }
-    if (0x7fffffff == (tex & 0x7fffffff)) {
+    if (0x7fffffff == (tex & 0x7fffffff)) { 
+#ifdef HW_BUILD_FOR_DEBUGGING
       /* it will catch stuff like 0x9cce2641ffffffff on 64-bit... but source of 32/64 should really be found and fixed */
-      dbgWarningf("Particle.c",2149, "is_final_tex got invalid tex pointer 0x%lx - trying to work around", tex);
+      dbgWarningf(__FILE__,__LINE__, "is_final_tex got invalid tex pointer 0x%lx - trying to work around", tex);
+#endif
       return 1;
     }
     if (tex >= TR_RegistrySize) { dbgFatalf(DBG_Loc, "tex handle 0x%lx is broken in is_final_tex, unable to continue", tex); }
 #endif
-
+        
     return 0;
 }
 
@@ -2259,7 +2205,7 @@ bool8 partUpdateSystem(psysPtr psys, real32 dt, vector* velvec)
     particle *p = NULL;
     udword n, i, hits;
     vector rvec;
-    bool draggin;
+    bool32 draggin;
 
     pp = (billSystem*)psys;      //default assumption
     n = pp->n;
@@ -2400,7 +2346,7 @@ bool8 partUpdateSystem(psysPtr psys, real32 dt, vector* velvec)
     return((bool8)((hits == 0) ? TRUE : FALSE));
 }
 
-bool g_Billboarded;
+bool32 g_Billboarded;
 
 real64 randomAngle(udword a)
 {
@@ -2529,12 +2475,12 @@ vector partMakePosition(real32 offsetLOF, real32 offsetR, real32 offsetTheta,
 ----------------------------------------------------------------------------*/
 void partFillGenericParticles(udword n, psysPtr psys,
                               udword headerlength, udword dist,
-                              bool isWorldspace)
+                              bool32 isWorldspace)
 {
     udword i, pos, size;
     vector rvec;
     particle *p;
-    bool alpha = FALSE;
+    bool32 alpha = FALSE;
 
     if (bitTest(pat.flags, PART_ALPHA))
         alpha = TRUE;
@@ -2765,9 +2711,9 @@ psysPtr partCreationHelper(particleType t, udword n, udword dist)
     meshSystem  *mesh;
     billSystem  *bill;
     udword len;
-    bool isWorldspace;
+    bool32 isWorldspace;
 
-    isWorldspace = (bool)bitTest(pat.flags, PART_WORLDSPACE);
+    isWorldspace = (bool32)bitTest(pat.flags, PART_WORLDSPACE);
 
     g_Billboarded = FALSE;
     switch (t)
@@ -3007,7 +2953,7 @@ void partModifyMesh(psysPtr psys, meshdata *mesh)
     }
 }
 
-void partModifyLighting(psysPtr psys, bool lit)
+void partModifyLighting(psysPtr psys, bool32 lit)
 {
     udword i;
     particle *p = (particle*)(psys + partHeaderSize(psys));
@@ -3346,7 +3292,7 @@ void partModifyLoopFlag(psysPtr psys, bool8 willLoop)
     }
 }
 
-void partModifySpecular(psysPtr psys, bool spec)
+void partModifySpecular(psysPtr psys, bool32 spec)
 {
     udword i;
     particle* p;
@@ -3369,7 +3315,7 @@ void partModifySpecular(psysPtr psys, bool spec)
     }
 }
 
-void partModifyStipple(psysPtr psys, bool stip)
+void partModifyStipple(psysPtr psys, bool32 stip)
 {
     udword i;
     particle* p;
@@ -3392,7 +3338,7 @@ void partModifyStipple(psysPtr psys, bool stip)
     }
 }
 
-void partModifyNoDepthWrite(psysPtr psys, bool noWrite)
+void partModifyNoDepthWrite(psysPtr psys, bool32 noWrite)
 {
     udword i;
     particle* p;
@@ -3415,7 +3361,7 @@ void partModifyNoDepthWrite(psysPtr psys, bool noWrite)
     }
 }
 
-void partModifyAdditiveBlends(psysPtr psys, bool add)
+void partModifyAdditiveBlends(psysPtr psys, bool32 add)
 {
     udword i;
     particle* p;
@@ -3438,7 +3384,7 @@ void partModifyAdditiveBlends(psysPtr psys, bool add)
     }
 }
 
-void partModifyPseudoBillboard(psysPtr psys, bool bill)
+void partModifyPseudoBillboard(psysPtr psys, bool32 bill)
 {
     udword i;
     particle* p;
@@ -3461,7 +3407,7 @@ void partModifyPseudoBillboard(psysPtr psys, bool bill)
     }
 }
 
-void partModifyTrueBillboard(psysPtr psys, bool bill)
+void partModifyTrueBillboard(psysPtr psys, bool32 bill)
 {
     udword i;
     particle* p;
@@ -3873,7 +3819,7 @@ void partSetDeltaColorADist(real32 r, real32 g, real32 b, real32 a)
     bitSet(pat.flags, PART_ALPHA);
 }
 
-void partSetLighting(bool l)
+void partSetLighting(bool32 l)
 {
     pat.lit = (bool8)l;
 }
@@ -3952,32 +3898,32 @@ void partSetColorBiasDist(real32 drb, real32 dgb, real32 dbb)
     pat.bbiasDist = dbb;
 }
 
-void partSetSpecular(bool spec)
+void partSetSpecular(bool32 spec)
 {
     pat.specularOnly = spec;
 }
 
-void partSetStipple(bool stip)
+void partSetStipple(bool32 stip)
 {
     pat.stippleAlpha = stip;
 }
 
-void partSetNoDepthWrite(bool noWrite)
+void partSetNoDepthWrite(bool32 noWrite)
 {
     pat.noDepthWrite = noWrite;
 }
 
-void partSetAdditiveBlends(bool add)
+void partSetAdditiveBlends(bool32 add)
 {
     pat.additiveBlends = add;
 }
 
-void partSetPseudoBillboard(bool bill)
+void partSetPseudoBillboard(bool32 bill)
 {
     pat.pseudoBillboard = bill;
 }
 
-void partSetTrueBillboard(bool bill)
+void partSetTrueBillboard(bool32 bill)
 {
     pat.trueBillboard = bill;
 }
@@ -4012,3 +3958,4 @@ void partCreateCallbackSet(void (*function)(sdword userValue, ubyte *userData), 
     partCreateUserValue = userValue;
     partCreateUserData  = userData;
 }
+

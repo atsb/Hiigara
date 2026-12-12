@@ -471,21 +471,21 @@ sdword aieCheckHealthLow(AITeam *team)
     sdword i;
     real32 maxHealth = 0.0;
     real32 actualHealth = 0.0;
-    bool watchIndividual = team->curMove->events.healthLow.watchIndividual;
+    bool32 watchIndividual = team->curMove->events.healthLow.watchIndividual;
 
     for (i = 0; i < team->shipList.selection->numShips; ++i)
     {
         if (watchIndividual)
         {
-            if ((100 * team->shipList.selection->ShipPtr[i]->health)
+            if ((100 * team->shipList.selection->ShipPtr[i]->targetable.health)
                 < (team->curMove->events.healthLow.watchPercentage *
-                   team->shipList.selection->ShipPtr[i]->staticinfo->maxhealth))
+                   team->shipList.selection->ShipPtr[i]->staticinfo->health.maxhealth))
                 return TRUE;
         }
         else // accummulate
         {
-            maxHealth += team->shipList.selection->ShipPtr[i]->staticinfo->maxhealth;
-            actualHealth += team->shipList.selection->ShipPtr[i]->health;
+            maxHealth += team->shipList.selection->ShipPtr[i]->staticinfo->health.maxhealth;
+            actualHealth += team->shipList.selection->ShipPtr[i]->targetable.health;
         }
     }
     if (!watchIndividual)
@@ -505,21 +505,21 @@ sdword aieCheckHealthHigh(AITeam *team)
     sdword i;
     real32 maxHealth = 0;
     real32 actualHealth = 0;
-    bool watchIndividual = team->curMove->events.healthHigh.watchIndividual;
+    bool32 watchIndividual = team->curMove->events.healthHigh.watchIndividual;
 
     for (i = 0; i < team->shipList.selection->numShips; ++i)
     {
         if (watchIndividual)
         {
-            if ((100 * team->shipList.selection->ShipPtr[i]->health) >
+            if ((100 * team->shipList.selection->ShipPtr[i]->targetable.health) >
                 (team->curMove->events.healthHigh.watchPercentage *
-                 team->shipList.selection->ShipPtr[i]->staticinfo->maxhealth))
+                 team->shipList.selection->ShipPtr[i]->staticinfo->health.maxhealth))
                 return TRUE;
         }
         else // accummulate
         {
-            maxHealth += team->shipList.selection->ShipPtr[i]->staticinfo->maxhealth;
-            actualHealth += team->shipList.selection->ShipPtr[i]->health;
+            maxHealth += team->shipList.selection->ShipPtr[i]->staticinfo->health.maxhealth;
+            actualHealth += team->shipList.selection->ShipPtr[i]->targetable.health;
         }
     }
     if (!watchIndividual)
@@ -571,7 +571,7 @@ sdword aieCheckFuelLow(AITeam *team)
     sdword i;
     real32 maxFuel = 0.0;
     real32 actualFuel = 0.0;
-    bool watchIndividual = team->curMove->events.fuelLow.watchIndividual;
+    bool32 watchIndividual = team->curMove->events.fuelLow.watchIndividual;
 
     for (i = 0; i < team->shipList.selection->numShips; ++i)
     {
@@ -605,7 +605,7 @@ sdword aieCheckFuelHigh(AITeam *team)
     sdword i;
     real32 maxFuel = 0.0;
     real32 actualFuel = 0.0;
-    bool watchIndividual = team->curMove->events.fuelHigh.watchIndividual;
+    bool32 watchIndividual = team->curMove->events.fuelHigh.watchIndividual;
 
     for (i = 0; i < team->shipList.selection->numShips; ++i)
     {
@@ -657,18 +657,14 @@ sdword aieCheckInterrupt(AITeam *team)
     Save Game Stuff
 =============================================================================*/
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void aiePreFixAIEvents(struct AITeamMove *move)
 {
     if (move->events.interrupt.handler)
     {
         // convert pointer to offset into AIPlayer structure
         dbgAssertOrIgnore(move->events.interrupt.intvar);
-        move->events.interrupt.intvar = ((ubyte *)move->events.interrupt.intvar) - ((ubyte *)fixingThisAIPlayer);
-        dbgAssertOrIgnore(move->events.interrupt.intvar < sizeof(AIPlayer));
+        move->events.interrupt.intvar = (udword *)(((ubyte *)move->events.interrupt.intvar) - ((ubyte *)fixingThisAIPlayer));
+        dbgAssertOrIgnore(move->events.interrupt.intvar < (udword*)sizeof(AIPlayer));
     }
 
     move->events.gettingRocked.handler  = (aieHandlerShips)aieHandlerToNum((aieHandlerSimple)move->events.gettingRocked.handler);
@@ -706,12 +702,7 @@ void aieFixAIEvents(struct AITeamMove *move)
 
     if (move->events.interrupt.handler)
     {
-        dbgAssertOrIgnore(move->events.interrupt.intvar < sizeof(AIPlayer));
+        dbgAssertOrIgnore(move->events.interrupt.intvar < (udword*)sizeof(AIPlayer));
         move->events.interrupt.intvar = (udword *)( ((ubyte *)fixingThisAIPlayer) + ((sdword)move->events.interrupt.intvar) );
     }
 }
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
-

@@ -1,7 +1,7 @@
 #ifndef ___SOUNDCMN_H
 #define ___SOUNDCMN_H
 
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 
 #include "File.h"
 #include "fqcodec.h"
@@ -51,6 +51,27 @@ typedef struct
 
 typedef struct
 {
+    udword          id;
+    udword          priority;
+    sdword          pitch;
+    sdword            dataoffset;
+    sdword            datasize;
+    sdword            loopstart;
+    sdword            loopend;
+
+    sword           bitrate;
+    sword           flags;
+
+    ubyte           volume;
+    sbyte           pan;
+    sbyte           pad[2];
+
+    SDLWAVEFORMAT   waveformat;
+    sword           wavepad;
+} PATCH_DISK;
+
+typedef struct
+{
 	udword			id;
 	udword			checksum;
 	sdword			numpatches;
@@ -63,7 +84,7 @@ typedef struct
 	sdword			status;
 	sdword			handle;
 
-	bool			mute;
+	bool32			mute;
 
 	PATCH			*ppatch;
 	
@@ -113,7 +134,7 @@ typedef struct
 
 	real32			filter[SOUND_EQ_SIZE];
 	real32			cardiodfilter[SOUND_EQ_SIZE];
-	bool			usecardiod;
+	bool32			usecardiod;
 } CHANNEL;		/* 80 bytes + mixbuffers */
 
 typedef struct
@@ -221,7 +242,7 @@ typedef struct
 } SOUNDCOMPONENT;
 
 /* functions */
-sdword isoundmixerinit(SDL_AudioSpec *aspec);
+sdword isoundmixerinit(void);
 void isoundmixerrestore(void);
 int isoundstreamupdate(void *dummy);
 

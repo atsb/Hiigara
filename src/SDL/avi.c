@@ -23,19 +23,47 @@
 #include "Universe.h"
 #include "render.h"
 #include "SoundEvent.h"
+#ifdef __ANDROID__
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+
+/* Java selects original Bink playback through our FFmpeg JNI decoder,
+ * or Android MediaPlayer for other supported video formats. */
+static bool32 aviAndroidPlay(const char *filename)
+{
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject activity = (jobject)SDL_GetAndroidActivity();
+    jclass klass = NULL;
+    jstring path = NULL;
+    jmethodID method = NULL;
+    jboolean result = JNI_FALSE;
+    if (!env || !activity) return FALSE;
+    klass = (*env)->GetObjectClass(env, activity);
+    if (klass) method = (*env)->GetMethodID(env, klass,
+            "playMovieFromNative", "(Ljava/lang/String;)Z");
+    if (method) path = (*env)->NewStringUTF(env, filename);
+    if (path) result = (*env)->CallBooleanMethod(env, activity, method, path);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        result = JNI_FALSE;
+    }
+    if (path) (*env)->DeleteLocalRef(env, path);
+    if (klass) (*env)->DeleteLocalRef(env, klass);
+    (*env)->DeleteLocalRef(env, activity);
+    return result == JNI_TRUE ? TRUE : FALSE;
+}
+#endif
 
 //nova: this allows MSVC to compile this file
 #ifdef _WIN32
  	#define sleep(x) _sleep((x) * 1000)
 #endif
 
-#ifndef _MSC_VER
-    #undef _WIN32
-#endif
-
-#ifdef _WIN32
+#ifdef HW_ENABLE_MOVIES_WIN32
     #include <windows.h>
-    #include <vfw.h>
+    #include <Vfw.h>
     #include "wave.h"
 #endif
 
@@ -43,6 +71,7 @@
     #include <libavformat/avformat.h>
     #include <libavcodec/avcodec.h>
     #include <libswscale/swscale.h>
+    #define ALIGN 32
 #endif
 
 
@@ -51,32 +80,43 @@
 =============================================================================*/
 
 
-extern bool fullScreen;
+extern bool32 fullScreen;
 extern void* ghMainWindow;
 extern int MAIN_WindowWidth;
 extern int MAIN_WindowHeight;
-extern bool systemActive;
+extern bool32 systemActive;
 
-bool g_bMoreFrames;
+bool32 g_bMoreFrames;
 
 int aviDonePlaying = 1;
 int aviIsPlaying = 0;
 int aviHasAudio = 0;
 
-// Set to 1 if you want to watch the Intros.
+// Android enables the original startup FMVs when their files are installed.
+#ifdef __ANDROID__
+udword aviPlayIntros = 1;
+#else
 udword aviPlayIntros = 0;
+#endif
 
 #ifdef HW_ENABLE_MOVIES
 AVFormatContext *pFormatCtx    = NULL;
 AVCodecContext  *pCodecCtx     = NULL;
 AVStream        *streamPointer = NULL;
-AVCodec         *pCodec        = NULL;
+AVCodec const   *pCodec        = NULL;
 AVFrame         *pFrame        = NULL;
+AVDictionary    **opts         = NULL;
+AVCodecParameters *pCodecpar   = NULL;
+AVCodecParserContext *parser   = NULL;
+#endif
+
+#if defined(__ANDROID__) && defined(HW_ENABLE_MOVIES)
+#include "android_ffmpeg_bink.inc"
 #endif
 
 int aviMovieExpandFactor = 1;
 
-#ifdef _WIN32	/* Disable AVI code outside of Windows. */
+#ifdef HW_ENABLE_MOVIES_WIN32	/* Disable AVI code outside of Windows. */
 
 PAVISTREAM    g_VidStream;      //the AVI video stream
 AVISTREAMINFO g_VidStreamInfo;  //info about the AVI stream
@@ -181,41 +221,114 @@ static void Draw_Stretch (int x, int y, int w, int h, int cols, int rows, char *
     while (tex_width < cols) tex_width <<= 1;
     while (tex_height < rows) tex_height <<= 1;
 
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
     glEnable(GL_TEXTURE_2D);
 
     if (!texinit) {
-        unsigned int i;
-        unsigned char blank[tex_width*tex_height*3];
+        //unsigned int i;
+        unsigned char *blank = (unsigned char *)malloc((size_t)tex_width * tex_height * 3);
+        if (!blank) dbgFatal(DBG_Loc, "Cannot allocate movie texture");
         memset(blank, 0, tex_width*tex_height*3);
 
         glGenTextures(1, &strtex);
         glBindTexture(GL_TEXTURE_2D, strtex);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, tex_width, tex_height, 0, GL_RGB, GL_UNSIGNED_BYTE, blank);
+        free(blank);
         texinit = 1;
+    } else {
+        // In principle we don't need the else case but for some reason doing
+        // the glTexImage2D call and immediately after the glTexSubImage2D call causes
+        // a single frame flicker.
+        // We loose the very first video frame we start to play.
+        glBindTexture(GL_TEXTURE_2D, strtex);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGB, GL_UNSIGNED_BYTE, data);
+
+        glBegin (GL_TRIANGLE_STRIP);
+        glTexCoord2f (0.0f, (GLfloat)rows/tex_height);
+        glVertex2f (x, y);
+        glTexCoord2f ((GLfloat)cols/tex_width, (GLfloat)rows/tex_height);
+        glVertex2f (x+w, y);
+        glTexCoord2f (0.0f, 0.0f);
+        glVertex2f (x, y+h);
+        glTexCoord2f ((GLfloat)cols/tex_width, 0.0f);
+        glVertex2f (x+w, y+h);
+        glEnd ();
     }
-
-    glBindTexture(GL_TEXTURE_2D, strtex);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGB, GL_UNSIGNED_BYTE, data);
-
-    glBegin (GL_QUADS);
-    glTexCoord2f (0.0f, (GLfloat)rows/tex_height);
-    glVertex2f (x, y);
-    glTexCoord2f ((GLfloat)cols/tex_width, (GLfloat)rows/tex_height);
-    glVertex2f (x+w, y);
-    glTexCoord2f ((GLfloat)cols/tex_width, 0.0f);
-    glVertex2f (x+w, y+h);
-    glTexCoord2f (0.0f, 0.0f);
-    glVertex2f (x, y+h);
-    glEnd ();
 }
 
-void aviDisplayFrame( AVPicture *pFrameRGB, int w, int h )
+/*
+ * Bink videos contain 1.85:1 picture material inside the original 4:3
+ * encoded frames.  On widescreen displays the old code zoomed those frames
+ * until the source's black bands disappeared, leaving subtitles over picture.
+ *
+ * Keep Homeworld's cinematic bars (the same height used by NIS/subtitles),
+ * and scale the original picture to fit INSIDE the remaining viewport.  Clip
+ * only the encoded letterbox padding, never the picture or subtitle bands.
+ */
+void aviDisplayFrame(AVFrame *pFrameRGB, int w, int h)
 {
+    const float pictureAspect = 1.85f;
+    GLint previousScissor[4];
+    GLint viewport[4];
+    GLboolean scissorEnabled;
+    int barHeight;
+    int pictureAreaHeight;
+    float sourcePictureHeight;
+    float scale;
+    int imageWidth, imageHeight;
+    int x, y;
+    int scissorBottom, scissorTop;
+
+    if (w <= 0 || h <= 0 || MAIN_WindowWidth <= 0 || MAIN_WindowHeight <= 0)
+    {
+        return;
+    }
+
+    barHeight = NIS_LetterHeight;
+    if (barHeight < 0) barHeight = 0;
+    if (barHeight >= MAIN_WindowHeight / 2)
+        barHeight = (MAIN_WindowHeight - 1) / 2;
+    pictureAreaHeight = MAIN_WindowHeight - 2 * barHeight;
+
+    /* If the source is already widescreen, don't crop picture data to 1.85. */
+    sourcePictureHeight = (float)w / pictureAspect;
+    if (sourcePictureHeight > (float)h)
+        sourcePictureHeight = (float)h;
+
+    scale = (float)pictureAreaHeight / sourcePictureHeight;
+    if ((float)w * scale > (float)MAIN_WindowWidth)
+        scale = (float)MAIN_WindowWidth / (float)w;
+
+    imageWidth = (int)((float)w * scale + 0.5f);
+    imageHeight = (int)((float)h * scale + 0.5f);
+    if (imageWidth < 1) imageWidth = 1;
+    if (imageHeight < 1) imageHeight = 1;
+    x = (MAIN_WindowWidth - imageWidth) / 2;
+    y = (MAIN_WindowHeight - imageHeight) / 2;
+
     animAviSetup(TRUE);
-    Draw_Stretch(0, 0, MAIN_WindowWidth, MAIN_WindowHeight, w, h, pFrameRGB->data[0]);
+
+    /* The GL scissor is in framebuffer pixels, which can differ from the
+     * UI's logical window size on HiDPI displays.  Preserve external state. */
+    scissorEnabled = glIsEnabled(GL_SCISSOR_TEST);
+    glGetIntegerv(GL_SCISSOR_BOX, previousScissor);
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    scissorBottom = viewport[1] + (int)((double)barHeight * viewport[3] /
+                                        MAIN_WindowHeight + 0.5);
+    scissorTop = viewport[1] + (int)((double)(MAIN_WindowHeight - barHeight) *
+                                     viewport[3] / MAIN_WindowHeight + 0.5);
+    if (scissorTop < scissorBottom) scissorTop = scissorBottom;
+
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(viewport[0], scissorBottom, viewport[2],
+              scissorTop - scissorBottom);
+    Draw_Stretch(x, y, imageWidth, imageHeight, w, h, pFrameRGB->data[0]);
+
+    glScissor(previousScissor[0], previousScissor[1],
+              previousScissor[2], previousScissor[3]);
+    if (!scissorEnabled) glDisable(GL_SCISSOR_TEST);
     animAviSetup(FALSE);
 }
 
@@ -241,6 +354,21 @@ void aviSubUpdate(void) {
             {
                 subTimeElapsed = &universe.totaltimeelapsed;
             }
+
+            // disable dropshadow for movie subtitles since they are somehow buggy
+            // and it seems like they were supposed to be drawn differently
+            // TODO: figure out why it is buggy
+            
+            subcard *card;
+            int index2;
+            for (index2 = 0, card = subRegion[index].card; index2 < subRegion[index].cardIndex; index2++, card++)
+            {
+                if (card->bDropShadow)
+                {
+                    card->bDropShadow = FALSE;
+                }
+            }
+
             subTitlesDraw(&subRegion[index]);
         }
     }
@@ -260,34 +388,33 @@ dbgMessage("aviPlayLoop:");
     int numBytes;
     int frameFinished;
     int event_res = 0;
-#if AVI_VERBOSE_LEVEL >= 2
-    Uint32 start_time = SDL_GetTicks();
-#endif
-    Uint32 last_time = SDL_GetTicks();
+    Uint32 start_time;
     SDL_Event e;
     char * buffer;
 //    AVFrame *pFrameRGB;
-    AVPicture *pPictureRGB;
-    AVPicture PictureRGB;
+    AVFrame *pPictureRGB;
+    AVFrame PictureRGB;
     static AVPacket packet;
 
     pPictureRGB=&PictureRGB;
 
     static struct SwsContext *img_convert_ctx = NULL;
 
-    numBytes=avpicture_get_size(PIX_FMT_RGB24, pCodecCtx->width, pCodecCtx->height);
+    numBytes=av_image_get_buffer_size(AV_PIX_FMT_RGB24, pCodecCtx->width, pCodecCtx->height, ALIGN);
 #if AVI_VERBOSE_LEVEL >= 2
 dbgMessagef("aviPlayLoop: numBytes= %d, width=%d height=%d", numBytes, pCodecCtx->width, pCodecCtx->height);
 #endif
 
     buffer = av_malloc(numBytes );
 
-    avpicture_fill(pPictureRGB, buffer, PIX_FMT_RGB24, pCodecCtx->width, pCodecCtx->height);
+    av_image_fill_arrays(pPictureRGB->data, pPictureRGB->linesize, buffer, AV_PIX_FMT_RGB24, pCodecCtx->width, pCodecCtx->height, ALIGN);
 
     if (img_convert_ctx == NULL){
-        img_convert_ctx = sws_getContext(pCodecCtx->width, pCodecCtx->height, pCodecCtx->pix_fmt, pCodecCtx->width, pCodecCtx->height, PIX_FMT_RGB24, SWS_BICUBIC, NULL, NULL, NULL);
-
+        img_convert_ctx = sws_getContext(pCodecCtx->width, pCodecCtx->height, pCodecCtx->pix_fmt, pCodecCtx->width, pCodecCtx->height, AV_PIX_FMT_RGB24, SWS_BICUBIC, NULL, NULL, NULL);
+        
     }
+
+    start_time = SDL_GetTicks();
 
     while(av_read_frame(pFormatCtx, &packet)>=0) {
 
@@ -297,28 +424,39 @@ dbgMessagef("aviPlayLoop: stream_index=%d, videoStream=%d", packet.stream_index,
 
 // avcodec_decode_video has been depreciated in preference for avcodec_decode_video2
 //        avcodec_decode_video(pCodecCtx, pFrame, &frameFinished, packet.data, packet.size);
-        avcodec_decode_video2(pCodecCtx, pFrame, &frameFinished, &packet);
+        //avcodec_decode_video2(pCodecCtx, pFrame, &frameFinished, &packet);
+        avcodec_send_packet(pCodecCtx, &packet);
+        //avcodec_receive_frame(pCodecCtx, pFrame);
 
 #if AVI_VERBOSE_LEVEL >= 100
 dbgMessagef("aviPlayLoop: frameFinished=%d  packet.data=%x   packet.size=%d ", frameFinished, packet.data, packet.size);
 #endif
 
-        if(frameFinished) {
-            // Convert the image from its native format to RGB
-//            img_convert(pPictureRGB, PIX_FMT_RGB24,
-//                (AVPicture*)pFrame, pCodecCtx->pix_fmt, pCodecCtx->width,
-//                pCodecCtx->height);
-            sws_scale(img_convert_ctx, pFrame->data,pFrame->linesize, 0, pCodecCtx->height, pPictureRGB->data,pPictureRGB->linesize);
 
+        if(avcodec_receive_frame(pCodecCtx, pFrame)==0) {
 
+            sws_scale(
+                img_convert_ctx,
+                (ubyte const* const*)pFrame->data,
+                pFrame->linesize,
+                0,
+                pCodecCtx->height,
+                pPictureRGB->data,
+                pPictureRGB->linesize
+            );
+            
             animAviDecode(frame);
 
-            while (SDL_GetTicks() - last_time < 67)
-                SDL_Delay(1);
-            last_time = SDL_GetTicks();
-
+            soundEventUpdate();
             speechEventUpdate();   //Keep this it works. :)
-            rndClearToBlack();
+            /* A gameplay scissor may still be active.  Clear the entire
+             * frame so the cinematic bars remain black across every frame. */
+            {
+                GLboolean oldScissor = glIsEnabled(GL_SCISSOR_TEST);
+                if (oldScissor) glDisable(GL_SCISSOR_TEST);
+                rndClearToBlack();
+                if (oldScissor) glEnable(GL_SCISSOR_TEST);
+            }
 
             aviDisplayFrame(pPictureRGB, pCodecCtx->width,pCodecCtx->height);
 
@@ -327,14 +465,18 @@ dbgMessagef("aviPlayLoop: frameFinished=%d  packet.data=%x   packet.size=%d ", f
             rndFlush();
 
             SDL_PollEvent(&e);
-            if(e.type == SDL_KEYDOWN){
+            if(e.type == SDL_EVENT_KEY_DOWN){
                 dbgMessage("Keyboard Event");
                 break;
             }
 
             frame++;
+
+            // Videos are played at 15 fps, try to keep framse in sync to that
+            while (SDL_GetTicks() < (start_time + ((frame * 1000) / 15)))
+                SDL_Delay(1);
         }
-        av_free_packet(&packet);
+        av_packet_unref(&packet);
 
     }
 
@@ -349,7 +491,7 @@ dbgMessagef("aviPlayLoop: play_time=%d ", SDL_GetTicks() - start_time);
 
 #endif //  HW_ENABLE_MOVIES
 
-
+    
 }
 
 int aviStart(char* filename)
@@ -370,93 +512,66 @@ int aviStart(char* filename)
     }
 
 #if AVI_VERBOSE_LEVEL >= 2
-av_dump_format(pFormatCtx, 0, filename, 0);
-#endif
-
-    // Identify if there's a problem with the aligned variables.
-
-#if AVI_VERBOSE_LEVEL >= 2
-dbgMessagef("sizeof  AVFormatContext = %d",sizeof(AVFormatContext));
-#endif
-
-#ifndef _X86_64 // Really, really, really must redo this. It's hideous. :(
-    if ((sizeof(AVFormatContext) == 3976 ) || (sizeof(AVFormatContext) == 3960 )
-			|| (sizeof(AVFormatContext) == 1336 ) ){   //alligned variables
-	alignDoubleSet = 1;
-    }
-    else {                                   // 3964 should be un-aligned
-        alignDoubleSet = 0;
-    }
-
-    if (*((ubyte*)pFormatCtx+92) == 1) {      // This tests for how the libffmpeg was compiled.
-        ffmpegAlign = 0;                     // There should only be one stream.
-    }
+    av_dump_format(pFormatCtx, 0, filename, 0);
 #endif
 
 #if AVI_VERBOSE_LEVEL >= 2
-dbgMessagef("alignDoubleSet = %d",alignDoubleSet );
-dbgMessagef("ffmpegAlign = %d",ffmpegAlign );
+    dbgMessagef("sizeof  AVFormatContext = %d",sizeof(AVFormatContext));
 #endif
 
-//  There Should only be one stream. So skip the stream test.
 
-//    for(i=0; i<pFormatCtx->nb_streams; i++) {
-//        streamPointer=pFormatCtx->streams[i];
-//    }
-//    if(streamPointer->codec->codec_type==CODEC_TYPE_VIDEO) {
+    avformat_find_stream_info(pFormatCtx, NULL);
+
+    videoStream = av_find_best_stream(pFormatCtx, AVMEDIA_TYPE_VIDEO, -1, -1, &pCodec, 0);
 
 #if AVI_VERBOSE_LEVEL >= 3
-dbgMessagef("aviStart: Found Video Stream= %d.", i);
+    dbgMessagef("aviStart: Found Video Stream= %d.", i);
 #endif
-
-//        videoStream=i;
-//        i+=pFormatCtx->nb_streams; // get out of the loop!
-//    }
-
-    videoStream=i;
 
     if(videoStream==-1) {
         dbgMessage("aviStart: No Video Stream found");
         return FALSE;
     }
 
-    if ( (alignDoubleSet ^  ffmpegAlign ) == 0 ){   //should be the same
 
-#if AVI_VERBOSE_LEVEL >= 3
-dbgMessage("same");
-#endif
+/*
+    pCodecpar = pFormatCtx->streams[0]->codecpar;
 
-#ifdef _X86_64
-        pCodecCtx=pFormatCtx->streams[0]->codec;
-#else
-        pCodecCtx=pFormatCtx->streams[videoStream]->codec;
-#endif
-    }
-    else {
 
-#if AVI_VERBOSE_LEVEL >= 3
-dbgMessage("different");
-#endif
-        streamPointer=pFormatCtx->nb_streams;
-        pCodecCtx=streamPointer->codec;   //This is not the best way to do this, but works.
-    }
+    pCodecpar->width=640;   //mpeg4 does not give this in bitstream
+    pCodecpar->height=480;  //whatever that means
+    pCodec=avcodec_find_decoder(pCodecpar->codec_id);
+    parser = av_parser_init(pCodec->id);
+    pCodecCtx = avcodec_alloc_context3(pCodec);
+    pCodecCtx->width=640;
+    pCodecCtx->height=480;
+    pCodecCtx->pix_fmt=AV_PIX_FMT_YUV420P;  //manually set the pixel format from ffplay output
+*/
+    pCodecCtx = avcodec_alloc_context3(pCodec);
+
+    int ret;
+    char error[64];
+    if( ( ret = avcodec_parameters_to_context( pCodecCtx, pFormatCtx->streams[videoStream]->codecpar ) ) < 0 )
+	{
+		av_strerror( ret, error, sizeof( error ) );
+		dbgMessagef( "idCinematic: Failed to create video codec context from codec parameters with error: %s\n", error );
+	}
 
 #if AVI_VERBOSE_LEVEL >= 2
-dbgMessagef("aviStart: Codec required: %d.", pCodecCtx->codec_id);
-dbgMessagef("aviStart: Pix Format: %d.", pCodecCtx->pix_fmt);
-// dbgMessagef("Frame Rate: %d/%d", pCodecCtx->frame_rate, pCodecCtx->frame_rate_base);
+    dbgMessagef("aviStart: Codec required: %d.", pFormatCtx->streams[videoStream]->codecpar->codec_id);
+    //dbgMessagef("aviStart: Pix Format: %d.", pFormatCtx->streams[videoStream]->codecpar->pix_fmt);
+    //dbgMessagef("Frame Rate: %d/%d", pCodecCtx->frame_rate, pCodecCtx->frame_rate_base);
 #endif
 
 // Find the decoder for the video stream
 
-    pCodec=avcodec_find_decoder(pCodecCtx->codec_id);
     if(pCodec==NULL) {
         dbgMessage("Unable to find decoder.");
         return FALSE;
     }
 
 #if AVI_VERBOSE_LEVEL >= 2
-dbgMessagef("aviStart: Codec required: %s.", pCodec->name);
+    dbgMessagef("aviStart: Codec required: %s.", pCodec->name);
 #endif
 
 /* this results in corrupted video */
@@ -466,66 +581,17 @@ dbgMessagef("aviStart: Codec required: %s.", pCodec->name);
     }*/
 
 // Open codec
-    if(avcodec_open(pCodecCtx, pCodec)<0) {
-        dbgMessage("Unable to open Codec");
+    if( ( ret = avcodec_open2(pCodecCtx, pCodec, NULL) ) < 0 )
+	{
+		av_strerror( ret, error, sizeof( error ) );
+		dbgMessagef( "Cannot open video decoder with error: %s\n", error );
+		dbgMessage("Unable to open Codec");
         return FALSE;
-    }
+	}
 
-    pFrame=avcodec_alloc_frame();
+    pFrame=av_frame_alloc();    //what does this do?
+                                //this is the last line in this function....
 
-
-/*   I've Left this in for Reference. Remove it later?   Aunxx
-    HRESULT Res;
-
-    //initialize the AVI library
-    AVIFileInit();
-
-    Res = AVIStreamOpenFromFile(&g_VidStream, filename, streamtypeVIDEO, 0, OF_READ, NULL);
-    if (!aviVerifyResult(Res))
-    {
-        return FALSE;
-    }
-
-    g_pFrame = AVIStreamGetFrameOpen(g_VidStream, NULL);
-    if (g_pFrame == NULL)
-    {
-        return FALSE;
-    }
-
-    Res = AVIStreamInfo(g_VidStream, &g_VidStreamInfo, sizeof(AVISTREAMINFO));
-    if (!aviVerifyResult(Res))
-    {
-        return FALSE;
-    }
-
-    //now grab the audio stream and its info
-    Res = AVIStreamOpenFromFile(&g_AudStream, filename, streamtypeAUDIO, 0, OF_READ, NULL);
-    if (!aviVerifyResult(Res))
-    {
-        return FALSE;
-    }
-
-    Res = AVIStreamInfo(g_AudStream, &g_AudStreamInfo, sizeof(AVISTREAMINFO));
-    if (!aviVerifyResult(Res))
-    {
-        return FALSE;
-    }
-
-    //convert the "rate and scale" values into meaningful numbers
-    g_FramesPerSec  = (double)g_VidStreamInfo.dwRate / (double)g_VidStreamInfo.dwScale;
-    g_SamplesPerSec = (double)g_AudStreamInfo.dwRate / (double)g_AudStreamInfo.dwScale;
-
-	//check for compressed audio
-	if((g_SamplesPerSec == (double)WAVE_SAMPLERATE)
-		&& (g_AudStreamInfo.dwRate == WAVE_SAMPLERATE*(WAVE_BITSAMPLE/8)*WAVE_NUMCHAN)
-		&& (g_AudStreamInfo.dwScale == (WAVE_BITSAMPLE/8)*WAVE_NUMCHAN))
-			aviHasAudio = TRUE;
-
-    //init the frame and sample numbers
-
-    g_dwCurrFrame  = 0;
-    g_dwCurrSample = 0;
-*/
 
 #endif // HW_ENABLE_MOVIES
     //so good so far
@@ -535,7 +601,7 @@ dbgMessagef("aviStart: Codec required: %s.", pCodec->name);
 
 int aviGetSamples(void* pBuf, long* pNumSamples, long nBufSize)
 {
-#ifdef _WIN32
+#ifdef HW_ENABLE_MOVIES_WIN32
     HRESULT Res;
     long nSampRead;
 
@@ -565,11 +631,11 @@ int aviGetSamples(void* pBuf, long* pNumSamples, long nBufSize)
 void aviFileExit (void){
 
 #ifdef HW_ENABLE_MOVIES
-    av_close_input_file(pFormatCtx);
+    avformat_close_input(&pFormatCtx);
 #endif
 
 }
-
+	
 void aviSetScreen(int w, int h){
 
     int xOfs, yOfs;
@@ -584,24 +650,35 @@ dbgMessagef("aviSetScreen: xOfs=%d yOfs=%d", xOfs, yOfs);
 int aviStop(void)
 {
 #ifdef HW_ENABLE_MOVIES
-
+   
     SDL_Delay(500); // Give the audio time to stop
 
-    avcodec_close(pCodecCtx);
+    avcodec_free_context(&pCodecCtx); 
     aviFileExit();
 #endif
     return 1;
 }
 
 
-bool aviPlay(char* filename)
+bool32 aviPlay(char* filename)
 {
+#ifdef __ANDROID__
+    /* Pause simulation while the Android playback overlay plays A/V at its
+       real presentation timestamps. Movie source is under app-private Movies. */
+    if (!filename || !*filename) return FALSE;
+    aviIsPlaying = TRUE;
+    aviDonePlaying = FALSE;
+    bool32 played = aviAndroidPlay(filename);
+    aviDonePlaying = TRUE;
+    aviIsPlaying = FALSE;
+    return played;
+#else
 #if AVI_VERBOSE_LEVEL >= 2
 dbgMessage("aviPlay:Entering");
 #endif
     char  fullname[1024];
 
-//TODO  Include Windows file structure.
+//TODO  Include Windows file structure. 
 
     strcpy(fullname, filePathPrepend(filename, FF_HomeworldDataPath));
 
@@ -628,16 +705,17 @@ dbgMessage("aviPlay:Entering");
 
     aviStop();
     aviIsPlaying = FALSE;
-
+    
     return 1;
+#endif /* !__ANDROID__ */
 }
 
 int aviInit()
 {
 
-#ifdef HW_ENABLE_MOVIES
-    av_register_all();
-#endif
+//#ifdef HW_ENABLE_MOVIES
+    //av_register_all(); //can be ignored in ffmpeg 4+
+//#endif
 
     return 1;
 
@@ -646,7 +724,7 @@ int aviInit()
 
 int aviCleanup()
 {
-#ifdef _WIN32
+#ifdef HW_ENABLE_MOVIES_WIN32
 	//cleanup audio
 	if(EndWave() < 0) return FALSE;
 
@@ -673,9 +751,9 @@ void aviIntroPlay()
                 /*binkPlay("Movies\\sierra.bik", NULL, NULL, S_RGB555, TRUE, ANIM00_Sierra);*/
                 if (aviPlayIntros) {
 #ifdef _WIN32
-                    aviPlay("Movies\\sierra.avi");
+                    aviPlay("Movies\\sierra.bik");
 #else
-                    aviPlay("Movies/sierra.avi");
+                    aviPlay("Movies/sierra.bik");
 #endif
 //                intro++;
                 }
@@ -684,9 +762,9 @@ void aviIntroPlay()
                 /*binkPlay("Movies\\relicintro.bik", NULL, NULL, S_RGB555, TRUE, ANIM00_Relic);*/
                 if (aviPlayIntros) {
 #ifdef _WIN32
-                    aviPlay("Movies\\relicintro.avi");
+                    aviPlay("Movies\\relicintro.bik");
 #else
-                    aviPlay("Movies/relicintro.avi");
+                    aviPlay("Movies/relicintro.bik");
 #endif
 //                    intro++;
                   }

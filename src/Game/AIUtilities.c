@@ -5,8 +5,6 @@
 //  Created 6/1/1998 by fpoiker
 // =============================================================================
 
-#include <string.h>
-
 #include "AIUtilities.h"
 
 #include "AIFeatures.h"
@@ -53,8 +51,8 @@ typedef struct
     udword         goodGuystrength;
     udword         goodGuyvalue;
     udword         goodGuyResourcers;
-    bool           visibility;
-    bool           mothership;  //whether or not there is a mothership in this blob
+    bool32           visibility;
+    bool32           mothership;  //whether or not there is a mothership in this blob
     SelectCommand *blobShips;   //level 2 information
 } aiblob;
 
@@ -243,7 +241,7 @@ vector aiuFindRangeStandoffPoint(vector destination, vector location, real32 ran
     Outputs     : Allocates memory for the path structure
     Return      : Pointer to the new path
 ----------------------------------------------------------------------------*/
-Path *aiuCreatePathStruct(udword numPoints, bool closed)
+Path *aiuCreatePathStruct(udword numPoints, bool32 closed)
 {
     udword i;
     vector initVec = {-REALlyBig, -REALlyBig, -REALlyBig};
@@ -296,7 +294,7 @@ void aiuAddPointToPath(vector point, udword pointnum, Path *path)
     Outputs     :
     Return      : TRUE if point A is in front of point B
 ----------------------------------------------------------------------------*/
-bool aiuPointIsInFront(vector a, vector b, vector c)
+bool32 aiuPointIsInFront(vector a, vector b, vector c)
 {
     vector abvect, cbvect;
 
@@ -314,7 +312,7 @@ bool aiuPointIsInFront(vector a, vector b, vector c)
     Outputs     : Creates a new path
     Return      : the new path
 ----------------------------------------------------------------------------*/
-Path *aiuGenerateCircularPath(udword num_points, vector center, real32 radius, bool closed)
+Path *aiuGenerateCircularPath(udword num_points, vector center, real32 radius, bool32 closed)
 {
     udword i;
     double theta = 0.0;
@@ -366,7 +364,7 @@ void aiuMoveShipSelection(MaxSelection *dest, MaxSelection *source, udword num)
     Outputs     :
     Return      : void
 ----------------------------------------------------------------------------*/
-bool aiuAlreadyHasShipType(ShipType shiptype, udword num)
+bool32 aiuAlreadyHasShipType(ShipType shiptype, udword num)
 {
     SelectCommand *newships = aiCurrentAIPlayer->newships.selection;
     udword i;
@@ -398,7 +396,7 @@ bool aiuAlreadyHasShipType(ShipType shiptype, udword num)
     Outputs     : Creates a bunch of moves if needed
     Return      : TRUE if the team is sent off for a rescue
 ----------------------------------------------------------------------------*/
-bool aiuRescueShip(ShipPtr ship, struct AITeam *team)
+bool32 aiuRescueShip(ShipPtr ship, struct AITeam *team)
 {
     SelectCommand *enemyShips;
     AITeamMove *newMove, *thisMove = team->curMove;
@@ -463,13 +461,13 @@ ShipPtr aiuRescueShipType(SelectCommand *selection, struct AITeam *team, ShipTyp
 {
     real32 dist = REALlyBig, tempdist;
     ShipPtr ShipInDistress, ChosenShip = NULL;
-    vector teamPos = team->shipList.selection->ShipPtr[0]->posinfo.position;
+    vector teamPos = team->shipList.selection->ShipPtr[0]->obj.posinfo.position;
 
     ShipInDistress = FindFirstInstanceOfShipType(selection, type);
 
     while (ShipInDistress)
     {
-        if ((tempdist = aiuFindDistanceSquared(ShipInDistress->posinfo.position, teamPos)) < dist)
+        if ((tempdist = aiuFindDistanceSquared(ShipInDistress->obj.posinfo.position, teamPos)) < dist)
         {
             ChosenShip = ShipInDistress;
         }
@@ -498,7 +496,7 @@ ShipPtr aiuRescueShipType(SelectCommand *selection, struct AITeam *team, ShipTyp
     Outputs     : Creates a bunch of moves if needed
     Return      : TRUE if the team is sent off for taking out
 ----------------------------------------------------------------------------*/
-bool aiuTakeoutShip(ShipPtr ship, struct AITeam *team)
+bool32 aiuTakeoutShip(ShipPtr ship, struct AITeam *team)
 {
     SelectCommand *enemyShips;
     AITeamMove *newMove, *thisMove = team->curMove;
@@ -552,13 +550,13 @@ ShipPtr aiuTakeoutShipType(SelectCommand *selection, struct AITeam *team, ShipTy
 {
     real32 tempdist;
     ShipPtr InvaderShip, ChosenShip = NULL;
-    vector teamPos = team->shipList.selection->ShipPtr[0]->posinfo.position;
+    vector teamPos = team->shipList.selection->ShipPtr[0]->obj.posinfo.position;
 
     InvaderShip = FindFirstInstanceOfShipType(selection, type);
 
     while (InvaderShip)
     {
-        if ((tempdist = aiuFindDistanceSquared(InvaderShip->posinfo.position, teamPos)))
+        if ((tempdist = aiuFindDistanceSquared(InvaderShip->obj.posinfo.position, teamPos)))
         {
             ChosenShip = InvaderShip;
         }
@@ -585,7 +583,7 @@ ShipPtr aiuTakeoutShipType(SelectCommand *selection, struct AITeam *team, ShipTy
     Outputs     :
     Return      : TRUE if the ships are no longer attacking
 ----------------------------------------------------------------------------*/
-bool aiuShipsNoLongerAttacking(SelectCommand *ships)
+bool32 aiuShipsNoLongerAttacking(SelectCommand *ships)
 {
     CommandToDo *command;
     udword i;
@@ -611,7 +609,7 @@ bool aiuShipsNoLongerAttacking(SelectCommand *ships)
     Outputs     :
     Return      : TRUE if "ship" is an enemy mothership
 ----------------------------------------------------------------------------*/
-bool aiuShipIsAnEnemyMothership(Ship *ship)
+bool32 aiuShipIsAnEnemyMothership(Ship *ship)
 {
     Player *aiplayerplayer = aiCurrentAIPlayer->player;
 
@@ -631,7 +629,7 @@ bool aiuShipIsAnEnemyMothership(Ship *ship)
     Outputs     :
     Return      : TRUE if "ship" isn't an enemy mothership
 ----------------------------------------------------------------------------*/
-bool aiuShipIsntAnEnemyMothership(Ship *ship)                          //aialliance
+bool32 aiuShipIsntAnEnemyMothership(Ship *ship)                          //aialliance
 {
     return (!aiuShipIsAnEnemyMothership(ship));
 }
@@ -645,7 +643,7 @@ bool aiuShipIsntAnEnemyMothership(Ship *ship)                          //aiallia
     Outputs     :
     Return      : TRUE if any of the selected ships are capital ships
 ----------------------------------------------------------------------------*/
-bool aiuAnyShipsAreCapitalShips(SelectCommand *ships)
+bool32 aiuAnyShipsAreCapitalShips(SelectCommand *ships)
 {
     sdword i;
 
@@ -667,7 +665,7 @@ bool aiuAnyShipsAreCapitalShips(SelectCommand *ships)
     Outputs     :
     Return      : void
 ----------------------------------------------------------------------------*/
-bool aiuShipIsFighter(Ship *ship)
+bool32 aiuShipIsFighter(Ship *ship)
 {
     return (ship->staticinfo->shipclass == CLASS_Fighter);
 }
@@ -680,7 +678,7 @@ bool aiuShipIsFighter(Ship *ship)
     Outputs     :
     Return      : TRUE if the ship is no good against fighters
 ----------------------------------------------------------------------------*/
-bool aiuShipNotGoodAgainstFighters(Ship *ship)
+bool32 aiuShipNotGoodAgainstFighters(Ship *ship)
 {
     switch (ship->shiptype)
     {
@@ -689,7 +687,7 @@ bool aiuShipNotGoodAgainstFighters(Ship *ship)
         case HeavyCruiser:
             return TRUE;
             break;
-
+            
         default:
             break;
     }
@@ -709,7 +707,7 @@ bool aiuShipNotGoodAgainstFighters(Ship *ship)
     Outputs     :
     Return      : TRUE if the selection is not good at killing the target
 ----------------------------------------------------------------------------*/
-bool aiuSelectionNotGoodAtKillingTheseTargets(SelectCommand *selection, SelectCommand *targets, real32 strengthratio)
+bool32 aiuSelectionNotGoodAtKillingTheseTargets(SelectCommand *selection, SelectCommand *targets, real32 strengthratio)
 {
     real32 strength = 0;
 
@@ -740,7 +738,7 @@ bool aiuSelectionNotGoodAtKillingTheseTargets(SelectCommand *selection, SelectCo
     Outputs     :
     Return      : TRUE if one of the ships are hidden
 ----------------------------------------------------------------------------*/
-bool aiuShipsAreHidden(SelectCommand *selection)
+bool32 aiuShipsAreHidden(SelectCommand *selection)
 {
     udword i;
 
@@ -769,7 +767,7 @@ udword aiuFilterDisabledShips(SelectCommand *selection, MaxSelection *filtered)
 
     for (i = 0; i < selection->numShips; i++)
     {
-        if (!bitTest(selection->ShipPtr[0]->flags, SOF_Disabled|SOF_Crazy))
+        if (!bitTest(selection->ShipPtr[0]->header.flags, SOF_Disabled|SOF_Crazy))
         {
             selSelectionAddSingleShip(filtered, selection->ShipPtr[i]);
         }
@@ -809,7 +807,7 @@ udword aiuFilterSelectableShips(SelectCommand *selection, MaxSelection *filtered
     Outputs     :
     Return      : TRUE if one of the ships isn't selectable
 ----------------------------------------------------------------------------*/
-bool aiuShipsArentTargetable(SelectCommand *selection)
+bool32 aiuShipsArentTargetable(SelectCommand *selection)
 {
     udword i;
 
@@ -832,7 +830,7 @@ bool aiuShipsArentTargetable(SelectCommand *selection)
     Outputs     :
     Return      : Returns TRUE if ship is a dangerous ship
 ----------------------------------------------------------------------------*/
-bool aiuIsShipDangerous(Ship *ship)
+bool32 aiuIsShipDangerous(Ship *ship)
 {
     ShipStaticInfo *shipstatic = ship->staticinfo;
 
@@ -856,7 +854,7 @@ bool aiuIsShipDangerous(Ship *ship)
             }
             break;
         case CLASS_Corvette:
-            if ((shipstatic->shiptype == RepairCorvette))
+            if (shipstatic->shiptype == RepairCorvette)
             {
                 return FALSE;
             }
@@ -889,7 +887,7 @@ bool aiuIsShipDangerous(Ship *ship)
     Outputs     :
     Return      : TRUE if the ship is a primary enemy
 ----------------------------------------------------------------------------*/
-bool aiuIsShipPrimaryEnemy(Ship *ship)
+bool32 aiuIsShipPrimaryEnemy(Ship *ship)
 {
     if (ship->playerowner == aiCurrentAIPlayer->primaryEnemyPlayer)
     {
@@ -1034,7 +1032,7 @@ SelectCommand *aiuEnemyShipsInMothershipBlob(void)
 ----------------------------------------------------------------------------*/
 void aiuMakeShipsOnlyDangerousToMothership(SelectCommand *ships)
 {
-    bool dangerous = FALSE;
+    bool32 dangerous = FALSE;
     udword i;
 
     for (i = 0; i < ships->numShips; dangerous = FALSE)
@@ -1112,7 +1110,7 @@ ShipPtr aiuFindNearestMothershipAttacker(SelectCommand *teamShips)
 
     dbgAssertOrIgnore(teamShips->numShips);
 
-    approxTeamPosition = teamShips->ShipPtr[0]->posinfo.position;
+    approxTeamPosition = teamShips->ShipPtr[0]->obj.posinfo.position;
 
     enemyships = selectMemDupSelection(aiCurrentAIPlayer->shipsattackingmothership, "fnma", Pyrophoric);
 
@@ -1131,11 +1129,11 @@ ShipPtr aiuFindNearestMothershipAttacker(SelectCommand *teamShips)
         if (!nearestship)
         {
             nearestship     = enemyships->ShipPtr[i];
-            nearestshipdist = aiuFindDistanceSquared(nearestship->posinfo.position, approxTeamPosition);
+            nearestshipdist = aiuFindDistanceSquared(nearestship->obj.posinfo.position, approxTeamPosition);
         }
         else
         {
-            newshipdist = aiuFindDistanceSquared(enemyships->ShipPtr[i]->posinfo.position, approxTeamPosition);
+            newshipdist = aiuFindDistanceSquared(enemyships->ShipPtr[i]->obj.posinfo.position, approxTeamPosition);
 
             if (nearestshipdist > newshipdist)
             {
@@ -1162,7 +1160,7 @@ vector aiuPlayerMothershipCoords(Player *player)
 
     if (player->PlayerMothership)
     {
-        return player->PlayerMothership->posinfo.position;
+        return player->PlayerMothership->obj.posinfo.position;
     }
     return originvect;
 }
@@ -1214,7 +1212,7 @@ vector aiuFindEnemyMothershipCoords(Player *player)
 
     if (ship != NULL)
     {
-        return ship->posinfo.position;
+        return ship->obj.posinfo.position;
     }
     else
     {
@@ -1232,7 +1230,7 @@ vector aiuFindEnemyMothershipCoords(Player *player)
     Outputs     :
     Return      : TRUE if the ships are close to an enemy mothership
 ----------------------------------------------------------------------------*/
-bool aiuShipsCloseToEnemyMothership(Player *player, SelectCommand *ships, real32 dist)
+bool32 aiuShipsCloseToEnemyMothership(Player *player, SelectCommand *ships, real32 dist)
 {
     blob *shipblob;
     udword numShipsInBlob, i;
@@ -1253,8 +1251,8 @@ bool aiuShipsCloseToEnemyMothership(Player *player, SelectCommand *ships, real32
         if ((testship->shiptype == Mothership) &&
             (!allianceArePlayersAllied(testship->playerowner, player)))
         {
-            moshipDistSq = aiuFindDistanceSquared(testship->posinfo.position,
-                                                  ships->ShipPtr[0]->posinfo.position);
+            moshipDistSq = aiuFindDistanceSquared(testship->obj.posinfo.position,
+                                                  ships->ShipPtr[0]->obj.posinfo.position);
             if (moshipDistSq < (dist*dist))
             {
                 return TRUE;
@@ -1357,8 +1355,8 @@ Path *aiuGeneratePatrolPath(udword patroltype)
         return aiuCreatePathStruct(0, FALSE);
     }
 
-    enemyMothershipPos = enemyMothership->posinfo.position;
-    aiMothershipPos    = aiMothership->posinfo.position;
+    enemyMothershipPos = enemyMothership->obj.posinfo.position;
+    aiMothershipPos    = aiMothership->obj.posinfo.position;
 
     switch (patroltype)
     {
@@ -1381,7 +1379,7 @@ Path *aiuGeneratePatrolPath(udword patroltype)
         patrol_path = aiuCreatePathStruct(vulnerable_ships->numShips, FALSE);
         for (i = 0; i < vulnerable_ships->numShips; i++)
         {
-            patrol_point = aiuFindRangeStandoffPoint(vulnerable_ships->ShipPtr[i]->posinfo.position, enemyMothershipPos, FASTPATROL_STANDOFFDIST);
+            patrol_point = aiuFindRangeStandoffPoint(vulnerable_ships->ShipPtr[i]->obj.posinfo.position, enemyMothershipPos, FASTPATROL_STANDOFFDIST);
             aiuAddPointToPath(patrol_point, i, patrol_path);
         }
         memFree(vulnerable_ships);
@@ -1405,7 +1403,7 @@ Path *aiuGeneratePatrolPath(udword patroltype)
 SelectCommand *aiuFindUnarmedUndefendedEnemyShips(void)
 {
     sdword i, j;
-    bool protection_found = FALSE;
+    bool32 protection_found = FALSE;
     SelectCommand *unprotected_ships = NULL, *blobShipsPtr;
     udword blob_shipclass;
     ShipPtr blobship;
@@ -1649,7 +1647,7 @@ vector aiuFindResourceControllerDestination(void)
     Outputs     :
     Return      : TRUE if the destination is fine
 ----------------------------------------------------------------------------*/
-bool aiuDestinationNotNearOtherMothership(vector destination, real32 radiussq)
+bool32 aiuDestinationNotNearOtherMothership(vector destination, real32 radiussq)
 {
     Node *node;
     Ship *ship;
@@ -1668,7 +1666,7 @@ bool aiuDestinationNotNearOtherMothership(vector destination, real32 radiussq)
             // if the destination is near the destination of the ship,
             //  or near the ship itself
             if (((!vecIsZero(ship->moveTo)) && (aiuFindDistanceSquared(destination, ship->moveTo) < radiussq)) ||
-                (aiuFindDistanceSquared(destination, ship->posinfo.position) < radiussq))
+                (aiuFindDistanceSquared(destination, ship->obj.posinfo.position) < radiussq))
             {
                 return FALSE;
             }
@@ -1718,7 +1716,7 @@ real32 aiuFindSlowestShipMaxSpeed(SelectCommand *ships)
 ----------------------------------------------------------------------------*/
 ShipPtr aiuGetClosestShip(SelectCommand *selection, ShipPtr ship)
 {
-    vector  shippos = ship->posinfo.position;
+    vector  shippos = ship->obj.posinfo.position;
     real32  closest_distance, distance;
     ShipPtr closest_ship = NULL;
     udword  i;
@@ -1730,11 +1728,11 @@ ShipPtr aiuGetClosestShip(SelectCommand *selection, ShipPtr ship)
 
     closest_ship = selection->ShipPtr[0];
 
-    closest_distance = aiuFindDistanceSquared(shippos, closest_ship->posinfo.position);
+    closest_distance = aiuFindDistanceSquared(shippos, closest_ship->obj.posinfo.position);
 
     for (i = 1; i < selection->numShips; i++)
     {
-        if ((distance = aiuFindDistanceSquared(shippos, selection->ShipPtr[i]->posinfo.position)) < closest_distance)
+        if ((distance = aiuFindDistanceSquared(shippos, selection->ShipPtr[i]->obj.posinfo.position)) < closest_distance)
         {
             closest_ship = selection->ShipPtr[i];
         }
@@ -1751,7 +1749,7 @@ ShipPtr aiuGetClosestShip(SelectCommand *selection, ShipPtr ship)
     Outputs     :
     Return      : TRUE if the ship is a vulnerable good guy ship
 ----------------------------------------------------------------------------*/
-bool aiuShipIsVulnerableGoodGuy(ShipPtr ship)
+bool32 aiuShipIsVulnerableGoodGuy(ShipPtr ship)
 {
     ShipType shiptype = ship->shiptype;
     ShipClass shipclass = ship->staticinfo->shipclass;
@@ -1779,7 +1777,7 @@ bool aiuShipIsVulnerableGoodGuy(ShipPtr ship)
     Outputs     :
     Return      : TRUE if the ship is a large vulnerable good guy ship
 ----------------------------------------------------------------------------*/
-bool aiuShipIsLargeVulnerableGoodGuy(ShipPtr ship)
+bool32 aiuShipIsLargeVulnerableGoodGuy(ShipPtr ship)
 {
     ShipType shiptype = ship->shiptype;
 
@@ -1807,7 +1805,7 @@ SelectCommand *aiuFindClosestVulnerableGoodGuyShips(ShipPtr ship, udword type)
     SelectCommand *targets, *blobShipsPtr;
     ShipPtr tempship, bubbleship;
     udword i, j;
-    vector ship_pos = ship->posinfo.position;
+    vector ship_pos = ship->obj.posinfo.position;
     real32 dist, tempdist;
 
     //initialize structures
@@ -1859,12 +1857,12 @@ SelectCommand *aiuFindClosestVulnerableGoodGuyShips(ShipPtr ship, udword type)
 
         bubbleship = tempsel.ShipPtr[0];
         clRemoveShipFromSelection(&tempsel, bubbleship);
-        dist = aiuFindDistanceSquared(bubbleship->posinfo.position, ship_pos);
+        dist = aiuFindDistanceSquared(bubbleship->obj.posinfo.position, ship_pos);
 
         //use a bubble sort to find the closest ship in tempsel
         for (i = 0; i < tempsel.numShips; i++)
         {
-            if ((tempdist = aiuFindDistanceSquared(tempsel.ShipPtr[i]->posinfo.position, ship_pos))
+            if ((tempdist = aiuFindDistanceSquared(tempsel.ShipPtr[i]->obj.posinfo.position, ship_pos))
                  < dist)
             {
                 //found a closer ship, switch the two
@@ -1914,7 +1912,7 @@ SelectCommand *aiuRejectShipsPastLocation(SelectCommand *selection, vector refer
 
     for (i = 0; i < selection->numShips;)
     {
-        dist = aiuFindDistanceSquared(selection->ShipPtr[i]->posinfo.position, reference);
+        dist = aiuFindDistanceSquared(selection->ShipPtr[i]->obj.posinfo.position, reference);
 
         if (dist > refdist)
         {
@@ -2153,7 +2151,7 @@ ShipPtr aiuFindHarassTarget(SelectCommand *teamShips)
 {
     ShipPtr target1 = NULL, target2 = NULL, target3 = NULL;
     real32 target1_dist = REALlyBig, target2_dist = REALlyBig, target3_dist = REALlyBig;
-    vector teamPos = teamShips->ShipPtr[0]->posinfo.position;
+    vector teamPos = teamShips->ShipPtr[0]->obj.posinfo.position;
     ShipPtr enemyMothership = NULL;
 
     target1 = aiuFindClosestUnarmedUndefendedEnemyShip(teamShips->ShipPtr[0]);
@@ -2164,25 +2162,25 @@ ShipPtr aiuFindHarassTarget(SelectCommand *teamShips)
     if (target1 &&
         !(enemyMothership &&
           (target1->shiptype == ResourceCollector) &&
-          (aiuFindDistanceSquared(target1->posinfo.position, enemyMothership->posinfo.position) < 4500)))
+          (aiuFindDistanceSquared(target1->obj.posinfo.position, enemyMothership->obj.posinfo.position) < 4500)))
     {
-        target1_dist  = aiuFindDistanceSquared(target1->posinfo.position, teamPos);
+        target1_dist  = aiuFindDistanceSquared(target1->obj.posinfo.position, teamPos);
         target1_dist *= AIU_UNARMED_UNDEFENDED_MODIFIER;
     }
     if (target2 &&
         !(enemyMothership &&
           (target2->shiptype == ResourceCollector) &&
-          (aiuFindDistanceSquared(target2->posinfo.position, enemyMothership->posinfo.position) < 4500)))
+          (aiuFindDistanceSquared(target2->obj.posinfo.position, enemyMothership->obj.posinfo.position) < 4500)))
     {
-        target2_dist  = aiuFindDistanceSquared(target2->posinfo.position, teamPos);
+        target2_dist  = aiuFindDistanceSquared(target2->obj.posinfo.position, teamPos);
         target2_dist *= AIU_UNARMED_MODIFIER;
     }
     if (target3 &&
         !(enemyMothership &&
           (target3->shiptype == ResourceCollector) &&
-          (aiuFindDistanceSquared(target3->posinfo.position, enemyMothership->posinfo.position) < 4500)))
+          (aiuFindDistanceSquared(target3->obj.posinfo.position, enemyMothership->obj.posinfo.position) < 4500)))
     {
-        target3_dist  = aiuFindDistanceSquared(target3->posinfo.position, teamPos);
+        target3_dist  = aiuFindDistanceSquared(target3->obj.posinfo.position, teamPos);
         target3_dist *= AIU_FIGHTER_VULNERABLE_MODIFIER;
     }
 
@@ -2229,7 +2227,7 @@ ShipPtr aiuFindClosestEnemyShipWorthCapturing(aiblob *blob)
 
                 if ((!allianceArePlayersAllied(ship->playerowner, aiCurrentAIPlayer->player)) &&
                     (aiuShipIsWorthCapturing(ship)) &&
-                    ((distsq = aiuFindDistanceSquared(blob->centre, ship->posinfo.position)) < closestshipdistsq))
+                    ((distsq = aiuFindDistanceSquared(blob->centre, ship->obj.posinfo.position)) < closestshipdistsq))
                 {
                     closestshipdistsq = distsq;
                     closestshipworth  = ship;
@@ -2307,7 +2305,7 @@ SelectCommand *aiuFindCaptureTarget(SelectCommand *capturingShips)
 
             //find the closet of the highest cost sighted primary enemy ships
             if ((aiuEnemyShipIsVisible(ship)) &&
-                ((pridistsq = aiuFindDistanceSquared(dablob->centre, ship->posinfo.position)) < closestPriDistSq))
+                ((pridistsq = aiuFindDistanceSquared(dablob->centre, ship->obj.posinfo.position)) < closestPriDistSq))
             {
                 closestPriDistSq          = pridistsq;
                 highestPriCostClosestShip = highestPriCostSelection->ShipPtr[i];
@@ -2326,7 +2324,7 @@ SelectCommand *aiuFindCaptureTarget(SelectCommand *capturingShips)
 
             //find the closet of the highest cost sighted enemy ships
             if ((aiuEnemyShipIsVisible(ship)) &&
-                ((nondistsq = aiuFindDistanceSquared(dablob->centre, ship->posinfo.position)) < closestNonDistSq))
+                ((nondistsq = aiuFindDistanceSquared(dablob->centre, ship->obj.posinfo.position)) < closestNonDistSq))
             {
                 closestNonDistSq          = nondistsq;
                 highestNonCostClosestShip = highestNonCostSelection->ShipPtr[i];
@@ -2382,7 +2380,7 @@ SelectCommand *aiuFindSwarmerTarget(AITeam *team)
         while ((target) &&
                (enemyMothership) &&
                (target->shiptype == ResourceCollector) &&
-               (aiuFindDistanceSquared(target->posinfo.position, enemyMothership->posinfo.position) < 4500))
+               (aiuFindDistanceSquared(target->obj.posinfo.position, enemyMothership->obj.posinfo.position) < 4500))
         {
             clRemoveShipFromSelection(aiCurrentAIPlayer->Targets, target);
             target = aiuGetClosestShip(aiCurrentAIPlayer->Targets, teamShips->ShipPtr[0]);
@@ -2438,7 +2436,7 @@ SelectCommand *aiuFindSwarmerTarget(AITeam *team)
     Outputs     :
     Return      : Selection of ships to attack
 ----------------------------------------------------------------------------*/
-SelectCommand *aiuFindSwarmTargets(SelectCommand *teamShips, udword numTargets, bool harass)
+SelectCommand *aiuFindSwarmTargets(SelectCommand *teamShips, udword numTargets, bool32 harass)
 {
     SelectCommand *returnShips;
     SelectCommand *blobShips;
@@ -2513,7 +2511,7 @@ SelectCommand *aiuFindSwarmTargets(SelectCommand *teamShips, udword numTargets, 
     Outputs     :
     Return      : TRUE if the point is in the sphere of influence
 ----------------------------------------------------------------------------*/
-bool aiuPointWithinSphereOfInfluence(vector point)
+bool32 aiuPointWithinSphereOfInfluence(vector point)
 {
     vector center;
     real32 radiussq;
@@ -2567,7 +2565,7 @@ SelectCommand *aiuFindLeadShipInSphereOfInfluence(vector centre, real32 radiussq
                 //find a ship in the blob that has actually crossed into the sphere
                 //reject it if it is a fighter among a small group of ships (the other ships will
                 //be checked to make sure that we're not being fooled
-                if ((aiuFindDistanceSquared(temp_sel.ShipPtr[k]->posinfo.position, centre) < radiussq) &&
+                if ((aiuFindDistanceSquared(temp_sel.ShipPtr[k]->obj.posinfo.position, centre) < radiussq) &&
                     (!((isShipOfClass(temp_sel.ShipPtr[k], CLASS_Fighter) && temp_sel.numShips < 4))))
                 {
                     temp_return_sel.ShipPtr[j] = temp_sel.ShipPtr[k];
@@ -2599,7 +2597,7 @@ SelectCommand *aiuFindLeadShipInSphereOfInfluence(vector centre, real32 radiussq
     Outputs     :
     Return      : True if a ship is decloaking within the sphere of influence
 ----------------------------------------------------------------------------*/
-bool aiuFindDecloakedShipInSphereOfInfluence(void)
+bool32 aiuFindDecloakedShipInSphereOfInfluence(void)
 {
     udword i, j;
     SelectCommand *temp_sel;
@@ -2612,7 +2610,7 @@ bool aiuFindDecloakedShipInSphereOfInfluence(void)
         return FALSE;
     }
 
-    center = aiCurrentAIPlayer->player->PlayerMothership->posinfo.position;
+    center = aiCurrentAIPlayer->player->PlayerMothership->obj.posinfo.position;
     radiussq = aiCurrentAIPlayer->sphereofinfluence;
 
     for (i = 0, j = 0; i < aiuEnemyBlobs->numBlobs; i++)
@@ -2632,10 +2630,10 @@ bool aiuFindDecloakedShipInSphereOfInfluence(void)
                 //that is cloak capable and uncloaked, or a ship that is in the process
                 //of decloaking
                 if ((!allianceArePlayersAllied(ship->playerowner, aiCurrentAIPlayer->player)) &&
-                    (aiuFindDistanceSquared(ship->posinfo.position, center) < radiussq) &&
+                    (aiuFindDistanceSquared(ship->obj.posinfo.position, center) < radiussq) &&
                     ((ship->shiptype == CloakedFighter) ||
                      (ship->shiptype == CloakGenerator) ||
-                     (bitTest(ship->flags, SOF_DeCloaking))))
+                     (bitTest(ship->header.flags, SOF_DeCloaking))))
                 {
                     return TRUE;
                 }
@@ -2661,7 +2659,7 @@ vector aiuFindStandoffOfNextNearestBlobOut(ShipPtr source, ShipPtr holder)
     real32 ref_distsq,  //distance squared between source and holder
         blob_distsq,    //distance squared between source and test blob
         nearest_distsq = REALlyBig; //smallest distance squared recorded so far
-    blob *source_blob = source->collMyBlob, *holder_blob = holder->collMyBlob;
+    blob *source_blob = source->obj.collMyBlob, *holder_blob = holder->obj.collMyBlob;
     blob *current_nearest = NULL, *tempBlob;
     Node *blobnode = universe.collBlobList.head;
     vector done_position = ORIGIN_VECTOR;
@@ -2693,7 +2691,7 @@ vector aiuFindStandoffOfNextNearestBlobOut(ShipPtr source, ShipPtr holder)
     if (current_nearest)
     {
         return aiuGenerateRandomStandoffPoint(current_nearest->centre, current_nearest->radius/2,
-                                              holder->posinfo.position, RSP_NORMAL);
+                                              holder->obj.posinfo.position, RSP_NORMAL);
     }
     else
     {
@@ -2714,7 +2712,7 @@ vector aiuFindStandoffOfNextNearestBlobOut(ShipPtr source, ShipPtr holder)
 vector aiuFindStandoffOfNextNearestBlobIn(ShipPtr source, ShipPtr holder)
 {
     real32 ref_distsq, blob_distsq, farthest_distsq = 0;
-    blob *source_blob = source->collMyBlob, *holder_blob = holder->collMyBlob;
+    blob *source_blob = source->obj.collMyBlob, *holder_blob = holder->obj.collMyBlob;
     blob *current_farthest = NULL, *tempBlob;
     Node *blobnode = universe.collBlobList.head;
     vector done_position = ORIGIN_VECTOR;
@@ -2746,7 +2744,7 @@ vector aiuFindStandoffOfNextNearestBlobIn(ShipPtr source, ShipPtr holder)
     if (current_farthest)
     {
         return aiuGenerateRandomStandoffPoint(current_farthest->centre, current_farthest->radius/2,
-                                              holder->posinfo.position, RSP_NORMAL);
+                                              holder->obj.posinfo.position, RSP_NORMAL);
     }
     else
     {
@@ -2770,7 +2768,7 @@ vector aiuFindStandoffOfNextNearestEnemyBlobOut(ShipPtr source, ShipPtr holder)
         blob_distsq,    //distance squared between source and test blob
         holder_distsq,  //distance squared between holder and test blob
         nearest_distsq = REALlyBig; //smallest distance squared recorded so far
-    blob   *source_blob = source->collMyBlob, *holder_blob = holder->collMyBlob;
+    blob   *source_blob = source->obj.collMyBlob, *holder_blob = holder->obj.collMyBlob;
     aiblob *current_nearest = NULL, *tempBlob;
     vector done_position = ORIGIN_VECTOR;
     udword i;
@@ -2803,11 +2801,11 @@ vector aiuFindStandoffOfNextNearestEnemyBlobOut(ShipPtr source, ShipPtr holder)
         if (current_nearest->mothership)
         {
             return aiuGenerateRandomStandoffPoint(current_nearest->centre, 15000 /*RECON_STANDOFF_DISTANCE*/,
-                                                  holder->posinfo.position, RSP_NEAR);
+                                                  holder->obj.posinfo.position, RSP_NEAR);
         }
 
         return aiuGenerateRandomStandoffPoint(current_nearest->centre, current_nearest->radius/2,
-                                              holder->posinfo.position, RSP_NORMAL);
+                                              holder->obj.posinfo.position, RSP_NORMAL);
     }
     else
     {
@@ -2828,7 +2826,7 @@ vector aiuFindStandoffOfNextNearestEnemyBlobOut(ShipPtr source, ShipPtr holder)
 vector aiuFindStandoffOfNextNearestEnemyBlobIn(ShipPtr source, ShipPtr holder)
 {
     real32 ref_distsq, blob_distsq, farthest_distsq = 0;
-    blob *source_blob = source->collMyBlob, *holder_blob = holder->collMyBlob;
+    blob *source_blob = source->obj.collMyBlob, *holder_blob = holder->obj.collMyBlob;
     aiblob *current_farthest = NULL, *tempBlob;
     vector done_position = ORIGIN_VECTOR;
     udword i;
@@ -2858,7 +2856,7 @@ vector aiuFindStandoffOfNextNearestEnemyBlobIn(ShipPtr source, ShipPtr holder)
     if (current_farthest)
     {
         return aiuGenerateRandomStandoffPoint(current_farthest->centre, current_farthest->radius/2,
-                                              holder->posinfo.position, RSP_NORMAL);
+                                              holder->obj.posinfo.position, RSP_NORMAL);
     }
     else
     {
@@ -2895,7 +2893,7 @@ ResourceSelection *aiuFindResourcesInVolume(Volume volume)
             for (i=0; i < testBlob->blobResources->numResources; i++)
             {
                 //if the resource is in the volume
-                if (volPointInside(&volume, &testBlob->blobResources->ResourcePtr[i]->posinfo.position))
+                if (volPointInside(&volume, &testBlob->blobResources->ResourcePtr[i]->obj.posinfo.position))
                 {
                     //add it to the temporary selection
                     selSelectionAddSingleShip((MaxSelection *)&tempSel, (ShipPtr)testBlob->blobResources->ResourcePtr[i]);
@@ -2924,12 +2922,12 @@ ResourceSelection *aiuFindResourcesInVolume(Volume volume)
     Outputs     :
     Return      : TRUE if the resourcer is busy
 ----------------------------------------------------------------------------*/
-bool aiuShipIsResourcingOrSomething(ShipPtr ship)
+bool32 aiuShipIsResourcingOrSomething(ShipPtr ship)
 {
     return ((ship->rcstate1) ||
             (ship->rcstate2) ||
             (ship->dockvars.dockship) ||
-            (bitTest(ship->specialFlags, SPECIAL_Resourcing)));
+            (bitTest(ship->shipOrDerelict.specialFlags, SPECIAL_Resourcing)));
 }
 
 
@@ -2946,24 +2944,24 @@ Resource *aiuFindBestResource(Resource **biggestResource, ShipPtr ship, Resource
     udword ResourceRoom, i, biggest_resValue = 0; //, best_resValue = 0;
     real32 distsq, shortest_distsq = REALlyBig;
     Resource *best_resource = NULL;
-    vector shippos = ship->posinfo.position;
+    vector shippos = ship->obj.posinfo.position;
 
     ResourceRoom = ship->staticinfo->maxresources - ship->resources;
 
     for (i=0; i < resources->numResources;i++)
     {
-        if ((distsq = aiuFindDistanceSquared(resources->ResourcePtr[i]->posinfo.position, shippos)) < shortest_distsq)
+        if ((distsq = aiuFindDistanceSquared(resources->ResourcePtr[i]->obj.posinfo.position, shippos)) < shortest_distsq)
         {
             shortest_distsq = distsq;
             best_resource = resources->ResourcePtr[i];
         }
 
 //this code is to find the best fit resource for the ship
-//        if ((resources->ResourcePtr[i]->resourcevalue > best_resValue) &&
-//            (resources->ResourcePtr[i]->resourcevalue < ResourceRoom))
+//        if ((resources->ResourcePtr[i]->resource.resourcevalue > best_resValue) &&
+//            (resources->ResourcePtr[i]->resource.resourcevalue < ResourceRoom))
 //        {
 //            best_resource = resources->ResourcePtr[i];
-//            best_resValue = best_resource->resourcevalue;
+//            best_resValue = best_resource->resource.resourcevalue;
 //        }
         if (resources->ResourcePtr[i]->resourcevalue > biggest_resValue)
         {
@@ -3006,9 +3004,9 @@ real32 aiuBlobInbetweenMothershipAndEnemyFactor(blob *thisBlob)
         return 1.0f;
     }
 
-    vecSub(MotherToEnemy,enemymothership->posinfo.position,mothership->posinfo.position);
-    vecSub(MotherToBlob,thisBlob->centre,mothership->posinfo.position);
-    vecSub(EnemyToBlob,thisBlob->centre,enemymothership->posinfo.position);
+    vecSub(MotherToEnemy,enemymothership->obj.posinfo.position,mothership->obj.posinfo.position);
+    vecSub(MotherToBlob,thisBlob->centre,mothership->obj.posinfo.position);
+    vecSub(EnemyToBlob,thisBlob->centre,enemymothership->obj.posinfo.position);
 
     if ( (vecDotProduct(MotherToBlob,MotherToEnemy) > 0) &&
          (vecDotProduct(EnemyToBlob,MotherToEnemy) < 0) )
@@ -3091,7 +3089,7 @@ real32 aiuRateBlobForResourcing(blob *thisBlob)
     Outputs     :
     Return      : TRUE if the best resource blob was found
 ----------------------------------------------------------------------------*/
-bool aiuFindBestResourceBlob(vector *destination)
+bool32 aiuFindBestResourceBlob(vector *destination)
 {
     Node *blobnode = universe.collBlobList.head;
     blob *thisBlob;
@@ -3168,7 +3166,7 @@ blob *aiuFindNearestResourceBlob(SelectCommand *ships)
     Outputs     :
     Return      : The aiblob
 ----------------------------------------------------------------------------*/
-struct aiblob *aiuFindShipsAIBlob(SelectCommand *ships, bool retentive)
+struct aiblob *aiuFindShipsAIBlob(SelectCommand *ships, bool32 retentive)
 {
     udword i;
 
@@ -3253,7 +3251,7 @@ struct aiblob *aiuFindShipAIBlob(ShipPtr ship)
     Outputs     :
     Return      : TRUE if the enemy ship is visible
 ----------------------------------------------------------------------------*/
-bool aiuEnemyShipIsVisible(ShipPtr ship)
+bool32 aiuEnemyShipIsVisible(ShipPtr ship)
 {
     aiblob *shipblob;
 
@@ -3322,20 +3320,20 @@ real32 aiuFindMinimumGunRangeSquared(SelectCommand *ships)
     Outputs     :
     Return      : TRUE if the ships are in gun range
 ----------------------------------------------------------------------------*/
-bool aiuShipsInGunRangeOfTargets(SelectCommand *selection)
+bool32 aiuShipsInGunRangeOfTargets(SelectCommand *selection)
 {
 //    real32 minrange, dummy, distSqr;
 //    vector midselection1, distvec;
 //    udword i;
 
-//    minrange = RangeToTarget(selection1->ShipPtr[0], (SpaceObjRotImpTarg *)selection2->ShipPtr[0], selection2->ShipPtr[0]->posinfo.position);
+//    minrange = RangeToTarget(selection1->ShipPtr[0], (SpaceObjRotImpTarg *)selection2->ShipPtr[0], selection2->ShipPtr[0]->obj.posinfo.position);
 //    vecSub(distvec,selection1->ShipPtr[0]
 //    minrange = aiuFindMinimumGunRangeSquared(selection1);
 //    midselection1 = selCentrePointComputeGeneral((MaxSelection *)selection1, &dummy);
 
 //    for (i=0;i<selection2->numShips;i++)
 //    {
-//        vecSub(distvec,midselection1,selection2->ShipPtr[i]->posinfo.position);
+//        vecSub(distvec,midselection1,selection2->ShipPtr[i]->obj.posinfo.position);
 //        distSqr = vecMagnitudeSquared(distvec);
 
 //        if (distSqr*0.90 < minrange)  //may need to tweak this a little
@@ -3371,9 +3369,9 @@ bool aiuShipsInGunRangeOfTargets(SelectCommand *selection)
         breaker = FALSE;
         for(j = 0; j<command->attack->numTargets;j++)
         {
-//            vecSub(distvec,ship->posinfo.position,command->attack->TargetPtr[j]->posinfo.position);
+//            vecSub(distvec,ship->obj.posinfo.position,command->attack->TargetPtr[j]->obj.posinfo.position);
 //            distSqr = vecMagnitudeSquared(distvec);
-            vecSub(distvec, command->attack->TargetPtr[j]->posinfo.position, ship->posinfo.position);
+            vecSub(distvec, command->attack->TargetPtr[j]->obj.posinfo.position, ship->obj.posinfo.position);
             distSqr = RangeToTarget(ship, command->attack->TargetPtr[j], &distvec);
             distSqr *= distSqr;
 
@@ -3449,7 +3447,7 @@ void aiuCheckRequestQueue(AIPlayer *aiplayer, Node *node,
 extern sdword cdMaxShipsAllowed;
 extern sdword cdLimitCaps[TOTAL_NUM_SHIPS];
 extern sdword cdClassCaps[NUM_CLASSES];
-extern bool   cdEnabled;
+extern bool32   cdEnabled;
 udword aiuUnitCapCanBuildShip(AIPlayer *aiplayer, ShipType shiptype, sdword numShips)
 {
     sdword shiptotal = 0, classtotal = 0, typetotal = 0, shipcount = 0;
@@ -3650,7 +3648,7 @@ udword aiuUnitCapCanBuildShip(AIPlayer *aiplayer, ShipType shiptype, sdword numS
     Outputs     : Finds a target to have it's ass kicked
     Return      : Whether the target is visible or not
 ----------------------------------------------------------------------------*/
-bool aiuFindArmadaTarget(vector *dest_target, SelectCommand **sel_target, SelectCommand *team_sel)
+bool32 aiuFindArmadaTarget(vector *dest_target, SelectCommand **sel_target, SelectCommand *team_sel)
 {
     aiblob *blob, *best_blob = NULL, *mothership_blob = NULL;
     udword i/*, best_num_ships*/;
@@ -3784,8 +3782,8 @@ void aiuSetAttackSingleTarget(SelectCommand *attackers, SelectCommand *target)
 void aiuFindPriorityTarget(SelectCommand *attackers, SelectCommand *targets)
 {
     MaxSelection tempsel;	//temporary selection
-	bool capship = FALSE;
-
+	bool32 capship = FALSE;
+	
 	// split depending on the attacker type to select specific targets
 	switch (attackers->ShipPtr[0]->shiptype)
 	{
@@ -3807,7 +3805,7 @@ void aiuFindPriorityTarget(SelectCommand *attackers, SelectCommand *targets)
 			}
 
 			// no break - the above ships fall through and try to eliminate SalCaps as well
-
+		
 		// anti-corvette
 		case MissileDestroyer:
 		case StandardFrigate:
@@ -3818,13 +3816,13 @@ void aiuFindPriorityTarget(SelectCommand *attackers, SelectCommand *targets)
 				selSelectionCopy((MaxAnySelection *)targets, (MaxAnySelection *)&tempsel);
 				break;
 			}
-
+			
 			// anti-capital ships break out here
 			if (capship)
 			{
 				break;
 			}
-
+		
 		// anti-fighter
 		case CloakedFighter:
 		case DDDFrigate:
@@ -3842,12 +3840,12 @@ void aiuFindPriorityTarget(SelectCommand *attackers, SelectCommand *targets)
 				selSelectionCopy((MaxAnySelection *)targets, (MaxAnySelection *)&tempsel);
 				break;
 			}
-
+		
 		// minor firepower ships
 		case AdvanceSupportFrigate:
 		case RepairCorvette:
 		case Carrier:
-
+		
 		default:
 			// guarantee attacking mothership 1 out of 4 times.
 			if (!randyrandom(RANDOM_AI_PLAYER, 4) &&
@@ -4063,7 +4061,7 @@ void aiuSwarmDock(SelectCommand *ships, SelectCommand *pods)
         {
             dockat = pods->ShipPtr[j];
 
-            vecSub(diff,dockat->posinfo.position,ship->posinfo.position);
+            vecSub(diff,dockat->obj.posinfo.position,ship->obj.posinfo.position);
             dist = fsqrt(vecMagnitudeSquared(diff));
             busyadddist = BUSY_ADD_TO_DISTANCE;
 
@@ -4101,7 +4099,7 @@ void aiuSwarmDock(SelectCommand *ships, SelectCommand *pods)
 ----------------------------------------------------------------------------*/
 
 
-bool aiuWrapAttack(SelectCommand *attackers, SelectCommand *targets)
+bool32 aiuWrapAttack(SelectCommand *attackers, SelectCommand *targets)
 {
     MaxSelection filtered;
 
@@ -4126,7 +4124,7 @@ bool aiuWrapAttack(SelectCommand *attackers, SelectCommand *targets)
 }
 
 
-bool aiuWrapMove(SelectCommand *ships, vector destination)
+bool32 aiuWrapMove(SelectCommand *ships, vector destination)
 {
     MaxSelection filtered;
 
@@ -4134,13 +4132,13 @@ bool aiuWrapMove(SelectCommand *ships, vector destination)
 
     if (aiuFilterSelectableShips(ships, &filtered))
     {
-        clWrapMove(&universe.mainCommandLayer,(SelectCommand *)&filtered, ships->ShipPtr[0]->posinfo.position, destination);
+        clWrapMove(&universe.mainCommandLayer,(SelectCommand *)&filtered, ships->ShipPtr[0]->obj.posinfo.position, destination);
         return TRUE;
     }
     return FALSE;
 }
 
-bool aiuWrapDock(SelectCommand *ships, DockType docktype, ShipPtr dockwith)
+bool32 aiuWrapDock(SelectCommand *ships, DockType docktype, ShipPtr dockwith)
 {
     MaxSelection filtered;
 
@@ -4166,7 +4164,7 @@ bool aiuWrapDock(SelectCommand *ships, DockType docktype, ShipPtr dockwith)
     return FALSE;
 }
 
-bool aiuKasWrapFormation(SelectCommand *ships, TypeOfFormation formation)
+bool32 aiuKasWrapFormation(SelectCommand *ships, TypeOfFormation formation)
 {
     MaxSelection filtered;
 
@@ -4180,7 +4178,7 @@ bool aiuKasWrapFormation(SelectCommand *ships, TypeOfFormation formation)
     return FALSE;
 }
 
-bool aiuWrapFormation(SelectCommand *ships, TypeOfFormation formation)
+bool32 aiuWrapFormation(SelectCommand *ships, TypeOfFormation formation)
 {
     MaxSelection filtered;
 
@@ -4194,7 +4192,7 @@ bool aiuWrapFormation(SelectCommand *ships, TypeOfFormation formation)
     return FALSE;
 }
 
-bool aiuWrapProtect(SelectCommand *ships, SelectCommand *shipstoguard)
+bool32 aiuWrapProtect(SelectCommand *ships, SelectCommand *shipstoguard)
 {
     MaxSelection filtered, guardfiltered;
 
@@ -4211,7 +4209,7 @@ bool aiuWrapProtect(SelectCommand *ships, SelectCommand *shipstoguard)
 }
 
 
-bool aiuWrapSpecial(SelectCommand *ships, SelectCommand *targets)
+bool32 aiuWrapSpecial(SelectCommand *ships, SelectCommand *targets)
 {
     MaxSelection filtered;
 
@@ -4228,7 +4226,7 @@ bool aiuWrapSpecial(SelectCommand *ships, SelectCommand *targets)
 }
 
 
-bool aiuWrapCollectResource(SelectCommand *ships, ResourcePtr resource)
+bool32 aiuWrapCollectResource(SelectCommand *ships, ResourcePtr resource)
 {
     MaxSelection filtered;
 
@@ -4242,7 +4240,7 @@ bool aiuWrapCollectResource(SelectCommand *ships, ResourcePtr resource)
     return FALSE;
 }
 
-bool aiuWrapSetTactics(SelectCommand *ships, TacticsType tactics)
+bool32 aiuWrapSetTactics(SelectCommand *ships, TacticsType tactics)
 {
     MaxSelection filtered;
 
@@ -4256,7 +4254,7 @@ bool aiuWrapSetTactics(SelectCommand *ships, TacticsType tactics)
     return FALSE;
 }
 
-bool aiuWrapSetKamikaze(SelectCommand *ships)
+bool32 aiuWrapSetKamikaze(SelectCommand *ships)
 {
     MaxSelection filtered;
 
@@ -4270,7 +4268,7 @@ bool aiuWrapSetKamikaze(SelectCommand *ships)
     return FALSE;
 }
 
-bool aiuWrapHalt(SelectCommand *ships)
+bool32 aiuWrapHalt(SelectCommand *ships)
 {
     MaxSelection filtered;
 
@@ -4284,7 +4282,7 @@ bool aiuWrapHalt(SelectCommand *ships)
     return FALSE;
 }
 
-bool aiuWrapScuttle(SelectCommand *ships)
+bool32 aiuWrapScuttle(SelectCommand *ships)
 {
     MaxSelection filtered;
 
@@ -4314,7 +4312,7 @@ blob *aiuWrapGetCollBlob(SelectCommand *ships)
 
     for (i=0; i<ships->numShips;i++)
     {
-        collBlob = ships->ShipPtr[i]->collMyBlob;
+        collBlob = ships->ShipPtr[i]->obj.collMyBlob;
 
         if (collBlob)
         {
@@ -4374,9 +4372,9 @@ void aiuChangePrimaryEnemy(AIPlayer *aiplayer)
     Outputs     : May change the aicurrentAIPlayer->alertflags
     Return      : Whether the status has changed
 ----------------------------------------------------------------------------*/
-bool aiuFindCloakersInEnemyShipsIAmAwareOf(bool Red_Alert)
+bool32 aiuFindCloakersInEnemyShipsIAmAwareOf(bool32 Red_Alert)
 {
-    bool change = FALSE;
+    bool32 change = FALSE;
 
     if (bitTest(aiCurrentAIPlayer->AlertStatus, ALERT_CLOAK_RED))
     {
@@ -4479,7 +4477,7 @@ void aiuFillInArrays(blob_array *goodGuy_blob_array, blob_array *enemy_blob_arra
     Node *blobnode = universe.collBlobList.head;
     ShipPtr ship;
     udword i;
-    bool enemyFound = FALSE, goodGuyFound = FALSE, myMothershipFound = FALSE;
+    bool32 enemyFound = FALSE, goodGuyFound = FALSE, myMothershipFound = FALSE;
 
     //go through the list of blobs
     while (blobnode != NULL)
@@ -4495,7 +4493,7 @@ void aiuFillInArrays(blob_array *goodGuy_blob_array, blob_array *enemy_blob_arra
             //as soon as an enemy ship is found, stick the blob into the blob array, don't do this more than once per blob
             if ((!enemyFound) && (ship->playerowner != player) &&
                 (ship->shiptype != Drone) &&
-                (!(bitTest(ship->flags, SOF_Cloaked) && (!proximityCanPlayerSeeShip(aiCurrentAIPlayer->player, ship)))))
+                (!(bitTest(ship->header.flags, SOF_Cloaked) && (!proximityCanPlayerSeeShip(aiCurrentAIPlayer->player, ship)))))
             {
                 enemy_blob_array->blob[enemy_blob_array->numBlobs] = tempBlob;
                 enemy_blob_array->numBlobs++;
@@ -4602,7 +4600,7 @@ void aiuRateBlobs(Player *player)
     udword goodGuystrength, goodGuyvalue;
     udword tempstrength, tempvalue;
     udword goodGuyResourcers;
-    bool   mothership;
+    bool32   mothership;
     SelectCommand *ships;
     ShipPtr ship;
     Player *shipplayer;
@@ -4812,3 +4810,7 @@ void aiuDeleteBlobArrays(void)
 
     aiumemFree(myMothershipBlob);
 }
+
+
+
+

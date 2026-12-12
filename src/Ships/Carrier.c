@@ -71,12 +71,12 @@ void CarrierAttack(Ship *ship,SpaceObjRotImpTarg *target,real32 maxdist)
     attackStraightForward(ship,target,carrstat->carrierGunRange[ship->tacticstype],carrstat->carrierTooCloseRange[ship->tacticstype]);
 }
 
-void CarrierAttackPassive(Ship *ship,Ship *target,bool rotate)
+void CarrierAttackPassive(Ship *ship,Ship *target,bool32 rotate)
 {
     attackPassive(ship,target);
 }
 
-bool CarrierSpecialTarget(Ship *ship,void *custom)
+bool32 CarrierSpecialTarget(Ship *ship,void *custom)
 {
     CarrierStatics *cstat = (CarrierStatics *)ship->staticinfo->custstatinfo;
     SelectAnyCommand *targets;
@@ -155,17 +155,13 @@ void CarrierRemoveShipReferences(Ship *ship,Ship *shiptoremove)
     }
 }
 
-#ifdef _WIN32_FIX_ME
-    #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void Carrier_PreFix(Ship *ship)
 {
     CarrierSpec *spec = (CarrierSpec *)ship->ShipSpecifics;
     sdword i;
     for(i=0;i<MAX_NUM_DROP;i++)
     {
-        spec->droptarget[i] = (SpaceObjRotImpTargGuidanceShipDerelict*)SpaceObjRegistryGetID((SpaceObj *)spec->droptarget[i]);
+        spec->droptarget[i] = (ShipOrDerelict*)SpaceObjRegistryGetID((SpaceObj *)spec->droptarget[i]);
     }
 }
 
@@ -175,12 +171,9 @@ void Carrier_Fix(Ship *ship)
     sdword i;
     for(i=0;i<MAX_NUM_DROP;i++)
     {
-        spec->droptarget[i] = (SpaceObjRotImpTargGuidanceShipDerelict *)SpaceObjRegistryGetObj((sdword)spec->droptarget[i]);
+        spec->droptarget[i] = (ShipOrDerelict *)SpaceObjRegistryGetObj((sdword)spec->droptarget[i]);
     }
 }
-#ifdef _WIN32_FIX_ME
-    #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 void CarrierDied(Ship *ship)
 {
@@ -191,14 +184,14 @@ void CarrierDied(Ship *ship)
 
         if(spec->droptarget[i] != NULL)
         {
-            if(spec->droptarget[i]->objtype == OBJ_ShipType)
+            if(spec->droptarget[i]->header.objtype == OBJ_ShipType)
             {
                 //undisabled and make selectable
-                if(!bitTest(((Ship *)spec->droptarget[i])->specialFlags2,SPECIAL_2_DisabledForever))
+                if(!bitTest(spec->droptarget[i]->specialFlags2,SPECIAL_2_DisabledForever))
                 {
-                    bitClear(spec->droptarget[i]->flags,SOF_Disabled);
+                    bitClear(spec->droptarget[i]->header.flags,SOF_Disabled);
                     bitClear(spec->droptarget[i]->specialFlags,SPECIAL_SalvagedTargetGoingIntoDockWithShip);
-                    bitSet(spec->droptarget[i]->flags,SOF_Selectable);
+                    bitSet(spec->droptarget[i]->header.flags,SOF_Selectable);
                 }
             }
 

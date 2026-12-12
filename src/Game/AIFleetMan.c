@@ -6,8 +6,6 @@
 //  Created 1998/05/28 by gshaw
 // =============================================================================
 
-#include <string.h>
-
 #include "AIFleetMan.h"
 
 #include "AIAttackMan.h"
@@ -56,7 +54,7 @@ void aifInit(AIPlayer *aiplayer)
 /*-----------------------------------------------------------------------------
     Name        : airClose
     Description : Closes resource manager stuff in aiplayer
-    Inputs      :
+    Inputs      : 
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
@@ -72,9 +70,9 @@ void aifClose(void)
     Outputs     :
     Return      : TRUE if the ship was found and removed
 ----------------------------------------------------------------------------*/
-bool aifShipDied(AIPlayer *aiplayer,ShipPtr ship)
+bool32 aifShipDied(AIPlayer *aiplayer,ShipPtr ship)
 {
-    bool return_value = FALSE;
+    bool32 return_value = FALSE;
 
     if (ship->playerowner == aiplayer->player &&
         (ship->shiptype == Carrier || ship->shiptype == Mothership))
@@ -162,7 +160,7 @@ bool aifShipDied(AIPlayer *aiplayer,ShipPtr ship)
 
 void BuildShip(ShipStaticInfo *shipstatic,Player *player,sdword *incRUs,sdword *decRUs, ShipPtr creator)
 {
-#if(0)
+#if(0)	
 	Node *shipnode;
 	Ship *ship;
 	sdword shipcount,classcount;
@@ -173,7 +171,7 @@ void BuildShip(ShipStaticInfo *shipstatic,Player *player,sdword *incRUs,sdword *
     aiplayerLog((player->playerIndex,"Building ship %s; Total %i",ShipTypeToStr(shipstatic->shiptype),player->shiptotals[shipstatic->shiptype]));
 
 	// unit caps checking code
-#if(0)
+#if(0)	
 	shipnode = universe.ShipList.head;
 	shipcount = 0;
 	classcount = 0;
@@ -182,7 +180,7 @@ void BuildShip(ShipStaticInfo *shipstatic,Player *player,sdword *incRUs,sdword *
 		ship = (Ship *)listGetStructOfNode(shipnode);
 
         if((ship->playerowner->playerIndex == player->playerIndex) &&
-		   (!bitTest(ship->flags, SOF_Dead)))
+		   (!bitTest(ship->header.flags, SOF_Dead)))
 		{
 		  if(ship->shiptype == shipstatic->shiptype)
 			{
@@ -193,16 +191,16 @@ void BuildShip(ShipStaticInfo *shipstatic,Player *player,sdword *incRUs,sdword *
 				classcount++;
 			}
 		}
-
+		
 		shipnode = shipnode->next;
 	}
 
 	shipnode = universe.mainCommandLayer.todolist.head;
 	while(shipnode != NULL)
 	{
-
+	
 		command = (CommandToDo *)listGetStructOfNode(shipnode);
-
+	
 		if(command->ordertype.order == COMMAND_BUILDING_SHIP)
 		{
 			if(command->buildingship.playerIndex == player->playerIndex)
@@ -223,11 +221,11 @@ void BuildShip(ShipStaticInfo *shipstatic,Player *player,sdword *incRUs,sdword *
 	}
 	if((cdLimitCaps[shipstatic->shiptype] != -1) && (shipcount+1 > cdLimitCaps[shipstatic->shiptype]))
 	{
-		_asm nop;
+        dbgNonFatal(DBG_Loc,"shipstatic->shipclass: No Operation.");
 	}
-	if(classcount+1 > cdClassCaps[shipstatic->shipclass])
+	if(classcount+1 > cdClassCaps[shipstatic->shipclass])	
 	{
-		_asm nop;
+        dbgNonFatal(DBG_Loc,"shipstatic->shipclass: No Operation.");
 	}
 #endif
 
@@ -283,7 +281,7 @@ ShipStaticInfo *GetSubstituteShipStatic(ShipRace race)
 
     if (shipstatic)
     {
-        if (!bitTest(shipstatic->staticheader.infoFlags, IF_InfoLoaded))
+        if (!bitTest(shipstatic->common.infoFlags, IF_InfoLoaded))
         {
             shipstatic = NULL;
         }
@@ -336,7 +334,7 @@ void aifBuildRequestedShips(RequestShips *scriptrequest,RequestShips *attrequest
         if ((RacesAllowedForGivenShip[scriptrequest->shiptype] & RaceToRaceBits(race)))
         {
             scriptshipstatic = GetShipStaticInfo(scriptrequest->shiptype,race);
-            if (!bitTest(scriptshipstatic->staticheader.infoFlags, IF_InfoLoaded))
+            if (!bitTest(scriptshipstatic->common.infoFlags, IF_InfoLoaded))
             {
                 scriptshipstatic = NULL;
             }
@@ -358,7 +356,7 @@ void aifBuildRequestedShips(RequestShips *scriptrequest,RequestShips *attrequest
         if ((RacesAllowedForGivenShip[attrequest->shiptype] & RaceToRaceBits(race)))
         {
             attshipstatic = GetShipStaticInfo(attrequest->shiptype,race);
-            if (!bitTest(attshipstatic->staticheader.infoFlags, IF_InfoLoaded))
+            if (!bitTest(attshipstatic->common.infoFlags, IF_InfoLoaded))
             {
                 attshipstatic = NULL;
             }
@@ -380,7 +378,7 @@ void aifBuildRequestedShips(RequestShips *scriptrequest,RequestShips *attrequest
         if ((RacesAllowedForGivenShip[defrequest->shiptype] & RaceToRaceBits(race)))
         {
             defshipstatic = GetShipStaticInfo(defrequest->shiptype,race);
-            if (!bitTest(defshipstatic->staticheader.infoFlags, IF_InfoLoaded))
+            if (!bitTest(defshipstatic->common.infoFlags, IF_InfoLoaded))
             {
                 defshipstatic = NULL;
             }
@@ -402,7 +400,7 @@ void aifBuildRequestedShips(RequestShips *scriptrequest,RequestShips *attrequest
         if ((RacesAllowedForGivenShip[resourcerequest->shiptype] & RaceToRaceBits(race)))
         {
             resourceshipstatic = GetShipStaticInfo(resourcerequest->shiptype,race);
-            if (!bitTest(resourceshipstatic->staticheader.infoFlags, IF_InfoLoaded))
+            if (!bitTest(resourceshipstatic->common.infoFlags, IF_InfoLoaded))
             {
                 resourceshipstatic = NULL;
             }
@@ -486,10 +484,10 @@ void aifBuildRequestedShips(RequestShips *scriptrequest,RequestShips *attrequest
         if (defnumships == 0) defmanbudgetoverflow = REALlyBig;
         if (resourcenumships == 0) resourcemanbudgetoverflow = REALlyBig;
 
-//#define buildscriptships
-//#define buildattships
-//#define builddefships
-//#define buildresships
+//#define buildscriptships  
+//#define buildattships     
+//#define builddefships     
+//#define buildresships     
 
         if (scriptnumships)
         {
@@ -749,7 +747,7 @@ void RemoveTeamFromTeamWaitingQ(LinkedList *TeamWaitingQ,AITeam *team)
     }
 }
 
-void aifTeamDied(AIPlayer *aiplayer,AITeam *team, bool removeAllReferencesToTeam)
+void aifTeamDied(AIPlayer *aiplayer,AITeam *team, bool32 removeAllReferencesToTeam)
 {
     sdword i, j;
     MsgQueue *msgQP;
@@ -793,7 +791,7 @@ void aifTeamDied(AIPlayer *aiplayer,AITeam *team, bool removeAllReferencesToTeam
     }
 }
 
-bool checkAddToTeam(LinkedList *TeamWaitingQ,Ship *ship)
+bool32 checkAddToTeam(LinkedList *TeamWaitingQ,Ship *ship)
 {
     Node *node = TeamWaitingQ->head;
     TeamWaitingForTheseShips *teamWaiting;
@@ -1254,7 +1252,7 @@ void aifP2FleetCommand(void)
 void aifFleetCommand(void)
 {
     Player *player = aiCurrentAIPlayer->player;
-    bool hasFleetControl = (singlePlayerGame) ? singlePlayerGameInfo.giveComputerFleetControl : TRUE;
+    bool32 hasFleetControl = (singlePlayerGame) ? singlePlayerGameInfo.giveComputerFleetControl : TRUE;
 
     aiIndex = aiCurrentAIPlayer->player->playerIndex;
 
@@ -1314,3 +1312,7 @@ void aifFleetCommand(void)
 
     aiuDeleteBlobArrays();
 }
+
+
+
+

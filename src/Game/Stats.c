@@ -6,6 +6,7 @@
     Copyright Relic Entertainment, Inc.  All rights reserved.
 =============================================================================*/
 
+#include <stdio.h>
 #include "Stats.h"
 
 #include <stdarg.h>
@@ -33,7 +34,7 @@ real32 statsOverkillfactorSqr = 1.0f;
 
 TypeOfFormation showStatsFightF[2];
 TacticsType showStatsFightT[2];
-bool ShowFancyFights = FALSE;
+bool32 ShowFancyFights = FALSE;
 
 static CommandToDo *attackcommands[2];
 
@@ -180,7 +181,7 @@ static sbyte *RaceCalcFightStatsFor[NUM_RACES_TO_GATHER_STATS_FOR] =
     P3CalcFightStatsFor
 };
 
-bool ForceTotalRefresh = FALSE;
+bool32 ForceTotalRefresh = FALSE;
 
 static void StatsForRaceCB(char *directory,char *field,void *dataToFillIn);
 static void StatsForCB(char *directory,char *field,void *dataToFillIn);
@@ -327,7 +328,7 @@ ShipStaticInfo *ConvertStatIndexToShipStatic(sdword i)
 
     ConvertStatIndexToShipRaceType(i,&shiptype,&shiprace);
     shipstatic = GetShipStaticInfo(shiptype,shiprace);
-    if (bitTest(shipstatic->staticheader.infoFlags, IF_InfoLoaded))
+    if (bitTest(shipstatic->common.infoFlags, IF_InfoLoaded))
     {
         return shipstatic;
     }
@@ -402,7 +403,7 @@ void SetupShipsForFight(FightStats *fightStats)
     memFree(selection[1]);
 }
 
-bool AreShipsDoneFighting()
+bool32 AreShipsDoneFighting()
 {
     // keep going until an attack is finished
     if (!CommandInCommandLayer(&universe.mainCommandLayer,attackcommands[0]))
@@ -487,7 +488,7 @@ void GetPostCombatStats(FightStats *fightStats)
             fightStats->numShipsAfter[playerindex] = (uword)numShips;
             for (i=0;i<numShips;i++)
             {
-                fightStats->totalHPAfter[playerindex] += selection->ShipPtr[i]->health;
+                fightStats->totalHPAfter[playerindex] += selection->ShipPtr[i]->targetable.health;
             }
         }
 
@@ -507,7 +508,7 @@ void GetPostCombatStats(FightStats *fightStats)
 //    universe.univUpdateCounter = 0;
 }
 
-void GatherFightStatsFor(sdword i,sdword j,bool actuallyDoFight)
+void GatherFightStatsFor(sdword i,sdword j,bool32 actuallyDoFight)
 {
     FightStats *fightStats = &FightStatsTable[i][j];
     sdword *binsearchtable = NULL;
@@ -568,7 +569,7 @@ void GatherFightStatsFor(sdword i,sdword j,bool actuallyDoFight)
         // ship 0 is more powerful
 
         real32 hpleftperc = ((real32)fightStats->totalHPAfter[0]) /
-                            ((real32)GetShipStaticInfoValidate(fightStats->shiptype[0],fightStats->shiprace[0])->maxhealth);
+                            ((real32)GetShipStaticInfoValidate(fightStats->shiptype[0],fightStats->shiprace[0])->health.maxhealth);
 
         if (hpleftperc < CONSIDER_SHIPS_EVEN_PERC_HP_LEFT)
         {
@@ -586,7 +587,7 @@ void GatherFightStatsFor(sdword i,sdword j,bool actuallyDoFight)
         // ship 1 is more powerful
 
         real32 hpleftperc = ((real32)fightStats->totalHPAfter[1]) /
-                            ((real32)GetShipStaticInfoValidate(fightStats->shiptype[1],fightStats->shiprace[1])->maxhealth);
+                            ((real32)GetShipStaticInfoValidate(fightStats->shiptype[1],fightStats->shiprace[1])->health.maxhealth);
 
         if (hpleftperc < CONSIDER_SHIPS_EVEN_PERC_HP_LEFT)
         {
@@ -729,7 +730,7 @@ FancyFightEntry fancyFightEntry[MAX_NUM_FANCYFIGHTENTRYS];
 
 sdword currentFancyFightEntry = 0;
 sdword currentFancyFightRepeatFight = 0;
-bool ShowFancyFightsShipsFighting = FALSE;
+bool32 ShowFancyFightsShipsFighting = FALSE;
 
 void SetFlightEntrysCB(char *directory,char *field,void *dataToFillIn);
 void SetFlightEntrysPreLoadCB(char *directory,char *field,void *dataToFillIn);
@@ -1292,17 +1293,17 @@ real32 statsGetOverallKillRating(ShipStaticInfo *shipstatic)
     return FightStatsColumnSum[i].Killratio;
 }
 
-bool ShipConstraintsNoneCB(Ship *ship)
+bool32 ShipConstraintsNoneCB(Ship *ship)
 {
     return TRUE;
 }
 
-bool statShipConstraintsNoneCB(ShipStaticInfo *shipstatic)
+bool32 statShipConstraintsNoneCB(ShipStaticInfo *shipstatic)
 {
     return TRUE;
 }
 
-bool statShipConstraintsFrigatesOrWorseCB(ShipStaticInfo *shipstatic)
+bool32 statShipConstraintsFrigatesOrWorseCB(ShipStaticInfo *shipstatic)
 {
     if (shipstatic->shipclass >= CLASS_Frigate)
     {
@@ -1314,7 +1315,7 @@ bool statShipConstraintsFrigatesOrWorseCB(ShipStaticInfo *shipstatic)
     }
 }
 
-bool statShipConstraintsFrigatesOrBetterCB(ShipStaticInfo *shipstatic)
+bool32 statShipConstraintsFrigatesOrBetterCB(ShipStaticInfo *shipstatic)
 {
     if (shipstatic->shipclass <= CLASS_Frigate)
     {
@@ -1335,7 +1336,7 @@ bool statShipConstraintsFrigatesOrBetterCB(ShipStaticInfo *shipstatic)
     Outputs     :
     Return      : TRUE if the ship is a fighting ship
 ----------------------------------------------------------------------------*/
-bool statShipConstraintsFightingShipsCB(ShipStaticInfo *shipstatic)
+bool32 statShipConstraintsFightingShipsCB(ShipStaticInfo *shipstatic)
 {
     switch (shipstatic->shipclass)
     {
@@ -1394,7 +1395,7 @@ bool statShipConstraintsFightingShipsCB(ShipStaticInfo *shipstatic)
     Outputs     :
     Return      : TRUE if the ship is a fighting ship
 ----------------------------------------------------------------------------*/
-bool statShipConstraintsCarrierFightingShipsCB(ShipStaticInfo *shipstatic)
+bool32 statShipConstraintsCarrierFightingShipsCB(ShipStaticInfo *shipstatic)
 {
     switch (shipstatic->shipclass)
     {
@@ -1521,7 +1522,7 @@ Ship *statsGetMostDangerousShipNonStatConstraints(SelectCommand *selection,ShipC
     for (i=0;i<numShips;i++)
     {
         ship = selection->ShipPtr[i];
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (constraintsCB(ship))
         {
@@ -1682,7 +1683,7 @@ Ship *statsBestShipToUseToKillShip(SelectCommand *freeShips,ShipStaticInfo *targ
     for (i=0;i<numShips;i++)
     {
         ship = freeShips->ShipPtr[i];
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         Killratio = statsGetShipKillRatingAgainstShip(ship->staticinfo,targetstatic);
 
@@ -1708,7 +1709,7 @@ Ship *statsBestShipToUseToKillFleet(SelectCommand *freeShips,SelectCommand *targ
     for (i=0;i<numShips;i++)
     {
         ship = freeShips->ShipPtr[i];
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         Killratio = statsGetKillRatingAgainstFleet(ship->staticinfo,targetFleet);
 
@@ -1726,6 +1727,7 @@ sdword statsNumShipsNeededToKillTarget(ShipStaticInfo *shipstatic,ShipStaticInfo
 {
     real32 killratio = statsGetShipKillRatingAgainstShip(shipstatic,targetstatic);
     real32 num;
+    sdword num_ships = 0;
 
     if (killratio >= 1)
     {
@@ -1736,13 +1738,24 @@ sdword statsNumShipsNeededToKillTarget(ShipStaticInfo *shipstatic,ShipStaticInfo
         num = 1.0f / killratio;
     }
 
-    return ((sdword)(num * statsOverkillfactor));
+    // Ensure that after casting to sdword, we don't get a negative number (-2147483648)
+    // which can happen if killratio is very small/close to 0 and we get an infty for num.
+    // Probably caused by a ship for which there is no entry in the ship vs ship stats table.
+    num_ships = ((sdword)(num * statsOverkillfactor));
+
+    if (num_ships < 0)
+    {
+        num_ships = 0;
+    }
+
+    return num_ships;
 }
 
 sdword statsNumShipsNeededToKillFleet(ShipStaticInfo *shipstatic,SelectCommand *targetFleet)
 {
     real32 killratio = statsGetKillRatingAgainstFleet(shipstatic,targetFleet);
     real32 num;
+    sdword num_ships = 0;
 
     if (killratio == 0.0f)
     {
@@ -1757,7 +1770,17 @@ sdword statsNumShipsNeededToKillFleet(ShipStaticInfo *shipstatic,SelectCommand *
         num = 1.0f / killratio;
     }
 
-    return (((sdword)(num * statsOverkillfactor)));
+    // Ensure that after casting to sdword, we don't get a negative number (-2147483648)
+    // which can happen if killratio is very small/close to 0 and we get an infty for num.
+    // Probably caused by a ship for which there is no entry in the ship vs ship stats table.
+    num_ships = ((sdword)(num * statsOverkillfactor));
+
+    if (num_ships < 0)
+    {
+        num_ships = 0;
+    }
+
+    return num_ships;
 }
 
 // strength of fleet2 against fleet1, e.g. fleet2/fleet1
@@ -1786,7 +1809,7 @@ real32 statsGetRelativeFleetStrengthAgainstShip(SelectCommand *fleet1,ShipStatic
     return statsGetKillRatingAgainstFleet(targetstatic,fleet1);
 }
 
-SelectCommand *statsBestShipsToUseToKillTarget(SelectCommand *freeships,ShipStaticInfo *targetstatic,bool *goodEnough)
+SelectCommand *statsBestShipsToUseToKillTarget(SelectCommand *freeships,ShipStaticInfo *targetstatic,bool32 *goodEnough)
 {
     SelectCommand *freeshipsleft;
     SelectCommand *useships;
@@ -1863,7 +1886,7 @@ foundit:
     return useships;
 }
 
-SelectCommand *statsBestShipsToUseToKillFleet(SelectCommand *freeships,SelectCommand *targetFleet,bool *goodEnough)
+SelectCommand *statsBestShipsToUseToKillFleet(SelectCommand *freeships,SelectCommand *targetFleet,bool32 *goodEnough)
 {
     SelectCommand *freeshipsleft;
     SelectCommand *useships;

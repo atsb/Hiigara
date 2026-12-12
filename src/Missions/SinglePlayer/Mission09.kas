@@ -13,7 +13,7 @@
     #include "../../Game/SpeechEvent.h"
 #endif
 
-    LOCALIZATION //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    LOCALIZATION //дддддддддддддддддддддддддддддддддд
 
             LSTRING_Savegame
                 "09 - Sea of Lost Souls"
@@ -25,42 +25,42 @@
             LSTRING_LocationCard
                 "Deep Space - Sea of Lost Souls"
                 "Espace infini - La Mer des Ames Perdues"
-                "Tiefer Weltraum О©╫ Meer der verlorenen Seelen"
+                "Tiefer Weltraum √ Meer der verlorenen Seelen"
 				"Espacio profundo - Mar de las almas perdidas"
 				"Spazio profondo - Il mare delle anime perdute"
 
             LSTRING_FleetIntelIntro
                 "Sensors detect a vessel here.  It doesn't match any of the profiles we have encountered.  Send in a team to investigate."
-                "Les instruments dО©╫tectent un vaisseau О©╫ ces coordonnО©╫es. Aucune correspondance avec les profils rencontrО©╫s auparavant. Envoyez une О©╫quipe d'investigation."
+                "Les instruments dИtectent un vaisseau Ю ces coordonnИes. Aucune correspondance avec les profils rencontrИs auparavant. Envoyez une Иquipe d'investigation."
                 "Die Sensoren haben hier ein Schiff entdeckt. Keines der uns bekannten Profile ist darauf anwendbar. Schicken Sie ein Team aus, um es zu untersuchen."
-                "Los sensores detectan una nave. No encaja con ninguno de los perfiles conocidos. EnvО©╫en un equipo de investigaciО©╫n."
+                "Los sensores detectan una nave. No encaja con ninguno de los perfiles conocidos. EnvМen un equipo de investigaciСn."
 				"I sensori rilevano una nave, di origine sconosciuta. Invia una squadra per investigare."
 
             LSTRING_Objective1
                 "Investigate Anomaly"
                 "Analyse de l'anomalie."
                 "Anomalie untersuchen."
-                "Investigar anomalО©╫a"
+                "Investigar anomalМa"
 				"Investiga l'anomalia"
 
             LSTRING_Objective2
                 "Destroy Alien Vessel"
                 "Destruction vaisseau inconnu."
-                "Unbekanntes Schiff zerstО©╫ren."
+                "Unbekanntes Schiff zerstЖren."
                 "Destruir nave desconocida"
 				"Distruggi l'astronave sconosciuta"
 
             LSTRING_Objective3
                 "Salvage the Unknown Vessel"
-                "RО©╫cupО©╫ration vaisseau inconnu."
+                "RИcupИration vaisseau inconnu."
                 "Untersuchen Sie das Geisterschiff."
                 "Salvar la nave desconocida"
 				"Salva l'astronave sconosciuta"
 
             LSTRING_TraderIntro
                 "Welcome, traveller.  We have something you may be interested in."
-                "Bienvenue, voyageur. On a quelque chose qui pourrait t'intО©╫resser."
-                "Willkommen, Reisender. Wir haben etwas, das euch interessieren kО©╫nnte."
+                "Bienvenue, voyageur. On a quelque chose qui pourrait t'intИresser."
+                "Willkommen, Reisender. Wir haben etwas, das euch interessieren kЖnnte."
                 "Bienvenido, viajero. Tenemos algo que puede interesarte."
 				"Benvenuto, viaggiatore. Abbiamo qualcosa che potrebbe interessarti."
 
@@ -77,10 +77,10 @@
                 "        HYPERRAUMSPRUNG"
                 "                    HIPERESPACIO"
 				"					IPERSPAZIO"
-    ENDL //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    ENDL //дддддддддддддддддддддддддддддддддддддддддд
 
 
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫     Traders     О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//мммммммммммммммммммм     Traders     ммммммммммммммммм
 FSM Traders
     States Attack1, Attack2, Talking, TalkingMore, Trading, TalkMore, TalkAlot, BlahBlah, Utalk2Much, OuttaHere;
 
@@ -110,9 +110,9 @@ FSM Traders
     ENDWATCH
 
 
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//дддддддддддддддддддддддддддддддддддддддддд
 //Defensive States
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//дддддддддддддддддддддддддддддддддддддддддд
 
     STATE Attack1
         INIT
@@ -142,9 +142,9 @@ FSM Traders
           ENDIF
         ENDWATCH
     ENDSTATE
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//дддддддддддддддддддддддддддддддддддддддддд
 
-        STATE Talking //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE Talking //ддддддддддддддддддддддддддддддддддддддд
             INIT
               SpeechEvent (M09_Traders_CouldNotApproach, 0);
             ENDINIT
@@ -153,9 +153,9 @@ FSM Traders
                 Jump TalkingMore;
               ENDIF
             ENDWATCH
-        ENDSTATE Talking //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE Talking //дддддддддддддддддддддддддддддддддддд
 
-        STATE TalkingMore //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE TalkingMore //ддддддддддддддддддддддддддддддддддддддд
             INIT
               SpeechEvent (M09_Traders_ExchangeInfo, 0);
             ENDINIT
@@ -164,9 +164,9 @@ FSM Traders
                 Jump Trading;
               ENDIF
             ENDWATCH
-        ENDSTATE  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE  //дддддддддддддддддддддддддддддддддддд
 
-        STATE Trading //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE Trading //ддддддддддддддддддддддддддддддддддддддд
             INIT
               TraderGUIDisplay ();
               TechSetCost("RepairTech", 0);
@@ -181,7 +181,7 @@ FSM Traders
               TimerCreateSetStart ("WaitingForPurchase", 60);
             ENDINIT
             WATCH
-              IFONCE (((TimerExpiredDestroy ("WaitingForPurchase")) OR (TechGet ("RepairTech")))  AND ((NOT TraderGUIIsDisplayed())=TRUE))
+              IFONCE (((TimerExpiredDestroy ("WaitingForPurchase")) OR (TechGet ("RepairTech")))  AND (NOT TraderGUIIsDisplayed()=TRUE))
                 SpeechEvent (M09_Traders_InfoTransfered, 0);
                 TimerCreateSetStart ("WaitingToTalk", 6);
               ENDIFONCE
@@ -190,9 +190,9 @@ FSM Traders
                 Jump BlahBlah;
               ENDIFONCE
             ENDWATCH
-        ENDSTATE Trading //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE Trading //дддддддддддддддддддддддддддддддддддд
 
-        STATE BlahBlah //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE BlahBlah //ддддддддддддддддддддддддддддддддддддддд
             INIT
               IF (RaceOfHuman () = 0)
                 SpeechEvent (M09_Fleet_HelpUsDefeatKushan, 0); // TAIIDAN
@@ -205,9 +205,9 @@ FSM Traders
                 Jump Utalk2Much;
               ENDIF
             ENDWATCH
-        ENDSTATE BlahBlah //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE BlahBlah //дддддддддддддддддддддддддддддддддддд
 
-        STATE Utalk2Much //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE Utalk2Much //ддддддддддддддддддддддддддддддддддддддд
             INIT
               IF (RaceOfHuman () = 0)
                 SpeechEvent (M09_Traders_CouncilKushan, 0);  //KUSHAN
@@ -220,9 +220,9 @@ FSM Traders
                 Jump OuttaHere;
               ENDIF
             ENDWATCH
-        ENDSTATE Utalk2Much //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE Utalk2Much //дддддддддддддддддддддддддддддддддддд
 
-        STATE OuttaHere //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE OuttaHere //ддддддддддддддддддддддддддддддддддддд
             INIT
               MusicStop(4);
               TeamHyperspaceOut();
@@ -230,15 +230,15 @@ FSM Traders
             ENDINIT
             WATCH
             ENDWATCH
-        ENDSTATE OuttaHere //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE OuttaHere //дддддддддддддддддддддддддддддддддд
 
 
 
 ENDFSM Traders
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫     BentusiTraders     О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//мммммммммммммммммммм     BentusiTraders     ммммммммммммммммм
 
 
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫     Mission Flow    О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//мммммммммммммммммммм     Mission Flow    мммммммммммммммммммм
 FSM MissionFlow
 
     States FirstWarning, RUCrazy, YoureMeat, BuildMissileDestroyer, BuildMissileDestroyer2, BuildMissileDestroyer3, WarpGrav, GhostIntro,
@@ -264,7 +264,7 @@ FSM MissionFlow
       ENDIF
     ENDWATCH
 
-    STATE GhostIntro   //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE GhostIntro   //ддддддддддддддддддддддддддддддддддд
         INIT
             //'Hyperspace Successful' Intro Ingame event
             SpeechEvent(M09_Fleet_AnomolyDetected, 0);
@@ -279,7 +279,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE GhostTransIn  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE GhostTransIn  //ддддддддддддддддддддддддддддддддддд
         INIT
           wideScreenIn(90);
           //Jump GhostOpenSensors;
@@ -292,7 +292,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE GhostOpenSensors //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE GhostOpenSensors //ддддддддддддддддддддддддддддддддддд
          INIT
            TimerCreateSetStart ("FIOpenSensorsTimer", 1);
          ENDINIT
@@ -305,7 +305,7 @@ FSM MissionFlow
          ENDWATCH
     ENDSTATE
 
-    STATE FIGhost  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE FIGhost  //ддддддддддддддддддддддддддддддддддд
         INIT
             SpeechEvent(M09_Intel_VesselDetected, 0);
             TimerCreateSetStart("FISeTimer", 1);
@@ -318,7 +318,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-   STATE FIGhostPING //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+   STATE FIGhostPING //ддддддддддддддддддддддддддддддддд
         INIT
           PingAddShips(TEAMSHIPS_GhostShip, "Ghostship");
           TimerCreateSetStart ("FIGhostPINGTimer", 1);
@@ -330,7 +330,7 @@ FSM MissionFlow
         ENDWATCH
    ENDSTATE
 
-   STATE FIGhostPointer //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+   STATE FIGhostPointer //ддддддддддддддддддддддддддддддддд
         INIT
           TutSetPointerTargetShip("GhostPOINTER", TEAMSHIPS_GhostShip);
           TimerCreateSetStart ("FIGhostPINGTimer", 3);
@@ -342,7 +342,7 @@ FSM MissionFlow
         ENDWATCH
    ENDSTATE
 
-    STATE FIGhost2   //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE FIGhost2   //ддддддддддддддддддддддддддддддддддд
         INIT
             SpeechEvent(M09_Intel_ShipsInactive, 0);
             TimerCreateSetStart ("FIGhost2Timer", 1);
@@ -356,7 +356,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-   STATE FIGhostPointer2 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+   STATE FIGhostPointer2 //ддддддддддддддддддддддддддддддддд
         INIT
           TutSetPointerTargetShip("FrigPOINTER", TEAMSHIPS_CapturedFrigates);
           TutSetPointerTargetShip("ArrayPOINTER", TEAMSHIPS_CapturedIonArray);
@@ -371,7 +371,7 @@ FSM MissionFlow
         ENDWATCH
    ENDSTATE
 
-    STATE GhostTransOut      //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE GhostTransOut      //дддддддддддддддддддддддддддддддддддддддддд
         INIT
             wideScreenOut(60);
             TimerCreateSetStart("TimerTransOut", 1);
@@ -383,7 +383,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE FIYoureStupidTransIn  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE FIYoureStupidTransIn  //ддддддддддддддддддддддддддддддддддд
         INIT
             wideScreenIn(90);
             Jump YoureStupidOpenSensors;
@@ -392,7 +392,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE YoureStupidOpenSensors //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE YoureStupidOpenSensors //ддддддддддддддддддддддддддддддддддд
          INIT
               TimerCreateSetStart ("FIYoureStupidOpenSensorsTimer", 1);
          ENDINIT
@@ -405,7 +405,7 @@ FSM MissionFlow
          ENDWATCH
     ENDSTATE
 
-    STATE FIYoureStupid  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE FIYoureStupid  //ддддддддддддддддддддддддддддддддддд
         INIT
             SpeechEvent(M09_Intel_ControlField, 0);
             TimerCreateSetStart("FIYoureStupidSeTimer", 1);
@@ -421,7 +421,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-   STATE FIYoureStupidPointer //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+   STATE FIYoureStupidPointer //ддддддддддддддддддддддддддддддддд
         INIT
           TutSetPointerTargetAIVolume("GhostUsurpingRangePOINTER", VOLUME_GhostUsurpingRange);
           TimerCreateSetStart ("FIYoureStupidPINGTimer", 4);
@@ -437,7 +437,7 @@ FSM MissionFlow
         ENDWATCH
    ENDSTATE
 
-   STATE YoureStupidTransOut      //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+   STATE YoureStupidTransOut      //дддддддддддддддддддддддддддддддддддддддддд
         INIT
             wideScreenOut(60);
             TimerCreateSetStart("YoureStupidTimerTransOut", 1);
@@ -451,7 +451,7 @@ FSM MissionFlow
     ENDSTATE
 
 // Commented out by Erin on 07.30.99 - see new states below
-//  STATE FIDangerWillRobinson  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//  STATE FIDangerWillRobinson  //дддддддддддддддддддддддддддддддддддддддддд
 //      INIT
 //        TutCameraFocus(TEAMSHIPS_GhostShip);
 //        TutCameraFocus(TEAMSHIPS_GhostShip);
@@ -469,7 +469,7 @@ FSM MissionFlow
 //  ENDSTATE
 
 
-        STATE FIDangerWillRobinson //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE FIDangerWillRobinson //дддддддддддддддддддддддддддд
             INIT
               WideScreenIn (90);                              // Wide screen in over 3 seconds
               TimerCreateSetStart ("AlienVesselWideScreen", 4);  // Then hold it for 1 more
@@ -482,9 +482,9 @@ FSM MissionFlow
                 Jump FIDangerWillRobinson2;
               ENDIF
             ENDWATCH
-        ENDSTATE FIDangerWillRobinson //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE FIDangerWillRobinson //ддддддддддддддддддддддддд
 
-        STATE FIDangerWillRobinson2 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE FIDangerWillRobinson2 //ддддддддддддддддддддддддддд
             INIT
               SpeechEvent (M09_Intel_NeutralizeVessel,0);     //  Attention!  Those ships are operational.  We believe the control center is the alien vessel.  It should be neutralized.
               IFONCE (TRUE)
@@ -506,9 +506,9 @@ FSM MissionFlow
                  ENDIF
               ENDIF
             ENDWATCH
-        ENDSTATE FIDangerWillRobinson2 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE FIDangerWillRobinson2 //дддддддддддддддддддддддд
 
-        STATE FIDangerWillRobinson3 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE FIDangerWillRobinson3 //ддддддддддддддддддддддддддд
             INIT
               TimerCreateSetStart ("G_GoBackToPreviousFocus", 1);
               TimerCreateSetStart ("G_StartUnLetterbox", 2);
@@ -534,11 +534,11 @@ FSM MissionFlow
                 Jump Done;
               ENDIF
             ENDWATCH
-        ENDSTATE FIDangerWillRobinson3 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE FIDangerWillRobinson3 //дддддддддддддддддддддддд
 
 
 
-    STATE FIControlField   //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE FIControlField   //дддддддддддддддддддддддддддддддддддддддддд
         INIT
           SpeechEvent (M09_Intel_LostControl,0);
         ENDINIT
@@ -550,7 +550,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE FIMajorFluctuations   //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE FIMajorFluctuations   //дддддддддддддддддддддддддддддддддддддддддд
         INIT
           SpeechEvent (M09_Intel_MinimalEffect,0);
         ENDINIT
@@ -567,7 +567,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE FIFieldReleased  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE FIFieldReleased  //дддддддддддддддддддддддддддддддддддддддддд
         INIT
           IF (VarGet("G_NumberOfUsurpedShips")<1)
             //plays the 'no caps taken message'
@@ -591,7 +591,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE FIWeGetShips  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE FIWeGetShips  //дддддддддддддддддддддддддддддддддддддддддд
         INIT
           IF (VarGet("G_FuckVariable")=TRUE)
              //Print("We have control of foreign vessels");
@@ -608,7 +608,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE FISendACrew  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE FISendACrew  //дддддддддддддддддддддддддддддддддддддддддд
         INIT
             //Print("Send a slaveg team");
             SpeechEvent (M09_Intel_SendSalvageTeam ,0);
@@ -623,7 +623,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE FIitsOld  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE FIitsOld  //дддддддддддддддддддддддддддддддддддддддддд
         INIT
           SpeechEvent (M09_Intel_SalvageDocked ,0);
           ObjectiveSet("SalvageUnknownVessel", TRUE);
@@ -636,7 +636,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE WarpGrav  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE WarpGrav  //дддддддддддддддддддддддддддддддддддддддддд
         INIT
           SpeechEvent (M09_Intel_ResearchGravWell ,0);
           VarCreateSet("G_LetmGrav", TRUE);
@@ -649,7 +649,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE NISletIng //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE NISletIng //ддддддддддддддддддддддддддддддддддддддддддд
       INIT
         TimerCreateSetStart ("WideScreenInBeforeNISLet", 4);
         //MusicPlay (NISlet01);
@@ -660,9 +660,9 @@ FSM MissionFlow
           Jump NISletIng2;
         ENDIFONCE
       ENDWATCH
-    ENDSTATE NISletIng //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    ENDSTATE NISletIng //дддддддддддддддддддддддддддддддддддддддд
 
-    STATE NISletIng2 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE NISletIng2 //дддддддддддддддддддддддддддддддддддддддддд
       INIT
         VarCreateSet ("G_PlayNislet", 60);
       ENDINIT
@@ -674,10 +674,10 @@ FSM MissionFlow
           Jump Done;
         ENDIFONCE
       ENDWATCH
-    ENDSTATE NISletIng2 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    ENDSTATE NISletIng2 //ддддддддддддддддддддддддддддддддддддддд
 
 // Commented out by Erin on 07.30.99 - see new states below
-//  STATE BuildMissileDestroyer  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//  STATE BuildMissileDestroyer  //дддддддддддддддддддддддддддддддддддддддддд
 //      INIT
 //        TutCameraFocus(SHIPS_PlayerMslDestroyer);
 //        TutCameraFocus(SHIPS_PlayerMslDestroyer);
@@ -693,7 +693,7 @@ FSM MissionFlow
 //  ENDSTATE
 
 
-        STATE BuildMissileDestroyer //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE BuildMissileDestroyer //ддддддддддддддддддддддддддд
             INIT
               WideScreenIn (90);                              // Wide screen in over 3 seconds
               TimerCreateSetStart ("MissileDestroyerWideScreen", 4);  // Then hold it for 1 more
@@ -706,9 +706,9 @@ FSM MissionFlow
                 Jump BuildMissileDestroyer2;
               ENDIF
             ENDWATCH
-        ENDSTATE BuildMissileDestroyer //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE BuildMissileDestroyer //дддддддддддддддддддддддд
 
-        STATE BuildMissileDestroyer2 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE BuildMissileDestroyer2 //дддддддддддддддддддддддддд
             INIT
               SpeechEvent (M09_Intel_ConstructMissleDestroyer ,0);    //  After seizing the Missile Destroyer, construction reports we can now build a similar vessel.
               TutResetGameMessageQueue();
@@ -726,9 +726,9 @@ FSM MissionFlow
                 ENDIF
               ENDIF
             ENDWATCH
-        ENDSTATE BuildMissileDestroyer2 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE BuildMissileDestroyer2 //ддддддддддддддддддддддд
 
-        STATE BuildMissileDestroyer3 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE BuildMissileDestroyer3 //дддддддддддддддддддддддддд
             INIT
               TimerCreateSetStart ("G_GoBackToPreviousFocus", 1);
               TimerCreateSetStart ("G_StartUnLetterbox", 2);
@@ -754,12 +754,12 @@ FSM MissionFlow
                 Jump Done;
               ENDIF
             ENDWATCH
-        ENDSTATE BuildMissileDestroyer3 //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE BuildMissileDestroyer3 //ддддддддддддддддддддддд
 
 
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
         //   Don't Fuck With The Bentusi
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
 
     STATE FirstWarning
         INIT
@@ -795,11 +795,11 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
         //   END Don't Fuck With The Bentusi
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
 
-    STATE AlmostDone  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE AlmostDone  //дддддддддддддддддддддддддддддддддддддддддд
         INIT
           TutRemoveAllPointers ();
           UnpauseUniverse();
@@ -811,7 +811,7 @@ FSM MissionFlow
         ENDWATCH
     ENDSTATE
 
-    STATE Done  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE Done  //дддддддддддддддддддддддддддддддддддддддддд
         INIT
           VarDestroy("G_CLICK_InvestigateAnomoly");
           VarDestroy("G_CLICK_DestroyUnknownVessel");
@@ -875,9 +875,9 @@ FSM MissionFlow
           ENDIFONCE
 
 
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//ддддддддддддддддддддддддддддддддд
 // Check to see if user has re-initiated briefing.
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//ддддддддддддддддддддддддддддддддд
           IF (VarGet("G_CLICK_InvestigateAnomoly"))
             Jump GhostTransIn;
           ENDIF
@@ -889,14 +889,14 @@ FSM MissionFlow
           IF (VarGet("G_CLICK_SalvageUnknownVessel"))
            Jump FISendACrew;
           ENDIF
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//ддддддддддддддддддддддддддддддддд
 // END Check to see if user has re-initiated briefing.
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//ддддддддддддддддддддддддддддддддд
 
         ENDWATCH
     ENDSTATE Done
 
-    STATE ItsOver  //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+    STATE ItsOver  //дддддддддддддддддддддддддддддддддддддддддд
         INIT
           SpeechEvent (M09_Intel_HyperspaceReady ,0);
         ENDINIT
@@ -912,7 +912,7 @@ ENDFSM MissionFlow
 
 
 
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫     GhostShip     О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//мммммммммммммммммммм     GhostShip     мммммммммммммммммммммм
 FSM GhostShip        //these states will control how ships are captured, controlled and added to the usurped FSM to attack the player
     States Waiting, Transmution, Dormant;
 
@@ -939,7 +939,7 @@ FSM GhostShip        //these states will control how ships are captured, control
       ENDIFONCE
     ENDWATCH
 
-       STATE Waiting //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+       STATE Waiting //ддддддддддддддддддддддддддддддддддддддд
             INIT
             ENDINIT
             WATCH
@@ -951,9 +951,9 @@ FSM GhostShip        //these states will control how ships are captured, control
                  Jump Transmution;
               ENDIF
             ENDWATCH
-        ENDSTATE Waiting //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE Waiting //дддддддддддддддддддддддддддддддддддд
 
-        STATE Transmution //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE Transmution //ддддддддддддддддддддддддддддддддддддддд
             INIT
               VarInc("G_NumberOfUsurpedShips");
               ShipsSwitchPlayerOwner(SHIPS_WillbUsurped);
@@ -964,9 +964,9 @@ FSM GhostShip        //these states will control how ships are captured, control
 
             WATCH
             ENDWATCH
-        ENDSTATE Transmution //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE Transmution //дддддддддддддддддддддддддддддддддддд
 
-        STATE Dormant //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE Dormant //ддддддддддддддддддддддддддддддддддддддд
             INIT
               VarSet("G_ItsAlive",0);
               //TimerCreateSetStart("GhostDontDie", 1200);
@@ -978,13 +978,13 @@ FSM GhostShip        //these states will control how ships are captured, control
                  //Jump Waiting;
               ENDIF
             ENDWATCH
-        ENDSTATE Dormant //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE Dormant //дддддддддддддддддддддддддддддддддддд
 
 ENDFSM GhostShip
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫     GhostShip     О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//мммммммммммммммммммм     GhostShip     ммммммммммммммммммммммммм
 
 
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫     UsurpedShips     О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//мммммммммммммммммммм     UsurpedShips     мммммммммммммммммммммм
 FSM UsurpedShips
     States Waiting, Combatre, Dormant;
 
@@ -997,7 +997,7 @@ FSM UsurpedShips
       ENDIF
     ENDWATCH
 
-        STATE Waiting //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE Waiting //ддддддддддддддддддддддддддддддддддддддд
             INIT
               TeamMakeCrazy(TRUE);
             ENDINIT
@@ -1010,10 +1010,10 @@ FSM UsurpedShips
                 Jump Combatre;
               ENDIF
             ENDWATCH
-        ENDSTATE Waiting //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE Waiting //дддддддддддддддддддддддддддддддддддд
 
 
-        STATE Combatre //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE Combatre //ддддддддддддддддддддддддддддддддддддддд
             INIT
               IFONCE (TRUE)
                 TimerCreateSetStart("WellGetToYouSoon", 20);
@@ -1023,11 +1023,11 @@ FSM UsurpedShips
 
             WATCH
               //TeamAttributesBitSet(ATTRIBUTES_SMColorInvisible);
-              //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+              //дддддддддддддд
               IFONCE (TimerExpiredDestroy("WellGetToYouSoon"))
                 MsgSendAll("WereAttacking");
               ENDIFONCE
-              //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+              //дддддддддддддд
               FindEnemiesInside(VOLUME_GhostCombatRange, SHIPS_WillbDestroyed, 1000);
               IF (ShipsCount(SHIPS_WillbDestroyed)>0)
                 Attack(SHIPS_WillbDestroyed);
@@ -1035,10 +1035,10 @@ FSM UsurpedShips
                 Jump Waiting;
               ENDIF
             ENDWATCH
-        ENDSTATE Combatre //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE Combatre //дддддддддддддддддддддддддддддддддддд
 
 
-        STATE Dormant //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        STATE Dormant //ддддддддддддддддддддддддддддддддддддддд
             INIT
               IF ((ShipsCount(TEAMSHIPS_CapturedFrigates)>0) OR
                 (ShipsCount(TEAMSHIPS_CapturedIonArray)>0) OR
@@ -1061,15 +1061,15 @@ FSM UsurpedShips
                 JUMP Waiting;
               ENDIF
             ENDWATCH
-        ENDSTATE Dormant //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        ENDSTATE Dormant //дддддддддддддддддддддддддддддддддддд
 
 ENDFSM UsurpedShips
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫     UsurpedShips     О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//мммммммммммммммммммм     UsurpedShips     мммммммммммммммммммммм
 
 
 
 
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫     Global Stuff     О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//шшшшшшшшшшшшшшшшшшшшшш     Global Stuff     шшшшшшшшшшшшшшшшшшшшшш
 INIT
         FSMCreate(GhostShip, TEAM_GhostShip);
         //FSMCreate(BentusiTraders, TEAM_BentusiTraders);
@@ -1083,27 +1083,27 @@ INIT
 
         VarCreateSet ("G_GetOuttaHere", FALSE);
 
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
         SaveLevel (9, LSTRING_Savegame);
         LocationCard(5000, LSTRING_LocationCard);
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
 ENDINIT
 
 WATCH
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
         //      Ship Selection
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
         ShipsClear(SHIPS_BadShips);
         ShipsAdd(SHIPS_BadShips, TEAMSHIPS_CapturedFrigates);
         ShipsAdd(SHIPS_BadShips, TEAMSHIPS_CapturedIonArray);
         ShipsAdd(SHIPS_BadShips, TEAMSHIPS_CapturedMissileDestroyer);
         ShipsAdd(SHIPS_BadShips, TEAMSHIPS_CapturedMultiBeam);
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
 
 
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
         //      technology
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
 
         IFONCE (VarGet("G_LetmGrav")=TRUE)
           MsgSendAll("WeWarpGrav");
@@ -1127,12 +1127,12 @@ WATCH
                 VarCreateSet ("SetMediumGuns", TRUE);
         ENDIF
 
-        // MISSION 01 Tech stuff: //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        // MISSION 01 Tech stuff: //ддддддддддддддддддддддддддддддддддддддд
         // if player researches Fighter chassis, allow Corvette Drive                   // (Build: Repair Corvette)
         IFONCE (TechGet ("Chassis1"))
                 TechSetResearch ("MassDrive10Kt");
         ENDIFONCE
-        //О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+        //дддддддддддддддддддддддддддддддддддддддддд
 
 ENDWATCH
-//О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫     Global Stuff     О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫О©╫
+//шшшшшшшшшшшшшшшшшшшшшш     Global Stuff     шшшшшшшшшшшшшшшшшшшшшш

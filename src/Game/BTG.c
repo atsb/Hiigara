@@ -7,6 +7,7 @@
 // =============================================================================
 
 #include "BTG.h"
+#include <stddef.h> /* offsetof used by the 64-bit asset reader */
 
 #include "Camera.h"
 #include "Clipper.h"
@@ -36,7 +37,7 @@
 
 #define M_PI_F 3.1415926535f
 
-static bool useVBO = FALSE;
+static bool32 useVBO = FALSE;
 
 static ubyte lastbg[4] = {255,255,255,0};
 
@@ -110,66 +111,6 @@ typedef struct tagTGAFileHeader
 } TGAFileHeader;
 
 
-
-/* Dithering for the vertex colored backgrounds (rbrune)
-
-   The beautiful backgrounds are basically pure gradients which tend to
-   show color banding due to framebuffer and most displays beeing limited
-   to 8 Bit per color channel.
-   To get rid of the visible color banding we apply
-   an ordered dithering pattern. The idea is to trick the eye
-   into perceiving intermediate color values that the physical
-   display cannot represent. This is done by slightly offsetting
-   the color values such that the rounding into a specific 8 Bit
-   color randomly rounds up or down with a tendency to round more
-   often into the direction the actual color is closest to.
-
-   Further reading: https://en.wikipedia.org/wiki/Ordered_dithering
-
-   Implementation:
-   We use a simple fragment shader that we enable just for the
-   background rendering. It samples the dither pattern, offsets
-   it to a [-1/2, +1/2] range and scales it to the width of
-   a single color step 1/255 (8 Bit resolution).
-   This offset is then applied to the original color of the
-   fragment and send out.
-
-   Notes:
-   The dither_pattern values are in the range [0,63] and before
-   using the dither Matrix should be scaled by 1/64 to the [0,1]
-   range. Loading the dither_pattern as a Texture automatically
-   converts it to the [0, 1] range - but since the range of an
-   unsigned byte is [0, 255] and not [0, 63], as the pattern uses,
-   we have to multiply by 4 in the shader to get to the desired
-   [0, 1] range.
-
-*/
-char *dither_vertex_shader = "void main(void)"
-                             "{"
-                             "   gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;"
-                             "   gl_FrontColor = gl_Color;"
-                             "}";
-
-char *dither_fragment_shader = "uniform sampler2D sampler;"
-                               "void main()"
-                               "{"
-                               "    vec4 dither = (2.0 / 255.0) * vec4(texture2D(sampler, gl_FragCoord.xy / 8.0).r * 4.0 - (1.0 / 2.0));"
-                               "    gl_FragColor = gl_Color + dither;"
-                               "}";
-static GLuint dither_program = 0;
-static GLuint dither_texture;
-// 8x8 Bayer dither matrix
-static const char dither_pattern[] = {
-     0, 48, 12, 60,  3, 51, 15, 63,
-    32, 16, 44, 28, 35, 19, 47, 31,
-     8, 56,  4, 52, 11, 59,  7, 55,
-    40, 24, 36, 20, 43, 27, 39, 23,
-     2, 50, 14, 62,  1, 49, 13, 61,
-    34, 18, 46, 30, 33, 17, 45, 29,
-    10, 58,  6, 54,  9, 57,  5, 53,
-    42, 26, 38, 22, 41, 25, 37, 21};
-
-
 // -----
 // code
 // -----
@@ -184,12 +125,10 @@ static const char dither_pattern[] = {
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void btgStartup()
+void btgStartup(void)
 {
     btgReset();
-    //useVBO = glCheckExtension("GL_ARB_vertex_buffer_object");
-    useVBO = FALSE;
-    //useVBO = TRUE;
+    useVBO = FALSE; //glCheckExtension("GL_ARB_vertex_buffer_object");
 }
 
 /*-----------------------------------------------------------------------------
@@ -199,7 +138,7 @@ void btgStartup()
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void btgReset()
+void btgReset(void)
 {
     sdword numStars;
 
@@ -287,7 +226,7 @@ void btgReset()
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void btgShutdown()
+void btgShutdown(void)
 {
     btgReset();
 }
@@ -453,7 +392,7 @@ void btgGetTexture(char* filename, udword* thandle, sdword* width, sdword* heigh
     Outputs     :
     Return      : TRUE or FALSE (in or not in list)
 ----------------------------------------------------------------------------*/
-bool btgTexInList(char* filename)
+bool32 btgTexInList(char* filename)
 {
     starTex* ptex;
 
@@ -623,9 +562,9 @@ void btgLoad(char* filename)
 #endif
 
 
-// Hard coding sizeof values.
+// Hard coding sizeof values. 
 // This is because they may change later on in the world but static in the file.
-// This allows us to align variables. It replaces
+// This allows us to align variables. It replaces 
 //  memcpy(btgHead, btgData, headSize);
 
     memset(btgHead,0,sizeof(*btgHead));
@@ -692,7 +631,7 @@ void btgLoad(char* filename)
 
     memcpy( (ubyte*)btgHead+offsetof(btgHeader,renderMode    ), btgDataOffset, 4 );
     btgDataOffset += 4;
-
+        
 //    memcpy(btgHead, btgData, headSize);  //See above.
 
 #if FIX_ENDIAN
@@ -767,13 +706,13 @@ void btgLoad(char* filename)
         for( i=0; i<btgHead->numVerts; i++ )
         {
             btgVerts[i].flags = FIX_ENDIAN_INT_32( btgVerts[i].flags );
-
+            
             swap  = ( Uint64 *)&btgVerts[i].x;
-            *swap = SDL_SwapLE64( *swap );
-
+            *swap = SDL_Swap64LE( *swap );
+            
             swap  = ( Uint64 *)&btgVerts[i].y;
-            *swap = SDL_SwapLE64( *swap );
-
+            *swap = SDL_Swap64LE( *swap );
+            
             btgVerts[i].red        = FIX_ENDIAN_INT_32( btgVerts[i].red );
             btgVerts[i].green      = FIX_ENDIAN_INT_32( btgVerts[i].green );
             btgVerts[i].blue       = FIX_ENDIAN_INT_32( btgVerts[i].blue );
@@ -842,10 +781,10 @@ void btgLoad(char* filename)
 
 #if FIX_ENDIAN
             swap = ( Uint64 *)&outstarp->x;
-            *swap = SDL_SwapLE64( *swap );
+            *swap = SDL_Swap64LE( *swap );
             swap = ( Uint64 *)&outstarp->y;
-            *swap = SDL_SwapLE64( *swap );
-            outstarp->flags = FIX_ENDIAN_INT_32( outstarp->flags );
+            *swap = SDL_Swap64LE( *swap );
+            outstarp->header.flags = FIX_ENDIAN_INT_32( outstarp->header.flags );
             outstarp->red   = FIX_ENDIAN_INT_32( outstarp->red );
             outstarp->green = FIX_ENDIAN_INT_32( outstarp->green );
             outstarp->blue  = FIX_ENDIAN_INT_32( outstarp->blue );
@@ -922,7 +861,7 @@ void btgLoad(char* filename)
             instarp += 4;
 
 	}
-
+		
 #if FIX_ENDIAN
 		for( i=0; i<btgHead->numPolys; i++ )
 		{
@@ -939,10 +878,8 @@ void btgLoad(char* filename)
     btgIndices = (uword*)memAlloc(3 * btgHead->numPolys * sizeof(uword), "btg indices", NonVolatile);
     if (useVBO) glGenBuffers(1, &vboIndices);
 
-#ifndef _WIN32_FIXME
     //spherically project things, blend colours, &c
     btgConvertVerts();
-#endif
 }
 
 /*-----------------------------------------------------------------------------
@@ -1182,7 +1119,7 @@ void btgConvertStar(btgTransStar* out, udword nVert)
     Outputs     : btgTransVerts, btgTransStars are allocated and initialized
     Return      :
 ----------------------------------------------------------------------------*/
-void btgConvertVerts()
+void btgConvertVerts(void)
 {
     udword          nVert, nPoly, index;
     btgTransVertex* pTransVert;
@@ -1236,6 +1173,27 @@ void btgConvertVerts()
 }
 
 /*-----------------------------------------------------------------------------
+    Name        : btgBlendColour
+    Description : blend a colour to the current background colour
+    Inputs      :
+    Outputs     :
+    Return      :
+----------------------------------------------------------------------------*/
+void btgBlendColour(
+    GLubyte* dr, GLubyte* dg, GLubyte* db, sdword sr, sdword sg, sdword sb, sdword sa)
+{
+    *dr = (GLubyte)((sr * sa) >> 8);
+    *dg = (GLubyte)((sg * sa) >> 8);
+    *db = (GLubyte)((sb * sa) >> 8);
+    if (sa < 252)
+    {
+        if (*dr < _bgByte[0]) *dr = _bgByte[0];
+        if (*dg < _bgByte[1]) *dg = _bgByte[1];
+        if (*db < _bgByte[2]) *db = _bgByte[2];
+    }
+}
+
+/*-----------------------------------------------------------------------------
     Name        : btgVertexColor
     Description : sets the GL's colour from a btg vertex
     Inputs      : nVert - index of vertex in the big array
@@ -1259,20 +1217,23 @@ void btgVertexColor(udword nVert)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void btgColorVertices()
+void btgColorVertices(void)
 {
     btgVertex* pVert;
     btgTransVertex* transVert;
     udword nVert;
+    GLubyte r, g, b, a;
 
     for (nVert = 0, pVert = btgVerts, transVert = btgTransVerts;
          nVert < btgHead->numVerts;
          nVert++, pVert++, transVert++)
     {
-        transVert->red = pVert->red;
-        transVert->green = pVert->green;
-        transVert->blue = pVert->blue;
-        transVert->alpha = (pVert->alpha * pVert->brightness * btgFade) >> 16;
+        a = (pVert->alpha * pVert->brightness * btgFade) >> 16;
+        btgBlendColour(&r, &g, &b, pVert->red, pVert->green, pVert->blue, a);
+        transVert->red = r;
+        transVert->green = g;
+        transVert->blue = b;
+        transVert->alpha = 255;
     }
 }
 
@@ -1296,7 +1257,7 @@ void btgSetColourMultiplier(real32 t)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void btgRender()
+void btgRender(void)
 {
     udword nStar;
     sdword lightOn, index;
@@ -1306,7 +1267,7 @@ void btgRender()
     static sdword lastFade = 255;
 
 #if MR_KEYBOARD_CHEATS
-    extern bool gMosaic;
+    extern bool32 gMosaic;
 #endif
 
     if (btgHead == NULL)
@@ -1323,8 +1284,7 @@ void btgRender()
 #else
     glShadeModel(GL_SMOOTH);
 #endif
-    // TODO: not sure what it uses the color for but the query forces a flush and pipeline sync so I commented it out for now
-    //glGetFloatv(GL_COLOR_CLEAR_VALUE, _bgColor);
+    rndGetClearColor(_bgColor);
     for (index = 0; index < 4; index++)
     {
         _bgByte[index] = (GLubyte)(_bgColor[index] * 255.0f);
@@ -1340,7 +1300,7 @@ void btgRender()
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDisable(GL_TEXTURE_2D);
-    glEnable(GL_BLEND);
+    glDisable(GL_BLEND);
     rndAdditiveBlends(FALSE);
 
     if (useVBO) glBindBuffer(GL_ARRAY_BUFFER, vboTransVerts);
@@ -1352,71 +1312,13 @@ void btgRender()
         {
             btgFade = 255;
         }
-#ifndef _WIN32_FIXME
+
         btgColorVertices();
-#endif
+
         if (useVBO) glBufferData(GL_ARRAY_BUFFER, btgHead->numVerts * sizeof(btgTransVertex), btgTransVerts, GL_STATIC_DRAW);
         *dlast = *dnext;
         lastFade = btgFade;
     }
-
-    //dbgMessagef("VBO = %d", useVBO);
-    //glUseProgram(0);
-
-    if (!dither_program)
-    //if (0)
-    {
-        dbgMessagef("Setting up BTG dithering shader");
-        int success;
-        char infoLog[512];
-
-        GLuint vertex = glCreateShader(GL_VERTEX_SHADER);
-        glShaderSource(vertex, 1, &dither_vertex_shader, NULL);
-        glCompileShader(vertex);
-        glGetShaderiv(vertex, GL_COMPILE_STATUS, &success);
-        if (!success)
-        {
-            glGetShaderInfoLog(vertex, 512, NULL, infoLog);
-            dbgMessagef("Dither vertex compile: %s", infoLog);
-        }
-
-        GLuint fragment = glCreateShader(GL_FRAGMENT_SHADER);
-        glShaderSource(fragment, 1, &dither_fragment_shader, NULL);
-        glCompileShader(fragment);
-        glGetShaderiv(fragment, GL_COMPILE_STATUS, &success);
-        if (!success)
-        {
-            glGetShaderInfoLog(fragment, 512, NULL, infoLog);
-            dbgMessagef("Dither fragment compile: %s", infoLog);
-        }
-
-        dither_program = glCreateProgram();
-        glAttachShader(dither_program, vertex);
-        glAttachShader(dither_program, fragment);
-        glLinkProgram(dither_program);
-        glGetProgramiv(dither_program, GL_LINK_STATUS, &success);
-        if (!success)
-        {
-            glGetProgramInfoLog(dither_program, 512, NULL, infoLog);
-            dbgMessagef("Dither link: %s", infoLog);
-            dither_program = 0;
-        }
-
-        glDeleteShader(vertex);
-        glDeleteShader(fragment);
-
-        glGenTextures(1, &dither_texture);
-        glBindTexture(GL_TEXTURE_2D, dither_texture);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_LUMINANCE, 8, 8, 0, GL_LUMINANCE, GL_UNSIGNED_BYTE, dither_pattern);
-    }
-
-    glUseProgram(dither_program);
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, dither_texture);
 
     //use DrawElements to render the bg polys
     glEnableClientState(GL_COLOR_ARRAY);
@@ -1424,7 +1326,7 @@ void btgRender()
     if (useVBO) {
         glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(btgTransVertex), 0);
         glVertexPointer(3, GL_FLOAT, sizeof(btgTransVertex), (GLvoid*)4);
-        glBindBuffer(GL_ARRAY_BUFFER, vboTransVerts);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, vboIndices);
         glDrawElements(GL_TRIANGLES, 3 * btgHead->numPolys, GL_UNSIGNED_SHORT, 0);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
@@ -1435,11 +1337,8 @@ void btgRender()
     }
     glDisableClientState(GL_COLOR_ARRAY);
 
-    glUseProgram(0);
-
-
     //stars
-    rndPerspectiveCorrection(FALSE);
+    glEnable(GL_BLEND);
     rndAdditiveBlends(TRUE);
 
     trClearCurrent();

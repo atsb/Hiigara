@@ -40,10 +40,6 @@
 #include "Universe.h"
 #include "utility.h"
 
-#ifdef __APPLE__
-#include <wchar.h>
-#endif
-
 #ifdef _WIN32
     #define strncasecmp _strnicmp
     #define wcscasecmp    wcsicmp
@@ -53,9 +49,7 @@
     #include <strings.h>
 #endif
 
-#ifndef _MACOSX
-    #include <wchar.h>
-#endif
+#include <wchar.h>
 
 
 /*=============================================================================
@@ -179,13 +173,13 @@ int             WaitingForGame  = FALSE;
 // did the person create the game
 int             GameCreator     = FALSE;
 // is the person logged into WON
-bool            LoggedIn        = FALSE;
+bool32            LoggedIn        = FALSE;
 
 // is this a LAN game - shared stuff
 int LanProtocalsValid = 0;      // 1 indicates IPX, 2 indicates TCP/IP, 3 indicates both
 int LanProtocalButton = 0;      // 0 indicates IPX, 1 indicates TCP/IP (same as IPGame)
 
-int            LANGame         = FALSE;     // use int not bool becuase CPP gets confused with our bool's.
+int            LANGame         = FALSE;     // use int not bool32 becuase CPP gets confused with our bool's.
 int            IPGame          = 1;  // DO NOT USE TRUE, use 1 or CPP gets confused
                                      // if we are using IP protocal (LAN or Internet)
 
@@ -202,9 +196,9 @@ sdword mgHumanArrowIndex = -1;
 sdword mgCPUArrowIndex = -1;
 
 // This flag is returned from the refresh task, will be changed when the observation server goes into effect.
-bool            donerefreshing  = TRUE;
-bool            donepinging     = TRUE;
-bool            mgCreatingNetworkGame = FALSE;
+bool32            donerefreshing  = TRUE;
+bool32            donepinging     = TRUE;
+bool32            mgCreatingNetworkGame = FALSE;
 
 // structures and variables for creating a game.
 CaptainGameInfo BackupGameCreated;
@@ -348,10 +342,10 @@ typedef struct mgCommandInfo
 {
     char           *Command;
     mgCommandFunc   callback;
-    bool            hasnamearg;
-    bool            captainonly;
-    bool            roomchat;
-    bool            pregamechat;
+    bool32            hasnamearg;
+    bool32            captainonly;
+    bool32            roomchat;
+    bool32            pregamechat;
 }
 mgCommandInfo;
 
@@ -403,8 +397,8 @@ mgCommandInfo mgCommandItalian[] =
 };
 
 
-bool        gamestarted     = FALSE;
-bool        newscreen       = FALSE;
+bool32        gamestarted     = FALSE;
+bool32        newscreen       = FALSE;
 
 // Queue for transferring packets between threads.
 Queue       mgThreadTransfer;
@@ -444,7 +438,7 @@ BabyCallBack    *refreshbaby=NULL;
 BabyCallBack    *pinggamesbaby=NULL;
 
 // is the multiplayer game screens running.
-bool mgRunning=FALSE;
+bool32 mgRunning=FALSE;
 
 // currently active screen
 sdword currentScreen=-1;
@@ -454,7 +448,7 @@ sdword lastScreen=-1;
 // used for starting a screen in a separate thread.
 sdword screenaskedfor=-1;
 //sdword mgScreensAdded=0;
-bool   hideallscreens=TRUE;
+bool32   hideallscreens=TRUE;
 
 // type of query asked for from titan.
 sdword mgQueryType=-1;
@@ -487,13 +481,13 @@ udword BaseColorSave;
 udword StripeColorSave;
 uword  RaceSave;
 
-bool refreshChannelsScreenRequest = FALSE;
-bool refreshServersScreenRequest = FALSE;
+bool32 refreshChannelsScreenRequest = FALSE;
+bool32 refreshServersScreenRequest = FALSE;
 
 extern color PATCHBARCOLOR;
 extern color PATCHBAROUTLINECOLOR;
 
-//bool tempstartship;  //need to update titannet.h for captaingameinfo
+//bool32 tempstartship;  //need to update titannet.h for captaingameinfo
 // this is the width in pixels of the chat windows
 sdword chatwindowwidth = 384-20;
 
@@ -508,7 +502,7 @@ int patchComplete = 0;
 char tempname[64];
 
 CaptainGameInfo joinBackuptpGameCreated;
-bool joinBackuptpGameCreatedValid = FALSE;
+bool32 joinBackuptpGameCreatedValid = FALSE;
 
 udword mgPlayerLimit = 0;
 
@@ -578,9 +572,9 @@ void mgSeeDetails                   (char *name, featom *atom);
 void mgJoinGame                     (char *name, featom *atom);
 void mgListOfGamesInit              (char *name, featom *atom);
 void mgListOfGamesBack              (char *name, featom *atom);
-bool Refresh                        (udword num, void *data, struct BabyCallBack *baby);
-bool PingAllGames                   (udword num, void *data, struct BabyCallBack *baby);
-bool PingAllServers                 (udword num, void *data, struct BabyCallBack *baby);
+bool32 Refresh                        (udword num, void *data, struct BabyCallBack *baby);
+bool32 PingAllGames                   (udword num, void *data, struct BabyCallBack *baby);
+bool32 PingAllServers                 (udword num, void *data, struct BabyCallBack *baby);
 
 // Callbacks for the waiting for game screens.
 void mgGameChatWindowInit           (char *name, featom *atom);
@@ -870,7 +864,7 @@ fedrawcallback mgDrawCallbackServers[] =
 
 // void mgProcessCallBacksTask(void);
 
-void mgGameTypeScriptInit();
+void mgGameTypeScriptInit(void);
 /*=============================================================================
     Functions:
 =============================================================================*/
@@ -937,7 +931,7 @@ void mgGameInterestedIn(wchar_t *interested)
 #endif
 }
 
-void mgGameInterestedOff()
+void mgGameInterestedOff(void)
 {
     LockMutex(GameWereInterestedInMutex);
     GameWereInterestedIn[0] = 0;
@@ -948,11 +942,11 @@ void mgGameInterestedOff()
 // a private message.  It has to search through two different lists of users, depending
 // on whether it is in game chat or the room chat that they are typing in.
 
-void *mgParseChatEntry(char *messageorig, bool preGameChat)
+void *mgParseChatEntry(char *messageorig, bool32 preGameChat)
 {
     udword      i,nummatches;
     char        toname[64], ampremoved[64], messagetmp[280], *message;
-    bool        done=FALSE;
+    bool32        done=FALSE;
     Node       *walk=NULL;
     userlist   *user, *matched=NULL;
     gameplayerinfo *guser, *gmatched=NULL;
@@ -1056,11 +1050,11 @@ void *mgParseChatEntry(char *messageorig, bool preGameChat)
     return NULL;
 }
 
-void *mgCompleteRoomPlayerName(char *message, char *compname, bool preGameChat)
+void *mgCompleteRoomPlayerName(char *message, char *compname, bool32 preGameChat)
 {
     udword      i,nummatches;
     char        toname[64], ampremoved[64];
-    bool        done=FALSE;
+    bool32        done=FALSE;
     Node       *walk=NULL;
     userlist   *user, *matched=NULL;
     gameplayerinfo *guser, *gmatched=NULL;
@@ -1250,7 +1244,7 @@ void mgProcessBan(char *name, char *retmessage)
     }
 }
 
-bool mgIsUserBanned(char *name)
+bool32 mgIsUserBanned(char *name)
 {
     if (mgIsUserInList(&listofBannedUsers,name) != NULL)
     {
@@ -1282,7 +1276,7 @@ void mgProcessLimit(char *name, char *retmessage)
     return;
 }
 
-sdword mgCommandEntered(char *text, bool preGameChat)
+sdword mgCommandEntered(char *text, bool32 preGameChat)
 {
     char *parse=text, *space=text;
     sdword i=0, command=-1;
@@ -1316,14 +1310,14 @@ sdword mgCommandEntered(char *text, bool preGameChat)
     }
 }
 
-sdword mgCommandExecute(char *text, char *retmessage, bool preGameChat)
+sdword mgCommandExecute(char *text, char *retmessage, bool32 preGameChat)
 {
     sdword  command;
     char   *name = text;
 
     command = mgCommandEntered(text, preGameChat);
 
-    if (command != -1)
+    if (command)
     {
         name += 1 + strlen(mgCommandInfoPtr[command].Command);
 
@@ -1335,11 +1329,11 @@ sdword mgCommandExecute(char *text, char *retmessage, bool preGameChat)
     return(command);
 }
 
-sdword mgCommandComplete(char *text, char *commandstr, bool preGameChat)
+sdword mgCommandComplete(char *text, char *commandstr, bool32 preGameChat)
 {
     sdword      j,i,nummatches, command=-1;
     char        toname[64], compname[64];
-    bool        done=FALSE;
+    bool32        done=FALSE;
 
     // if not command at all then return NULL
     if (text[0]!='!') return(-1);
@@ -1384,7 +1378,7 @@ sdword mgCommandComplete(char *text, char *commandstr, bool preGameChat)
                 }
             }
 
-            if (command != -1)
+            if (command)
             {
                 sprintf(commandstr, "!%s ", mgCommandInfoPtr[command].Command);
                 return (command);
@@ -1435,7 +1429,7 @@ void mgScreensDisappear(void)
     Outputs     :
     Return      : void
 ----------------------------------------------------------------------------*/
-void mgShowScreen(sdword screennum, bool disappear)
+void mgShowScreen(sdword screennum, bool32 disappear)
 {
     char screenname[64];
 
@@ -1457,7 +1451,9 @@ void mgShowScreen(sdword screennum, bool disappear)
         }
     }
 
-    if (screennum != -1)
+    // MGS_Connection_Method is screen 0; -1 is the sentinel for no screen.
+    // The old truthiness test hid the opening multiplayer screen.
+    if (screennum >= 0)
     {
         switch (screennum)
         {
@@ -1617,7 +1613,7 @@ void mgShowScreen(sdword screennum, bool disappear)
 ----------------------------------------------------------------------------*/
 void LockMutex(void *mutex)
 {
-    dbgAssertAlwaysDo(SDL_mutexP(mutex) != -1);
+    SDL_LockMutex(mutex);
 }
 
 /*-----------------------------------------------------------------------------
@@ -1629,7 +1625,7 @@ void LockMutex(void *mutex)
 ----------------------------------------------------------------------------*/
 void UnLockMutex(void *mutex)
 {
-    dbgAssertAlwaysDo(SDL_mutexV(mutex) != -1);
+    SDL_UnlockMutex(mutex);
 }
 
 /*-----------------------------------------------------------------------------
@@ -1639,7 +1635,7 @@ void UnLockMutex(void *mutex)
     Outputs     :
     Return      : returns mutex
 ----------------------------------------------------------------------------*/
-void *gameCreateMutex()
+void *gameCreateMutex(void)
 {
     return SDL_CreateMutex();
 }
@@ -1940,7 +1936,7 @@ void mgValidateName(void)
 }
 
 // This function will strip all of the invalid characters from peoples names!
-void mgVerifyValidNameChars(textentryhandle entry, bool login)
+void mgVerifyValidNameChars(textentryhandle entry, bool32 login)
 {
     char key = entry->textBuffer[entry->iCharacter-1];
 
@@ -2389,7 +2385,7 @@ void mgChatTextEntry(char*name,featom *atom)
                         }
                     }
                 }
-                else if (mgCommandEntered(mgChatTextEntryBox->textBuffer, FALSE) != -1)
+                else if (mgCommandEntered(mgChatTextEntryBox->textBuffer, FALSE))
                 {
                     mgCommandExecute(mgChatTextEntryBox->textBuffer, temp, FALSE);
 
@@ -2427,7 +2423,7 @@ void mgChatTextEntry(char*name,featom *atom)
                 if (strlen(mgChatTextEntryBox->textBuffer) < strlen(temp))
                     uicTextEntrySet(mgChatTextEntryBox, temp, strlen(temp));
             }
-            else if ((CommandType = mgCommandComplete(mgChatTextEntryBox->textBuffer, temp, FALSE)) != -1)
+            else if ((CommandType = mgCommandComplete(mgChatTextEntryBox->textBuffer, temp, FALSE)))
             {
                 if (strlen(mgChatTextEntryBox->textBuffer) < strlen(temp))
                     uicTextEntrySet(mgChatTextEntryBox, temp, strlen(temp));
@@ -2995,7 +2991,7 @@ void mgChannelConfirmEntry(char*name, featom *atom)
     }
 }
 
-bool channelAlreadyExists(wchar_t *channelname)
+bool32 channelAlreadyExists(wchar_t *channelname)
 {
 #ifndef _MACOSX_FIX_LAN
     sdword i;
@@ -3072,13 +3068,13 @@ void mgBackToAvailableChannels(char *name, featom *atom)
 =============================================================================*/
 
 Node    *pingwalk;
-bool     firstping=FALSE;
+bool32     firstping=FALSE;
 
 void mgPingAllGames(char*name,featom *atom)
 {
     Node       *walk, *isthere;
     newping    *pinginfo;
-    bool        found=FALSE;
+    bool32        found=FALSE;
     gamelist   *game;
     newping    *ping;
 
@@ -3239,7 +3235,7 @@ void mgListOfGamesBack(char *name, featom *atom)
 // the following functions are all callbacks to do with list windows
 
 // callback for sorting the game list window
-bool mgListOfGamesCompare(void *firststruct,void *secondstruct)
+bool32 mgListOfGamesCompare(void *firststruct,void *secondstruct)
 {
 #ifndef _MACOSX_FIX_LAN
     sdword i;
@@ -3474,8 +3470,8 @@ void mgListOfGamesItemDraw(rectangle *rect, listitemhandle data)
     color       c;
     fonthandle  oldfont;
     gamelist   *gameinfo = (gamelist *)data->data;
-    bool gameinprogress = gameinfo->game.directoryCustomInfo.flag & GAME_IN_PROGRESS;
-    bool diffversion = (!CheckNetworkVersionCompatibility(gameinfo->game.directoryCustomInfo.versionInfo));
+    bool32 gameinprogress = gameinfo->game.directoryCustomInfo.flag & GAME_IN_PROGRESS;
+    bool32 diffversion = (!CheckNetworkVersionCompatibility(gameinfo->game.directoryCustomInfo.versionInfo));
 
 #ifndef _MACOSX_FIX_LAN
     udword passwordlen;
@@ -3599,7 +3595,7 @@ void mgListOfGamesInit(char *name, featom *atom)
 }
 
 // function called to refresh the list of games structure
-bool Refresh(udword num, void *data, struct BabyCallBack *baby)
+bool32 Refresh(udword num, void *data, struct BabyCallBack *baby)
 {
     //static sdword refreshcount = 0;
 
@@ -3620,7 +3616,7 @@ bool Refresh(udword num, void *data, struct BabyCallBack *baby)
     return (donerefreshing);
 }
 
-bool PingAllGames(udword num, void *data, struct BabyCallBack *baby)
+bool32 PingAllGames(udword num, void *data, struct BabyCallBack *baby)
 {
     Address addr;
 
@@ -3678,7 +3674,7 @@ void ConvertAddressToUChar6(ubyte *uchar6,Address *address)
     uchar6[5] = IPPtr[3];
 }
 
-bool PingAllServers(udword num, void *data, struct BabyCallBack *baby)
+bool32 PingAllServers(udword num, void *data, struct BabyCallBack *baby)
 {
     serverlist *servertoping;
     Address addr;
@@ -4014,7 +4010,7 @@ void mgGameChatTextEntry(char *name, featom *atom)
                         newchat->messagetype   = MG_WHISPEREDCHAT;
                     }
                 }
-                else if (mgCommandEntered(mgGameChatTextEntryBox->textBuffer, TRUE) != -1)
+                else if (mgCommandEntered(mgGameChatTextEntryBox->textBuffer, TRUE))
                 {
                     mgCommandExecute(mgGameChatTextEntryBox->textBuffer, temp, TRUE);
 
@@ -4048,7 +4044,7 @@ void mgGameChatTextEntry(char *name, featom *atom)
                 if (strlen(mgGameChatTextEntryBox->textBuffer) < strlen(temp))
                     uicTextEntrySet(mgGameChatTextEntryBox, temp, strlen(temp));
             }
-            else if ((CommandType = mgCommandComplete(mgGameChatTextEntryBox->textBuffer, temp, TRUE)) != -1)
+            else if ((CommandType = mgCommandComplete(mgGameChatTextEntryBox->textBuffer, temp, TRUE)))
             {
                 if (strlen(mgGameChatTextEntryBox->textBuffer) < strlen(temp))
                     uicTextEntrySet(mgGameChatTextEntryBox, temp, strlen(temp));
@@ -4102,7 +4098,7 @@ void mgCurrentGameDraw(featom *atom, regionhandle region)
 regionhandle mgNumCompPlayerReg     = NULL;
 regionhandle mgNumHumanPlayerReg    = NULL;
 
-void mgDirtyNumPlayerRegions()
+void mgDirtyNumPlayerRegions(void)
 {
     if (mgNumCompPlayerReg!=NULL)
     {
@@ -4120,7 +4116,7 @@ void mgDirtyNumPlayerRegions()
     }
 }
 
-bool mgInvalidGameName()
+bool32 mgInvalidGameName(void)
 {
 #ifndef _MACOSX_FIX_LAN
     featom  *atomchange;
@@ -4152,7 +4148,7 @@ bool mgInvalidGameName()
     return FALSE;
 }
 
-bool mgInvalidGamePassword()
+bool32 mgInvalidGamePassword()
 {
 #ifndef _MACOSX_FIX_LAN
     if (bitTest(tpGameCreated.flag,MG_PasswordProtected))
@@ -4325,7 +4321,7 @@ void mgRemoveCPUOpp(void)
     }
 }
 
-bool mgAccelerator(void)
+bool32 mgAccelerator(void)
 {
     if (taskTimeElapsed >= mgAccTime)
     {
@@ -4466,13 +4462,13 @@ sdword mgAddCPUProcess(regionhandle region, sdword ID, udword event, udword data
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void mgDrawArrow(regionhandle region, bool leftArrow, bool human)
+void mgDrawArrow(regionhandle region, bool32 leftArrow, bool32 human)
 {
     sdword y;
     rectangle *rect = &region->rect;
     triangle tri;
     sdword width = rect->x1 - rect->x0 - 4;
-    bool flag;
+    bool32 flag;
 
     y = rect->y0 + mg_ArrowMarginTop;
 
@@ -5326,14 +5322,14 @@ void mgSetColorsNow(char *name, featom *atom)
         }
     }
 
-    dbgAssertOrIgnore(lastScreen != -1);
+    dbgAssertOrIgnore(lastScreen);
 
     mgShowScreen(lastScreen, TRUE);
 }
 
 void mgBackFromPlayerOptions(char *name, featom *atom)
 {
-    dbgAssertOrIgnore(lastScreen != -1);
+    dbgAssertOrIgnore(lastScreen);
 
     cpResetRegions();
 
@@ -5492,7 +5488,7 @@ void mgGoRoomPassword(char *name, featom *atom)
 
 void mgYesQuitWON(char *name, featom *atom)
 {
-    bool waitforshutdown = FALSE;
+    bool32 waitforshutdown = FALSE;
     LoggedIn=FALSE;
 
     if (WaitingForGame)
@@ -5681,7 +5677,7 @@ void mgProcessPingInfo(mgqueuenewping *ping)
     Node       *walk;
     gamelist   *gameinfo;
     serverlist *serverinfo;
-    bool foundgameping = FALSE;
+    bool32 foundgameping = FALSE;
     Address addr;
 
     walk = listofgames.head;
@@ -5873,7 +5869,7 @@ void mgProcessNewStatusInfo(mgqueuestatusline *status)
     }
 }
 
-bool mgIsPlayerInList(LinkedList *list, gameplayerinfo *find)
+bool32 mgIsPlayerInList(LinkedList *list, gameplayerinfo *find)
 {
     Node           *walk;
     gameplayerinfo *player;
@@ -6065,7 +6061,7 @@ DEFINE_TASK(mgProcessCallBacksTask)
     static Node           *nextnode;
     static channellist    *channelinfo;
     static serverlist     *serverinfo;
-    static bool            found;
+    static bool32            found;
     static sdword          sizeofpacket, i;
     static ubyte          *packet;
     static ubyte          *copypacket;
@@ -6385,7 +6381,7 @@ DEFINE_TASK(mgProcessCallBacksTask)
     Startup the multiplayer game screens and display the connection screen:
 =============================================================================*/
 
-void mgStartMultiPlayerGameScreens(regionhandle region, sdword ID, udword event, udword data, bool AlreadyLoggedIn)
+void mgStartMultiPlayerGameScreens(regionhandle region, sdword ID, udword event, udword data, bool32 AlreadyLoggedIn)
 {
 #if 0       // relocated to mgStartup
     if (!mgScreensHandle)
@@ -7068,7 +7064,7 @@ void mgGameListNew(void)
     UnLockQueue(&mgThreadTransfer);
 }
 
-void mgFailedToConnectToChannel(bool existing)
+void mgFailedToConnectToChannel(bool32 existing)
 {
     mgDisplayMessage(strGetString(strFailedToChat));
     mgDisplayMessage(strGetString(strHitCancelContinue));
@@ -7220,7 +7216,7 @@ void mgNotifyAuthRequestFailed(void)
 void mgGameStartReceivedCB(const void *blob,unsigned short bloblength)
 {
     sdword i;
-    bool   found=FALSE;
+    bool32   found=FALSE;
 
     dbgAssertOrIgnore(bloblength == sizeof(CaptainGameInfo));
     mgBackuptpGameCreated();
@@ -7432,7 +7428,7 @@ void mgGameTypesOtherButtonPressed(void)
     gameNum = preSetGames->numGameTypes;
 }
 
-void mgNotifyDirRequestFailed()
+void mgNotifyDirRequestFailed(void)
 {
     mgDisplayMessage(strGetString(strFailedToConnectToDirServer));
 }
@@ -7579,7 +7575,7 @@ void mgDrawListOfServersTitle(rectangle *rect)
 }
 
 // callback for sorting the server list window
-bool mgListOfServersCompare(void *firststruct,void *secondstruct)
+bool32 mgListOfServersCompare(void *firststruct,void *secondstruct)
 {
 #ifndef _MACOSX_FIX_LAN
     sdword i;

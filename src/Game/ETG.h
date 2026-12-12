@@ -169,7 +169,7 @@ etgopcode;
 #define EVT_This                    10          //include a 'this' pointer
 
 //amounts to allocate during parsing of an effect
-#ifdef _X86_64
+#ifdef HW_PTR_64
 #define ETG_StartupParseSize        32768
 #define ETG_EachFrameParseSize      32768
 #else
@@ -294,7 +294,7 @@ etgopcode;
 
 #define ETG_TokenDelimiters         ", \t"
 
-#ifdef _X86_64
+#ifdef HW_PTR_64
 #define MINUS1              0xffffffffffffffff
 #else
 #define MINUS1              0xffffffff
@@ -407,7 +407,7 @@ typedef struct _etgfunctioncall_
 #endif
     udword nParameters;                         //number of parameters to pass
     memsize returnValue;                         //variable to assign return value to, if any
-    bool passThis;                              //shall we pass a reference to this effect?
+    bool32 passThis;                              //shall we pass a reference to this effect?
     struct
     {
         udword type;                            //type of parameter, see above
@@ -465,7 +465,8 @@ typedef struct
 }
 opfunctionentry;
 
-#define END_OP_FUNCTION_ENTRY  {NULL, NULL, 0, 0, NULL, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0}}
+#define END_OP_FUNCTION_ENTRY                                                                                          \
+    { 0 }
 
 //entry in a variable-name list for this effect
 typedef struct
@@ -614,8 +615,8 @@ extern sdword etgBigDeathFactor[NUM_RACES][NUM_CLASSES];
 extern sdword etgBigDeathFactorDerelict[NUM_DERELICTTYPES];
 extern ubyte etgDeathModeByGunType[];
 extern sdword etgEffectsEnabled;
-extern bool etgErrorRecoverable;
-extern bool etgErrorEncountered;
+extern bool32 etgErrorRecoverable;
+extern bool32 etgErrorEncountered;
 
 
 //variables for ETG user tweaks:
@@ -624,15 +625,15 @@ extern real32 etgSoftwareScalarHit;             //scale certain effects down whe
 extern real32 etgSoftwareScalarFire;            //scale certain effects down when in software mode.
 extern sdword etgHistoryScalar;                 //from etgHistoryScalarMin to 256 inclusive
 extern sdword etgHistoryScalarMin;
-extern bool   etgDamageEffectsEnabled;
-extern bool   etgHitEffectsEnabled;
-extern bool   etgFireEffectsEnabled;
-extern bool   etgBulletEffectsEnabled;
+extern bool32   etgDamageEffectsEnabled;
+extern bool32   etgHitEffectsEnabled;
+extern bool32   etgFireEffectsEnabled;
+extern bool32   etgBulletEffectsEnabled;
 
 /*=============================================================================
     Macros:
 =============================================================================*/
-//#ifdef _X86_64
+//#ifdef HW_PTR_64
 //#define etgFunctionSize(n)  (sizeof(etgfunctioncall) + sizeof(sdword) * 4 * ((n) - 1))
 //#else
 #define etgFunctionSize(n)  (sizeof(etgfunctioncall) + sizeof(memsize) * 2 * ((n) - 1))
@@ -656,18 +657,19 @@ void etgFixupUV(void);
 
 //load in an effect template from an effect file and then delete.
 etgeffectstatic *etgEffectCodeLoad(char *fileName);
-etgeffectstatic *etgEffectStaticFind(char *name, bool bRegister);
-void etgEffectCodeDelete(etgeffectstatic *stat, bool bFullDelete);
+etgeffectstatic *etgEffectStaticFind(char *name, bool32 bRegister);
+void etgEffectCodeDelete(etgeffectstatic *stat, bool32 bFullDelete);
 
 //create effects
 void etgEffectCodeStart(struct etgeffectstatic *stat, struct Effect *effect, sdword nParams, ...);
 void etgEffectDelete(struct Effect *effect);
-void *etgEffectCreate(etgeffectstatic *stat, void *owner, vector *pos, vector *vel, matrix *coordsys, real32 nLips, udword flags, sdword nParams, ...);
-bool etgFrequencyExceeded(etgeffectstatic *stat);
+struct Effect* etgEffectCreate(etgeffectstatic* stat, struct Ship* owner, vector* pos, vector* vel, matrix* coordsys,
+                               real32 nLips, udword flags, sdword nParams, ...);
+bool32 etgFrequencyExceeded(etgeffectstatic *stat);
 void etgHistoryRegisterFunction(etgeffectstatic *stat);
 
 //update effects
-bool etgEffectUpdate(struct Effect *effect, real32 timeElapsed);
+bool32 etgEffectUpdate(struct Effect *effect, real32 timeElapsed);
 void etgEffectDraw(struct Effect *effect);
 void etgShipDied(struct Ship *deadDuck);
 sdword etgDeleteEffectsOwnedBy(struct Ship *owner);

@@ -1,0 +1,9 @@
+/.gradle/
+/.idea/
+/build/
+/app/.cxx/
+/app/build/
+/local.properties
+
+# Generated Android-target vcpkg installations (per ABI)
+/.android-vcpkg/

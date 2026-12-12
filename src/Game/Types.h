@@ -12,30 +12,14 @@
 #ifndef ___TYPES_H
 #define ___TYPES_H
 
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_stdinc.h>
-#include <SDL2/SDL_endian.h>
-
-#include <string.h>
-#include <stdio.h>
-#include <ctype.h>
-#include <stdlib.h>
+#include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_endian.h>
 
 #ifdef _MSC_VER
     #ifndef WIN32_LEAN_AND_MEAN
         #define WIN32_LEAN_AND_MEAN
         #include <windows.h>
     #endif
-#endif
-
-// PATH_MAX is Homeworld's standard #define for stating
-// "maximum length of a filesystem path string".
-#ifdef WIN32
-    #define PATH_MAX MAX_PATH
-#elif defined _MACOSX
-    #include <sys/syslimits.h>
-#elif defined linux
-    #include <limits.h>
 #endif
 
 /*-----------------------------------------------------------------------------
@@ -53,9 +37,6 @@
 /*-------------------------------------------------------------------------
    Declare basic integer data types
 --------------------------------------------------------------------------*/
-#if defined(USING_SDL1) && !defined(SDL_HAS_64BIT_TYPE)
-#error 64-bit integer type not supported on this platform.
-#endif
 
 typedef Sint8   sbyte;
 typedef Uint8   ubyte;
@@ -68,9 +49,9 @@ typedef Uint64  uqword;
 typedef float   real32;
 typedef double  real64;
 
-#ifdef _X86_64
-typedef uqword	memsize;
-typedef sqword	smemsize;
+#ifdef HW_PTR_64
+typedef uqword	memsize;	
+typedef sqword	smemsize;	
 typedef real64  memrealsize;
 #else
 typedef udword	memsize;
@@ -78,10 +59,7 @@ typedef sdword	smemsize;
 typedef real32  memrealsize;
 #endif
 
-#ifndef bool                 // was: __cplusplus
-typedef udword  bool;
-#endif
-
+typedef udword  bool32;
 typedef sbyte   bool8;
 typedef sword   bool16;
 
@@ -133,7 +111,7 @@ real32 MemsizeToReal32(memsize a);
 
 #define TreatAsReal32(x) (*((real32 *)(&(x))))
 
-#ifdef _X86_64
+#ifdef HW_PTR_64
 #define SCALECAST(x)  ((memsize)(udword)(x))
 #define SCALESHIFT(x) (2*(x))    //Make the thing scale from 4 to 8 bytes offset
 #else
@@ -270,10 +248,13 @@ real32 MemsizeToReal32(memsize a);
         (b) ^= (a);     \
         (a) ^= (b);
 //floating-point swap
-#define swapReal32(a, b)                              \
-        *((udword *)(&(a))) ^= *((udword *)(&(b)));   \
-        *((udword *)(&(b))) ^= *((udword *)(&(a)));   \
-        *((udword *)(&(a))) ^= *((udword *)(&(b)));
+#define swapReal32(a, b) swapReal32_internal(&(a), &(b))
+static inline void swapReal32_internal(real32 *a, real32 *b)
+{
+    real32 temp = *a;
+    *a = *b;
+    *b = temp;
+}
 
 #define strdollar(x) #x
 

@@ -5,13 +5,30 @@
         Created June 1997 by Luke Moloney.
 ============================================================================*/
 
-#include <SDL2/SDL.h>
-
-#include <limits.h> // for PATH_MAX
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#ifdef __ANDROID__
+#include <jni.h>
+/* Native events pushed by the Android input bridge are processed only on the
+ * game thread, alongside SDL's normal mouse events. A duplicate UP is safe. */
+JNIEXPORT void JNICALL
+Java_org_hiigara_android_GameActivity_nativeReleaseRightButton(JNIEnv *env, jclass klass)
+{
+    SDL_Event event;
+    SDL_zero(event);
+    (void)env;
+    (void)klass;
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    event.button.button = SDL_BUTTON_RIGHT;
+    event.button.which = 0;
+    SDL_PushEvent(&event);
+}
+#endif
 
 #include "AIPlayer.h"
 #include "AutoLOD.h"
@@ -59,60 +76,58 @@
 #include "Task.h"
 #include "TitanNet.h"
 #include "utility.h"
+#include "Universe.h"
 
 #ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
     #define strcasecmp _stricmp
     #include <windows.h>
     #include <winreg.h>
     #include "debugwnd.h"
 #endif
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif
+
 
 /*=============================================================================
     Data:
 =============================================================================*/
 
-extern udword gDevcaps, gDevcaps2;
-
-bool mainSafeGL = FALSE;
+bool32 mainSafeGL = FALSE;
 
 udword* devTable = NULL;
 sdword  devTableLength = 0;
 
-static bool mainActuallyQuit = TRUE;
+static bool32 mainActuallyQuit = TRUE;
 
-bool selectedRES = FALSE;
-bool selectedDEVICE = FALSE;
-bool selectedGL = FALSE;
+bool32 selectedRES = FALSE;
+bool32 selectedDEVICE = TRUE;
+bool32 selectedGL = TRUE;
 
 sdword mainReinitRenderer = 0;
-static bool reinitInProgress = FALSE;
+static bool32 reinitInProgress = FALSE;
 
-bool bMustFree = TRUE;
+bool32 bMustFree = TRUE;
 
-bool mainPlayAVIs;
+bool32 mainPlayAVIs;
 
-bool windowNeedsDeleting = FALSE;
+bool32 windowNeedsDeleting = FALSE;
 
-bool mainNoPerspective = FALSE;
+bool32 mainNoPerspective = FALSE;
 
-bool systemActive = FALSE;              //active flag for the program
+bool32 systemActive = FALSE;              //active flag for the program
 
-#ifndef _MACOSX
-static char windowTitle[] = "Homeworld";//name of window
+#ifdef _WIN32
+static char windowTitle[] = HIIGARA_NAME;
 #endif
 
 //error strings
 char ersWindowInit[] = "Error creating window";
 
 //screen width, height
-int MAIN_WindowWidth = 1280;
-int MAIN_WindowHeight = 960;
-int MAIN_WindowDepth = 16;
+int MAIN_WindowWidth = 1024;
+int MAIN_WindowHeight = 768;
+int MAIN_WindowDepth = 32;
+int MAIN_WindowWidthActual;
+int MAIN_WindowHeightActual;
 
 sdword mainWidthAdd = 0;
 sdword mainHeightAdd = 0;
@@ -125,135 +140,127 @@ void *ghMainWindow = NULL;
 void *ghInstance = NULL;
 #endif
 
-extern bool CompareBigfiles;
-extern bool IgnoreBigfiles;
-extern bool LogFileLoads;
+extern bool32 CompareBigfiles;
+extern bool32 IgnoreBigfiles;
+extern bool32 LogFileLoads;
 
 //command-line switches and parameters
-bool mainNoDrawPixels = FALSE;
-bool mainOutputCRC = FALSE;
-bool mainNoPalettes = TRUE;
-bool mainSoftwareDirectDraw = FALSE;
-bool mainDirectDraw = FALSE;
-bool mainRasterSkip = FALSE;
-bool mainDoubleIsTriple = FALSE;
+bool32 mainNoDrawPixels = FALSE;
+bool32 mainOutputCRC = FALSE;
+bool32 mainNoPalettes = TRUE;
+bool32 mainSoftwareDirectDraw = FALSE;
+bool32 mainDirectDraw = FALSE;
+bool32 mainRasterSkip = FALSE;
+bool32 mainDoubleIsTriple = FALSE;
 #ifdef __GNUC__
-bool mainFastFrontend = FALSE;
+bool32 mainFastFrontend = FALSE;
 #else
-bool mainFastFrontend = TRUE;
+bool32 mainFastFrontend = TRUE;
 #endif
-bool mainForceSoftware = FALSE;
-bool mainAutoRenderer = TRUE;
-bool mainForceKatmai = FALSE;
+bool32 mainForceSoftware = FALSE;
+bool32 mainAutoRenderer = TRUE;
+bool32 mainForceKatmai = FALSE;
 #ifdef _WINDOWS
-bool mainAllowKatmai = TRUE;
+bool32 mainAllowKatmai = TRUE;
 #else
-bool mainAllowKatmai = FALSE;
+bool32 mainAllowKatmai = FALSE;
 #endif
-bool mainAllow3DNow = FALSE;
-bool enableAVI = TRUE;
-bool mainAllowPacking = TRUE;
-bool mainOnlyPacking = FALSE;
-bool gShowDamage = TRUE;
-bool DebugWindow = FALSE;
+bool32 mainAllow3DNow = FALSE;
+bool32 enableAVI = TRUE;
+bool32 mainAllowPacking = TRUE;
+bool32 mainOnlyPacking = FALSE;
+bool32 gShowDamage = TRUE;
+bool32 DebugWindow = FALSE;
 sdword MemoryHeapSize = MEM_HeapSizeDefault;
 #if MAIN_MOUSE_FREE
-bool startupClipMouse = TRUE;
+bool32 startupClipMouse = TRUE;
 #endif
-bool mouseClipped = FALSE;
+bool32 mouseClipped = FALSE;
 sdword showBackgrounds = TRUE;
-bool showBorder = TRUE;
+bool32 showBorder = TRUE;
 sdword enableTextures = TRUE;
 sdword enableSmoothing = TRUE;
 sdword enableStipple = FALSE;
 sdword enableTrails = TRUE;
 #if TR_NIL_TEXTURE
-bool GLOBAL_NO_TEXTURES = FALSE;
+bool32 GLOBAL_NO_TEXTURES = FALSE;
 #endif
 
-// turn fullscreen off when debugging so that if the debugger kicks in
-// after a crash you don't find yourself locked out and have to reboot...
-#if defined(_MACOSX) && defined(HW_BUILD_FOR_DEBUGGING)
-bool fullScreen = FALSE;
+bool32 enableMSAA = FALSE;
+
+// Windows video mode comes from Homeworld.cfg (or explicit command-line
+// overrides). Default to fullscreen when no saved mode exists, including in
+// debug builds; only a selected "(win)" resolution should start windowed.
+// Keep the historical non-Windows debug default unchanged.
+#if defined(HW_BUILD_FOR_DEBUGGING) && !defined(_WIN32)
+bool32 fullScreen = FALSE;
 #else
-bool fullScreen = TRUE;
+bool32 fullScreen = TRUE;
 #endif
-//Display to draw window on
-int displayNum = 0;
-bool slowBlits = FALSE;
+
+bool32 slowBlits = FALSE;
 #if RND_VISUALIZATION
-bool dockLines = FALSE;
-bool gunLines = FALSE;
+bool32 dockLines = FALSE;
+bool32 gunLines = FALSE;
 bool8 RENDER_BOXES;
 bool8 RENDER_LIGHTLINES;
 #endif
-bool enableSFX = TRUE;
-bool enableSpeech = TRUE;
-bool reverseStereo = FALSE;
-bool useWaveout = FALSE;
-bool useDSound = FALSE;
-bool coopDSound = FALSE;
-bool accelFirst = FALSE;
+bool32 enableSFX = TRUE;
+bool32 enableSpeech = TRUE;
+bool32 reverseStereo = FALSE;
+bool32 useWaveout = FALSE;
+bool32 useDSound = FALSE;
+bool32 coopDSound = FALSE;
+bool32 accelFirst = FALSE;
 bool8 RENDER_BOXES = FALSE;
 bool8 RENDER_LIGHTLINES = FALSE;
 #if CL_TEXTFEEDBACK
-bool enableTextFeedback = FALSE;
+bool32 enableTextFeedback = FALSE;
 #endif
 
 #if FEF_TEXTURES_DISABLABLE
-bool fetEnableTextures = TRUE;
+bool32 fetEnableTextures = TRUE;
 #endif
-bool noDefaultComputerPlayer = FALSE;
+bool32 noDefaultComputerPlayer = FALSE;
 bool8 ComputerPlayerEnabled[MAX_MULTIPLAYER_PLAYERS] = { FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE };
 //udword ComputerPlayerLevel[MAX_MULTIPLAYER_PLAYERS] = {2,2,2,2,2,2,2,2};
-bool gatherStats = FALSE;
-bool showStatsFight = FALSE;
+bool32 gatherStats = FALSE;
+bool32 showStatsFight = FALSE;
 udword showStatsFightI = 0;
 udword showStatsFightJ = 0;
-bool showStatsFancyFight = FALSE;
+bool32 showStatsFancyFight = FALSE;
 char showStatsFancyFightScriptFile[50];
-bool SecretWON = FALSE;
-bool forceLAN = FALSE;
-bool ShortCircuitWON = FALSE;
+bool32 SecretWON = FALSE;
+bool32 forceLAN = FALSE;
+bool32 ShortCircuitWON = FALSE;
 #if DBW_TO_FILE
-bool debugToFile = FALSE;
+bool32 debugToFile = FALSE;
 #endif
 
-bool debugPacketRecord = FALSE;
+bool32 debugPacketRecord = FALSE;
 
-bool recordPackets = FALSE;
-bool playPackets = FALSE;
-bool recordplayPacketsInGame = FALSE;
-bool recordFakeSendPackets = FALSE;
+bool32 recordPackets = FALSE;
+bool32 playPackets = FALSE;
+bool32 recordplayPacketsInGame = FALSE;
+bool32 recordFakeSendPackets = FALSE;
 char recordPacketFileName[MAX_RECORDPACKETFILENAME_STRLEN];
 char recordPacketSaveFileName[MAX_RECORDPACKETFILENAME_STRLEN];
 
-bool autoSaveDebug = FALSE;
+bool32 autoSaveDebug = FALSE;
 
 #ifdef DEBUG_TACTICS
-    bool tacticsOn = TRUE;
+    bool32 tacticsOn = TRUE;
 #endif
-bool noRetreat = FALSE;
+bool32 noRetreat = FALSE;
 
-bool noPauseAltTab = FALSE;
-bool noMinimizeAltTab = FALSE;
+bool32 noPauseAltTab = FALSE;
+bool32 noMinimizeAltTab = FALSE;
 
 //options altered by a password function:
-bool mainCDCheckEnabled = TRUE;
+bool32 mainCDCheckEnabled = TRUE;
 
-#if defined(HW_GAME_DEMO)
-char networkVersion[MAX_NETWORKVERSION_STRING_LEN] =   "DLD_05";
-#elif defined(HW_GAME_RAIDER_RETREAT)
-char networkVersion[MAX_NETWORKVERSION_STRING_LEN] =   "OEMV1";
-#else
-char networkVersion[MAX_NETWORKVERSION_STRING_LEN] =   "HomeworldV1C";
-#endif
+char networkVersion[MAX_NETWORKVERSION_STRING_LEN] = HIIGARA_NAME;
 
-#if defined(HW_GAME_RAIDER_RETREAT)
-char minorBuildVersion[] = "051";
-#else
-char minorBuildVersion[] = "06.1";
-#endif
 char languageVersion[50] = "";    // constructed at beginning of program
 
 // The version string is now constructed as follows:
@@ -277,16 +284,19 @@ char versionString[MAX_VERSION_STRING_LEN] = "";        // constructed at beginn
 sdword mainWindowTotalWidth = 0;
 sdword mainWindowTotalHeight = 0;
 
-bool noAuthorization = FALSE;
+bool32 noAuthorization = FALSE;
 
-bool determCompPlayer = FALSE;
+bool32 determCompPlayer = FALSE;
 
 #if MAIN_SENSOR_LEVEL
 udword initialSensorLevel = 0;
 #endif
 
-bool pilotView = FALSE;
+bool32 pilotView = FALSE;
 
+bool32 debugScreenshots = FALSE;
+bool32 vanillaMode = FALSE;
+extern ubyte UNIVERSE_UPDATE_RATE_SHIFT;
 
 /*=============================================================================
     Functions:
@@ -332,16 +342,7 @@ int RegisterCommandLine(char *commandLine)
 /*-----------------------------------------------------------------------------
     Command-line parsing functions called when a certain flags are set
 -----------------------------------------------------------------------------*/
-bool SetDisplayNum(char *string)
-{
-  displayNum = atoi(string);
-}
-
-bool XcodeDebug(char *string)
-{
-    DebugWindow=TRUE;
-}
-bool HeapSizeSet(char *string)
+bool32 HeapSizeSet(char *string)
 {
     sscanf(string, "%d", &MemoryHeapSize);
     if (MemoryHeapSize <= MEM_BlockSize * 2)
@@ -352,48 +353,48 @@ bool HeapSizeSet(char *string)
 }
 
 
-bool EnableFileLoadLog(char *string)
+bool32 EnableFileLoadLog(char *string)
 {
     logfileClear(FILELOADSLOG);
     return TRUE;
 }
 
-bool SelectDevice(char* string)
+bool32 SelectDevice(char* string)
 {
     selectedDEVICE = TRUE;
     return TRUE;
 }
 
-bool SelectMSGL(char* string)
+bool32 SelectMSGL(char* string)
 {
     return TRUE;
 }
 
-bool EnableRasterSkip(char* string)
+bool32 EnableRasterSkip(char* string)
 {
     mainRasterSkip = TRUE;
     return TRUE;
 }
 
-bool EnableDoubleIsTriple(char* string)
+bool32 EnableDoubleIsTriple(char* string)
 {
     mainDoubleIsTriple = TRUE;
     return TRUE;
 }
 
-bool DisableFastFrontend(char* string)
+bool32 DisableFastFrontend(char* string)
 {
     mainFastFrontend = FALSE;
     return TRUE;
 }
 
-bool EnableGatherStats(char *string)
+bool32 EnableGatherStats(char *string)
 {
     noDefaultComputerPlayer = TRUE;
     return TRUE;
 }
 
-bool EnableShowStatsFancyFight(char *string)
+bool32 EnableShowStatsFancyFight(char *string)
 {
     showStatsFancyFight = TRUE;
     strcpy(showStatsFancyFightScriptFile,string);
@@ -401,7 +402,7 @@ bool EnableShowStatsFancyFight(char *string)
     return TRUE;
 }
 
-bool EnableShowStatsFight(char *string)
+bool32 EnableShowStatsFight(char *string)
 {
     sscanf(string, "%d", &showStatsFightI);
 
@@ -415,7 +416,7 @@ bool EnableShowStatsFight(char *string)
     return TRUE;
 }
 
-bool SpecifyLogFilePath(char *string)
+bool32 SpecifyLogFilePath(char *string)
 {
     strcpy(logFilePath,string);
     return TRUE;
@@ -425,7 +426,7 @@ bool SpecifyLogFilePath(char *string)
 #if NIS_TEST
 extern char *nisTestNIS;
 extern char *nisTestScript;
-bool TestNISSet(char *string)
+bool32 TestNISSet(char *string)
 {
     static char staticString[256];
 
@@ -435,7 +436,7 @@ bool TestNISSet(char *string)
     nisTestNIS = staticString;
     return TRUE;
 }
-bool TestNISScriptSet(char *string)
+bool32 TestNISScriptSet(char *string)
 {
     static char staticString[256];
 
@@ -448,7 +449,7 @@ bool TestNISScriptSet(char *string)
 #endif
 
 #if MAIN_SENSOR_LEVEL
-bool InitialSensorLevelSet(char *string)
+bool32 InitialSensorLevelSet(char *string)
 {
     sscanf(string, "%d", &initialSensorLevel);
     return TRUE;
@@ -456,14 +457,14 @@ bool InitialSensorLevelSet(char *string)
 #endif
 
 #if LOD_SCALE_DEBUG
-bool EnableLodScaleDebug(char *string)
+bool32 EnableLodScaleDebug(char *string)
 {
     sscanf(string, "%f", &lodDebugScaleFactor);
     return TRUE;
 }
 #endif
 
-bool EnableDemoRecord(char *string)
+bool32 EnableDemoRecord(char *string)
 {
     if (!demDemoPlaying)
     {
@@ -473,7 +474,7 @@ bool EnableDemoRecord(char *string)
     return TRUE;
 }
 
-bool EnableDemoPlayback(char *string)
+bool32 EnableDemoPlayback(char *string)
 {
     if (!demDemoRecording)
     {
@@ -485,27 +486,27 @@ bool EnableDemoPlayback(char *string)
 }
 
 #if DEM_AUTO_DEMO
-bool AutoDemoWaitSet(char *string)
+bool32 AutoDemoWaitSet(char *string)
 {
     sscanf(string , "%f", &demAutoDemoWaitTime);
     return TRUE;
 }
 #endif
 
-bool EnablePacketPlay(char *string)
+bool32 EnablePacketPlay(char *string)
 {
     transferCaptaincyDisabled = TRUE;
     strcpy(recordPacketFileName, strtok(NULL, TS_Delimiters));
     return TRUE;
 }
 
-bool EnablePacketRecord(char *string)
+bool32 EnablePacketRecord(char *string)
 {
     debugPacketRecord = TRUE;
     return TRUE;
 }
 
-bool EnableDebugSync(char *string)
+bool32 EnableDebugSync(char *string)
 {
     recordPackets = TRUE;
     logEnable = LOG_VERBOSE;
@@ -513,13 +514,13 @@ bool EnableDebugSync(char *string)
     return TRUE;
 }
 
-bool EnableAutoSaveDebug(char *string)
+bool32 EnableAutoSaveDebug(char *string)
 {
     autoSaveDebug = TRUE;
     return TRUE;
 }
 
-bool EnableMiniRes(char* string)
+bool32 EnableMiniRes(char* string)
 {
     selectedRES = TRUE;
     mainWindowWidth  = 320;
@@ -527,7 +528,7 @@ bool EnableMiniRes(char* string)
     return TRUE;
 }
 
-bool EnableLoRes(char *string)
+bool32 EnableLoRes(char *string)
 {
     selectedRES = TRUE;
     mainWindowWidth  = 640;
@@ -535,7 +536,7 @@ bool EnableLoRes(char *string)
     return TRUE;
 }
 
-bool EnableHiRes(char *string)
+bool32 EnableHiRes(char *string)
 {
     selectedRES = TRUE;
     mainWindowWidth  = 800;
@@ -543,7 +544,7 @@ bool EnableHiRes(char *string)
     return TRUE;
 }
 
-bool EnableMegaRes(char *string)
+bool32 EnableMegaRes(char *string)
 {
     selectedRES = TRUE;
     mainWindowWidth  = 1024;
@@ -551,7 +552,7 @@ bool EnableMegaRes(char *string)
     return TRUE;
 }
 
-bool EnableUltraRes(char* string)
+bool32 EnableUltraRes(char* string)
 {
     selectedRES = TRUE;
     mainWindowWidth  = 1280;
@@ -559,7 +560,7 @@ bool EnableUltraRes(char* string)
     return TRUE;
 }
 
-bool EnableInsaneRes(char* string)
+bool32 EnableInsaneRes(char* string)
 {
     selectedRES = TRUE;
     mainWindowWidth  = 1600;
@@ -567,21 +568,21 @@ bool EnableInsaneRes(char* string)
     return TRUE;
 }
 
-bool Enable32Bit(char* string)
+bool32 Enable32Bit(char* string)
 {
     selectedRES = TRUE;
     MAIN_WindowDepth = 32;
     return TRUE;
 }
 
-bool Enable16Bit(char* string)
+bool32 Enable16Bit(char* string)
 {
     selectedRES = TRUE;
     MAIN_WindowDepth = 16;
     return TRUE;
 }
 
-bool Enable24Bit(char* string)
+bool32 Enable24Bit(char* string)
 {
     selectedRES = TRUE;
     MAIN_WindowDepth = 24;
@@ -591,7 +592,7 @@ bool Enable24Bit(char* string)
 #ifdef GOD_LIKE_SYNC_CHECKING
 
 #define GUESS_NUM_SHIPS     400
-bool syncDumpInit(char *string1)
+bool32 syncDumpInit(char *string1)
 {
     if(sscanf(string1,"%d!%d",&syncDumpWindowSize,&syncDumpGranularity) != 2)
     {
@@ -625,7 +626,6 @@ commandoption commandOptions[] =
 {
 #ifdef HW_BUILD_FOR_DEBUGGING
     entryComment("DEBUGGING OPTIONS"),//-----------------------------------------------------
-    entryFnParam("/NSDocumentRevisionsDebugMode",XcodeDebug," - Enable debug window."),
     entryVr("/debug",               DebugWindow, TRUE,                  " - Enable debug window."),
     entryVr("/nodebugInt",          dbgAllowInterrupts, FALSE,          " - Fatal errors don't generate an interrupt before exiting."),
 #if DBW_TO_FILE
@@ -693,6 +693,7 @@ commandoption commandOptions[] =
 #endif
     entryVr("/stipple",             enableStipple, TRUE,                " - enable stipple alpha with software renderer."),
     entryVr("/noShowDamage",        gShowDamage, FALSE,                 " - Disables showing ship damage effects."),
+    entryVr("/msaa",                enableMSAA, TRUE,                   " - Enable multisample anti-aliasing (MSAA)."),
 
     entryComment("VIDEO MODE OPTIONS"),//-----------------------------------------------------
     entryVr("/safeGL",              mainSafeGL, TRUE,                   " - don't use possibly buggy optimized features of OpenGL for rendering."),
@@ -704,7 +705,6 @@ commandoption commandOptions[] =
     entryVrHidden("/noSavedMode",   mainAutoRenderer, FALSE,            " - disable recovery of previous display mode."),
     entryFn("/noFastFE",            DisableFastFrontend,                " - disable fast frontend rendering."),
     entryVr("/fullscreen",          fullScreen, TRUE,                   " - display fullscreen with software renderer (default)."),
-    entryFnParam("/displayNum",     SetDisplayNum,                      " <0-?> - Choose display, 0 is First Display."),
     entryVr("/window",              fullScreen, FALSE,                  " - display in a window."),
     entryVr("/noBorder",            showBorder, FALSE,                  " - no border on window."),
     entryFnHidden("/minny",           EnableMiniRes,                      " - run at 320x240 resolution."),
@@ -858,12 +858,11 @@ commandoption commandOptions[] =
     entryComment("MISC OPTIONS"),   //-----------------------------------------------------
     entryVrHidden("/smCentreCamera",      smCentreWorldPlane, FALSE,          " - centres the SM world plane about 0,0,0 rather than the camera."),
 
-#if RND_PLUG_DISABLEABLE
-    entryVr("/noPlug",              rndShamelessPlugEnabled, FALSE,     " - don't display relic logo on pause."),
-#endif
-
     entryVrHidden("/closeCaptioned",      subCloseCaptionsEnabled, TRUE,      " - close captioned for the hearing impared."),
     entryVr("/pilotView",           pilotView, TRUE, " - enable pilot view.  Focus on single ship and hit Q to toggle."),
+
+    entryVr("/debugScreenshots",    debugScreenshots, TRUE, " - take screenshots from all single-player missions for render debugging then exit."),
+    entryVr("/vanilla",              vanillaMode, TRUE, " - restore original engine behaviour (Universe update rate)."),
 
     END_COMMAND_OPTION,
 };
@@ -930,7 +929,7 @@ void DebugHelpDefault(char *string)
     }
 
     /*DialogBox(ghInstance, MAKEINTRESOURCE(IDD_CommandLine), NULL, CommandLineFunction);*/
-    printf(gHelpString);
+    printf("%s", gHelpString);
     free(gHelpString);                                       //done with string, free it
 }
 
@@ -1015,12 +1014,12 @@ void CommandProcess(int code)
     switch (code)
     {
         case CID_ExitError:
-            e.quit.type = SDL_QUIT;
+            e.type = SDL_EVENT_QUIT;
             SDL_PushEvent(&e);
 
             break;
         case CID_ExitOK:
-            e.quit.type = SDL_QUIT;
+            e.type = SDL_EVENT_QUIT;
             SDL_PushEvent(&e);
 
             break;
@@ -1100,7 +1099,7 @@ void IntroActivateMe()
     systemActive = TRUE;
 
     utyForceTopmost(fullScreen);
-    SDL_ShowCursor(SDL_DISABLE);
+    SDL_HideCursor();
     //make sure that the mouse is rotating properly when we come back
     utyMouseButtonsClear();
 
@@ -1190,7 +1189,7 @@ void ActivateMe()
     systemActive = TRUE;
 
     utyForceTopmost(fullScreen);
-    SDL_ShowCursor(SDL_DISABLE);
+    SDL_HideCursor();
     //make sure that the mouse is rotating proper when we come back
     utyMouseButtonsClear();
 
@@ -1237,7 +1236,7 @@ void mainRescaleMainWindow(void)
 {
     /* Maybe? */
 #if 0
-    bool wasClipped;
+    bool32 wasClipped;
 
     mainWindowTotalWidth  = MAIN_WindowWidth  + mainWidthAdd;
     mainWindowTotalHeight = MAIN_WindowHeight + mainHeightAdd;
@@ -1266,7 +1265,7 @@ void mainRescaleMainWindow(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool mainStartupGL(char* data)
+bool32 mainStartupGL(char* data)
 {
     rndinitdata renderData;
 
@@ -1321,7 +1320,7 @@ void mainMemFree(void* pointer)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool mainStartupParticularRGL(char* device, char* data)
+bool32 mainStartupParticularRGL(char* device, char* data)
 {
     rndinitdata renderData;
 
@@ -1353,7 +1352,7 @@ void mainDestroyWindow(void)
 #ifdef _WIN32
     if (DebugWindow)
     {
-        dbwClose();
+        //dbwClose();
     }
 #endif
 
@@ -1366,9 +1365,9 @@ void mainDestroyWindow(void)
     if (DebugWindow)
     {
         /* If porting this back to Windows, you'll need to get a hold of
-           values for these (hWnd is in the SDL_SysWMinfo structure, hInst
-           would need to be acquired through Windows API calls). */
-        dbwStart((udword)ghInstance, (udword)ghMainWindow);
+           values for these (hWnd and hInst would need to be acquired through
+           Windows API calls). */
+        //dbwStart((udword)ghInstance, (udword)ghMainWindow);
     }
 #endif
 }
@@ -1436,7 +1435,6 @@ void mainCloseRender(void)
     cpTexturesPurge();
     lmFreeTextures();
     cpPreviewImageDelete();
-    rndLoadShamelessPlug(FALSE);    //shameless plug handles reloading itself
     btgCloseTextures();
     cmCloseTextures();
     rmGUIShutdown();
@@ -1464,13 +1462,13 @@ void mainOpenRender(void)
     cmLoadTextures();
     btgLoadTextures();
     lmLoadTextures();
-    //shameless plug handles reloading itself
     frReloadGL();
 }
 
 sdword saveMAIN_WindowWidth;
 sdword saveMAIN_WindowHeight;
 sdword saveMAIN_WindowDepth;
+static bool32 saveFullScreen;
 
 /*-----------------------------------------------------------------------------
     Name        : mainSaveRender
@@ -1484,6 +1482,7 @@ void mainSaveRender(void)
     saveMAIN_WindowWidth  = MAIN_WindowWidth;
     saveMAIN_WindowHeight = MAIN_WindowHeight;
     saveMAIN_WindowDepth  = MAIN_WindowDepth;
+    saveFullScreen = fullScreen;
 }
 
 void mainSetupSoftware(void)
@@ -1493,8 +1492,6 @@ void mainSetupSoftware(void)
     mainWindowDepth  = MAIN_WindowDepth;
 
     opDeviceIndex = -1;
-
-    gDevcaps = gDevcaps2 = 0;
 }
 
 /*-----------------------------------------------------------------------------
@@ -1520,7 +1517,7 @@ void mainRestoreSoftware(void)
                    windowTitle, MB_APPLMODAL | MB_OK);
 */
         fprintf(stderr, "Fatal Error: Couldn't initialize default rendering system.\n");
-        e.user.type = SDL_USEREVENT;
+        e.type = SDL_EVENT_USER;
         e.user.code = CID_ExitError;
         SDL_PushEvent(&e);
     }
@@ -1536,6 +1533,7 @@ void mainRestoreSoftware(void)
 ----------------------------------------------------------------------------*/
 void mainRestoreRender(void)
 {
+    fullScreen = saveFullScreen;
     mainWindowWidth  = MAIN_WindowWidth  = saveMAIN_WindowWidth;
     mainWindowHeight = MAIN_WindowHeight = saveMAIN_WindowHeight;
     mainWindowDepth  = MAIN_WindowDepth  = saveMAIN_WindowDepth;
@@ -1560,7 +1558,7 @@ void mainRestoreRender(void)
     Outputs     :
     Return      : TRUE or FALSE
 ----------------------------------------------------------------------------*/
-bool mainShutdownRenderer(void)
+bool32 mainShutdownRenderer(void)
 {
     dbgMessage("mainShutdownRenderer");
 
@@ -1578,7 +1576,7 @@ bool mainShutdownRenderer(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool mainLoadGL(char* data)
+bool32 mainLoadGL(char* data)
 {
     dbgMessage("-- load OpenGL --");
 
@@ -1609,7 +1607,7 @@ bool mainLoadGL(char* data)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool mainLoadParticularRGL(char* device, char* data)
+bool32 mainLoadParticularRGL(char* device, char* data)
 {
     dbgMessagef("-- load rGL device %s --", device);
 
@@ -1703,13 +1701,9 @@ udword keyLanguageTranslate(udword wParam)
     Name        : HandleEvent
     Description : SDL event handling for the application
     Inputs      : pEvent - Pointer to the event to handle
-    Outputs     :
-    Return      : Result of event handling (based on the event)
 ----------------------------------------------------------------------------*/
-//long FAR PASCAL WindowProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam )
-sdword HandleEvent (const SDL_Event* pEvent)
-{
-    extern bool utilPlayingIntro;
+void HandleEvent(SDL_Event const* pEvent) {
+    extern bool32 utilPlayingIntro;
 
     /* Mouse button press times for double-click support. */
     static Uint32 mbDownTime[3] = { 0, 0, 0 };
@@ -1721,9 +1715,40 @@ sdword HandleEvent (const SDL_Event* pEvent)
     dbgMessagef("Event type = 0x%hhx", pEvent->type);
 #endif //MAIN_PRINT_MESSAGES
 
+#ifdef __ANDROID__
+    if ((pEvent->type == SDL_EVENT_MOUSE_BUTTON_DOWN || pEvent->type == SDL_EVENT_MOUSE_BUTTON_UP)
+            && (pEvent->button.which == SDL_TOUCH_MOUSEID || pEvent->button.which == SDL_PEN_MOUSEID))
+        return;
+    if (pEvent->type == SDL_EVENT_MOUSE_WHEEL
+            && (pEvent->wheel.which == SDL_TOUCH_MOUSEID || pEvent->wheel.which == SDL_PEN_MOUSEID))
+        return;
+#endif
+
     switch (pEvent->type)
     {
-        case SDL_APP_DIDENTERFOREGROUND:
+#ifdef __ANDROID__
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            if (pEvent->window.data1 > 0 && pEvent->window.data2 > 0) {
+                MAIN_WindowWidth = MAIN_WindowWidthActual = pEvent->window.data1;
+                MAIN_WindowHeight = MAIN_WindowHeightActual = pEvent->window.data2;
+                rndAspectRatio = (GLfloat)MAIN_WindowWidth / (GLfloat)MAIN_WindowHeight;
+                glViewport(0, 0, MAIN_WindowWidthActual, MAIN_WindowHeightActual);
+                utyChangeResolution(MAIN_WindowWidth, MAIN_WindowHeight, MAIN_WindowDepth);
+                feRenderEverything = TRUE;
+            }
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            keyPressUp(RMOUSE_BUTTON);
+            keyPressUp(RMOUSE_DOUBLE);
+            mrAndroidCancelCameraDrag();
+            if (pEvent->type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+                keyClearAll();
+                keyBufferClear();
+            }
+            break;
+#endif
+        case SDL_EVENT_DID_ENTER_FOREGROUND:
             if (systemActive == FALSE)
             {                                               //we're being activated
                 if (utilPlayingIntro)
@@ -1735,9 +1760,8 @@ sdword HandleEvent (const SDL_Event* pEvent)
                     ActivateMe();
                 }
             }
-            else
-                return 0;
-        case SDL_APP_WILLENTERBACKGROUND:
+            break;
+        case SDL_EVENT_WILL_ENTER_BACKGROUND:
             if (systemActive == TRUE)
             {                                               //we're being deactivated
                 if (utilPlayingIntro)
@@ -1749,11 +1773,10 @@ sdword HandleEvent (const SDL_Event* pEvent)
                     DeactivateMe();
                 }
             }
-            else
-                return 0;                                   //per documentation
+            break; // per documentation
 
-        case SDL_KEYUP:                                     //keys up/down
-            switch (pEvent->key.keysym.sym)
+        case SDL_EVENT_KEY_UP:                                     //keys up/down
+            switch (pEvent->key.key)
             {
                 case SDLK_ESCAPE:
 #if 0	/* Bink */
@@ -1764,7 +1787,7 @@ sdword HandleEvent (const SDL_Event* pEvent)
                     else
 #endif
                     {
-                        keyPressUp(pEvent->key.keysym.scancode);
+                        keyPressUp(pEvent->key.scancode);
                     }
 #if MAIN_MOUSE_FREE
                 case SDLK_F11:                              //toggle clipped cursor
@@ -1774,7 +1797,7 @@ sdword HandleEvent (const SDL_Event* pEvent)
                     }
                     else
                     {
-                        keyPressUp(pEvent->key.keysym.scancode);
+                        keyPressUp(pEvent->key.scancode);
                     }
                     break;
 #endif
@@ -1790,27 +1813,26 @@ sdword HandleEvent (const SDL_Event* pEvent)
                     }
                     break;
                 default:
-                    keyPressUp(keyLanguageTranslate(pEvent->key.keysym.scancode));//keyPressUp(KeyMapFromWindows(wParam));
+                    keyPressUp(keyLanguageTranslate(pEvent->key.scancode));//keyPressUp(KeyMapFromWindows(wParam));
             }
-            return 0;
+            return;
 
-        case SDL_KEYDOWN:
-            /*
-            if (lParam & BIT30)
-            {                                               //if it's a repeating key
-                //keyRepeat(KeyMapFromWindows(wParam));
-                keyRepeat(keyLanguageTranslate(wParam));
+        case SDL_EVENT_KEY_DOWN:
+            if (pEvent->key.repeat != 0) //if it's a repeating key
+            {
+                keyRepeat(keyLanguageTranslate(pEvent->key.scancode));
             }
-            */
-            keyPressDown(keyLanguageTranslate(pEvent->key.keysym.scancode));
-            //keyPressDown(KeyMapFromWindows(wParam));
-            return 0;
+            else                         //else it's a freshly-pressed key
+            {
+                keyPressDown(keyLanguageTranslate(pEvent->key.scancode));
+            }
+            return;
 
-        case SDL_USEREVENT:
+        case SDL_EVENT_USER:
             CommandProcess(pEvent->user.code);
-            return 0;
+            return;
 
-        case SDL_MOUSEBUTTONDOWN:
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
             if (!mouseDisabled)
             {
                 Uint32 curr_time = SDL_GetTicks();
@@ -1864,17 +1886,17 @@ sdword HandleEvent (const SDL_Event* pEvent)
             }
             break;
 
-        case SDL_MOUSEWHEEL:
+        case SDL_EVENT_MOUSE_WHEEL:
             if (!mouseDisabled)
             {
-                if(pEvent->wheel.y > 0)
+                if(pEvent->wheel.y > 0.0f)
                     keyPressDown(FLYWHEEL_UP);
-                else if(pEvent->wheel.y < 0)
+                else if(pEvent->wheel.y == -1)
                     keyPressDown(FLYWHEEL_DOWN);
                 break;
             }
-
-        case SDL_MOUSEBUTTONUP:
+ 
+        case SDL_EVENT_MOUSE_BUTTON_UP:
             if (!mouseDisabled)
             {
                 switch (pEvent->button.button)
@@ -1896,11 +1918,11 @@ sdword HandleEvent (const SDL_Event* pEvent)
                 }
             }
             break;
-
+            
         // Currently written with use of SpaceNavigator in mind (since that's
         // what I've got). Needs to be rewritten to be a little more generic
         // using mappings of registered joystick axes to functionality.
-        case SDL_JOYAXISMOTION:
+        case SDL_EVENT_JOYSTICK_AXIS_MOTION:
             #define DEBUG_JOYSTICK_CAMERA            FALSE
             #define JOYSTICK_SENSITIVITY_THRESHOLD  (10 * SWORD_Max / 100)
 
@@ -1909,28 +1931,28 @@ sdword HandleEvent (const SDL_Event* pEvent)
             {
                 break;
             }
-
-            switch (pEvent->jaxis.axis)
+            
+            switch (pEvent->jaxis.axis) 
             {
                 // zoom: +ve multiplier = zoom out
-
-                case 1: // translation (+/-) forwards-backwards
+                
+                case 1: // translation (+/-) forwards-backwards 
                     // camJoyZoom = -1 * pEvent->jaxis.value;
                     break;
-
+                    
                 case 2: // translation (+/-) up-down
                     camJoyZoom = -1 * pEvent->jaxis.value;
                     break;
 
                 // declination: +ve multiplier = move toward north pole
-
+                
                 case 3: // pitch (+/-) back-forward  - declination
                     camJoyDeclination = +1 * pEvent->jaxis.value;
                     break;
 
                 // right ascension: +ve multiplier = anti clockwise about z-axis
 
-                case 0: // translation (+/-) left-right
+                case 0: // translation (+/-) left-right 
                     // camJoyRightAscension = -1 * pEvent->jaxis.value;
                     break;
 
@@ -1942,32 +1964,31 @@ sdword HandleEvent (const SDL_Event* pEvent)
                     camJoyRightAscension = -1 * pEvent->jaxis.value;
                     break;
 
-                default:
-                    break;
+                default: 
+                    break; 
             }
 
-#if DEBUG_JOYSTICK_CAMERA
+#if DEBUG_JOYSTICK_CAMERA            
             dbgMessagef("joystick: dec(%6d) asc(%6d) zoom(%6d)", camJoyDeclination, camJoyRightAscension, camJoyZoom);
 #endif
-            break;
-
-
-        case SDL_QUIT:
+            break; 
+    
+    
+        case SDL_EVENT_QUIT:
             if (mainActuallyQuit)
             {
                 SDL_Event e;
                 WindowsCleanup();
-                e.quit.type = SDL_QUIT;
+                e.type = SDL_EVENT_QUIT;
                 SDL_PushEvent(&e);
             }
             else
             {
                 mainActuallyQuit = TRUE;
             }
-            return 0;
+            return;
     }
 
-    return 0;
 } // WindowProc
 
 /*-----------------------------------------------------------------------------
@@ -1977,7 +1998,7 @@ sdword HandleEvent (const SDL_Event* pEvent)
     Outputs     :
     Return      : TRUE if successful, FALSE if not
 ----------------------------------------------------------------------------*/
-static bool InitWindow ()
+static bool32 InitWindow ()
 {
     unsigned int rinDevCRC;
 
@@ -2000,9 +2021,6 @@ static bool InitWindow ()
             mainWindowDepth  = MAIN_WindowDepth;
         }
     }
-
-    mainWidthAdd  = 0;
-    mainHeightAdd = 0;
 
     mainWindowTotalWidth  = MAIN_WindowWidth  + mainWidthAdd;
     mainWindowTotalHeight = MAIN_WindowHeight + mainHeightAdd;
@@ -2029,24 +2047,6 @@ static bool InitWindow ()
         mainRescaleMainWindow();
 
         opDeviceIndex = -1;
-
-        gDevcaps = gDevcaps2 = 0;
-    }
-    else
-    {
-        extern udword loadedDevcaps, loadedDevcaps2;
-        //successfully re-using previous device,
-        //re-use previous devcaps
-        gDevcaps = loadedDevcaps;
-        if (gDevcaps == 0xFFFFFFFF)
-        {
-            gDevcaps = 0;
-        }
-        gDevcaps2 = loadedDevcaps2;
-        if (gDevcaps2 == 0xFFFFFFFF)
-        {
-            gDevcaps2 = 0;
-        }
     }
 
     lodScaleFactor = 1.0f;
@@ -2083,120 +2083,13 @@ void mainCleanupAfterVideo(void)
     }
 }
 
-/*-----------------------------------------------------------------------------
-    Name        : WinMain
-    Description : Entry point to the game
-    Inputs      :
-        hInstance       - instance handle for application
-        hPrevInstance   - warning! does nothing under Win32!
-        commandLine     - un-tokenized command line string
-        nCmdShow        - run state (minimized etc.)
-    Outputs     :
-    Return      : Exit code (Windows provides an intelligible number)
-----------------------------------------------------------------------------*/
-/*
-int PASCAL WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
-                        LPSTR commandLine, int nCmdShow)
-*/
-
-void main_loop()
-{
-    SDL_Event e;
-    int event_res = 0;
-
-    //isoundstreamupdate_manual(NULL);
-
-    while (SDL_PollEvent(&e))
-    {
-        event_res = HandleEvent(&e);
-
-
-        //printf("Windowevent: %d\n", e.type);
-        if (e.type == SDL_WINDOWEVENT) {
-            if (e.window.event == SDL_WINDOWEVENT_RESIZED) {
-                //printf("Resolution change: %d %d\n", e.window.data1, e.window.data2);
-                if ((e.window.data1 > 320) && (e.window.data2 > 240))
-                {
-                    MAIN_WindowWidth = e.window.data1;
-                    MAIN_WindowHeight = e.window.data2;
-                    (void)utyChangeResolution(MAIN_WindowWidth, MAIN_WindowHeight, MAIN_WindowDepth);
-                }
-            }
-        }
-    }
-    utyTasksDispatch();                         //execute all tasks
-    isoundstreamupdate_manual(NULL);
-
-    if (opTimerActive)
-    {
-        if (taskTimeElapsed > (opTimerStart + opTimerLength))
-        {
-            opTimerExpired();
-        }
-    }
-
-}
-
-
-
-#ifdef __EMSCRIPTEN__
 int main (int argc, char* argv[])
 {
-        // create persistent storage
-        EM_ASM(
-            // Make a directory other than '/'
-            FS.mkdir('/home/web_user/.homeworld/');
-            FS.mkdir('/home/web_user/.homeworld/SavedGames/');
-            FS.mkdir('/home/web_user/.homeworldDownloadable/');
-            FS.mkdir('/home/web_user/.homeworldDownloadable/SavedGames/');
-            FS.mkdir('/assets/');
-
-            // Then mount with IDBFS type
-            FS.mount(IDBFS, {}, '/home/web_user/.homeworld/SavedGames/');
-            FS.mount(IDBFS, {}, '/home/web_user/.homeworldDownloadable/SavedGames/');
-            FS.mount(IDBFS, {}, '/assets/');
-
-            // create symlinks to assets
-            FS.symlink('/assets/Homeworld.big', 'Homeworld.big');
-            FS.symlink('/assets/HW_Comp.vce', 'HW_Comp.vce');
-            FS.symlink('/assets/HW_Music.wxd', 'HW_Music.wxd');
-
-            // Then sync
-            FS.syncfs(true, function (err) {
-                if (err) console.log("FS.syncfs error " + err);
-
-                // continue with main after filesystem is synced
-                Module._main_postinit(0, 0);
-            });
-
-        );
-}
-
-int EMSCRIPTEN_KEEPALIVE main_postinit(int argc, char* argv[]) {
-  // file system sync is now complete
-  // continue on
-
-#else
-int main (int argc, char* argv[])
-{
-#endif
-
-  static char *errorString = NULL;
-
-#ifdef _MACOSX
-  //set working directory to load resources (.bigs etc)
-  //On OSX we use Resources in App bundle.
-  char resourcesdir[PATH_MAX];
-  strncpy(resourcesdir,argv[0],strlen(argv[0])-15);
-  strcat(resourcesdir,"Resources");
-  chdir(resourcesdir);
-#endif //_MACOSX
+    static char* errorString = NULL;
 #ifdef _WIN32
     static HANDLE hMapping;
 #endif
-    static bool preInit;
-    SDL_Event e;
-    int event_res = 0;
+    static bool32 preInit;
 
 #ifdef _WIN32
     //check to see if a copy of the program already running and just exit if so.
@@ -2228,6 +2121,37 @@ int main (int argc, char* argv[])
     }
 #endif  /* Support for other platforms? */
 
+    // SDL3 manages audio resampling through the audio stream/device format.
+
+#ifdef _WIN32
+    // The settings path must be known before loading Homeworld.cfg. The full
+    // command-line parser runs after loading saved settings so that video mode
+    // overrides (/window, /fullscreen, /1024, etc.) still take precedence.
+    // Honor the explicit /settingspath here as well, otherwise startup reads
+    // a different config file from the one used to save the selected mode.
+    {
+        int arg;
+        for (arg = 1; arg + 1 < argc; arg++)
+        {
+            if (!strcasecmp(argv[arg], "/settingspath") ||
+                !strcasecmp(argv[arg], "-settingspath"))
+            {
+                fileUserSettingsPathSet(argv[arg + 1]);
+            }
+        }
+    }
+#endif
+
+#ifdef __ANDROID__
+    const char *settings = SDL_GetAndroidInternalStoragePath();
+    if (argc != 2 || !settings || setenv("HW_Data", argv[1], 1) != 0) {
+        SDL_Log("Could not initialize Android game data and settings paths");
+        return ERR_ErrorStart;
+    }
+    fileUserSettingsPathSet((char *)settings);
+    argc = 1;  /* The data directory is supplied by GameActivity, not the game CLI. */
+#endif
+
     //load in options from the options file
     utyOptionsFileRead();
 
@@ -2243,6 +2167,17 @@ int main (int argc, char* argv[])
     if (ProcessCommandLine(argc, argv) != OKAY)
     {
         return 0;
+    }
+
+#ifdef __ANDROID__
+    fullScreen = TRUE;
+    enableAVI = FALSE;
+#endif
+
+    // set everything back to original behaviour
+    if (vanillaMode)
+    {
+        UNIVERSE_UPDATE_RATE_SHIFT = 0;
     }
 
     if (selectedRES)
@@ -2265,7 +2200,7 @@ int main (int argc, char* argv[])
 #ifdef _WIN32
         if (DebugWindow)
         {
-            dbwClose();
+            //dbwClose();
         }
 #endif
         preInit = TRUE;
@@ -2277,9 +2212,9 @@ int main (int argc, char* argv[])
         if (DebugWindow)
         {
             /* If porting this back to Windows, you'll need to get a hold of
-               values for these (hWnd is in the SDL_SysWMinfo structure, hInst
-               would need to be acquired through Windows API calls). */
-            dbwStart((udword)ghInstance, (udword)ghMainWindow);
+               values for these (hWnd and hInst would need to be acquired through
+               Windows API calls). */
+            //dbwStart((udword)ghInstance, (udword)ghMainWindow);
             utySet(SSA_DebugWindow);
         }
 #endif
@@ -2319,71 +2254,52 @@ int main (int argc, char* argv[])
         }
     }
 
-    if (errorString == NULL)
-    {
+    if (errorString == NULL) {
         preInit = FALSE;
 
-        #ifdef __EMSCRIPTEN__
-            // 0 fps means to use requestAnimationFrame; non-0 means to use setTimeout.
-            emscripten_set_main_loop(main_loop, 0, 1);
-        #else
-            bool breakMainLoop = FALSE;
-            while (TRUE)
-            {
-                // Give sound a break :)
-                SDL_Delay(0);
 
-                while (SDL_PollEvent(&e))
-                {
-                    event_res = HandleEvent(&e);
+        bool32 breakMainLoop = FALSE;
 
-                    if (e.type == SDL_WINDOWEVENT) {
-                        if (e.window.event == SDL_WINDOWEVENT_RESIZED) {
-                            //printf("Resolution change: %d %d\n", e.window.data1, e.window.data2);
-                            if ((e.window.data1 > 320) && (e.window.data2 > 240))
-                            {
-                                MAIN_WindowWidth = e.window.data1;
-                                MAIN_WindowHeight = e.window.data2;
-                                (void)utyChangeResolution(MAIN_WindowWidth, MAIN_WindowHeight, MAIN_WindowDepth);
-                            }
-                        }
-                    }
+        while (TRUE) {
+            // Give sound a break :)
+            SDL_Delay(0);
 
-                    if (e.type == SDL_QUIT) {
-                        breakMainLoop = TRUE;
-                        break;
-                    }
-                }
-                if (breakMainLoop) break;
+            SDL_Event event;
+            while (SDL_PollEvent(&event)) {
+                HandleEvent(&event);
 
-                utyTasksDispatch();                         //execute all tasks
-                isoundstreamupdate_manual(NULL);
-
-                if (opTimerActive)
-                {
-                    if (taskTimeElapsed > (opTimerStart + opTimerLength))
-                    {
-                        opTimerExpired();
-                    }
+                if (event.type == SDL_EVENT_QUIT) {
+                    breakMainLoop = TRUE;
+                    break;
                 }
             }
-        #endif
-    }
-    else
-    {                                                       //some error on startup, either from preInit or Init()
-        if (preInit)
-        {
+            if (breakMainLoop) break;
+
+            utyTasksDispatch(); // execute all tasks
+
+            if (opTimerActive) {
+                if (taskTimeElapsed > (opTimerStart + opTimerLength)) {
+                    opTimerExpired();
+                }
+            }
+        }
+    } else { // some error on startup, either from preInit or Init()
+        if (preInit) {
             (void)utyGameSystemsPreShutdown();
         }
+#ifdef __ANDROID__
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s", errorString);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Hiigara", errorString, NULL);
+#endif
         fprintf(stderr, "%s\n", errorString);
         return ERR_ErrorStart;
     }
 
     /* Stay clean and fresh... */
-    if (SDL_WasInit(SDL_INIT_EVERYTHING))
+    if (SDL_WasInit(0))
     {
         SDL_Quit();
     }
 
-    return event_res;
-} /* WinMain */
+    return 0;
+}

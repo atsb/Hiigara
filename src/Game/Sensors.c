@@ -23,7 +23,6 @@
 #include "CommandDefs.h"
 #include "CommandWrap.h"
 #include "Debug.h"
-#include "devstats.h"
 #include "FastMath.h"
 #include "font.h"
 #include "glinc.h"
@@ -65,6 +64,7 @@
 #include "Universe.h"
 #include "UnivUpdate.h"
 #include "utility.h"
+#include "ui_scale.h"
 #include "Vector.h"
 
 #if defined _MSC_VER
@@ -86,7 +86,7 @@ void smToggleSensorsLevel(void);
     Data:
 =============================================================================*/
 //set this to TRUE if you want it to be the Fleet Intel version of the SM
-bool smFleetIntel = FALSE;
+bool32 smFleetIntel = FALSE;
 
 //toggles for what to display
 Camera smCamera;
@@ -95,14 +95,12 @@ Camera smTempCamera;
 sdword smTacticalOverlay = FALSE;
 sdword smResources = TRUE;
 sdword smNonResources = TRUE;
-bool smFocusOnMothershipOnClose = FALSE;
+bool32 smFocusOnMothershipOnClose = FALSE;
 
 //arrays of stars for quick star rendering
 extern ubyte* stararray;
 
 extern color HorseRaceDropoutColor;
-
-extern udword gDevcaps2;
 
 //region handle for the sensors manager viewport
 regionhandle smViewportRegion;
@@ -144,9 +142,9 @@ real32 smFOW_DustGasK4;
 real32 smFOWBlobUpdateTime = SM_FOWBlobUpdateTime;
 
 //global flag which says the sensors manager is active
-bool smSensorsActive = FALSE;
+bool32 smSensorsActive = FALSE;
 
-bool smSensorsDisable = FALSE;
+bool32 smSensorsDisable = FALSE;
 
 //for updating blobs
 sdword smRenderCount;
@@ -176,8 +174,8 @@ rectangle smSelectionRect;
 blob *closestBlob = NULL;
 blob *probeBlob = NULL;
 //for enabling 'ghost mode' after a player dies
-bool smGhostMode = FALSE;
-bool ioSaveState;
+bool32 smGhostMode = FALSE;
+bool32 ioSaveState;
 
 //option for fuzzy sensors blobs
 sdword smFuzzyBlobs = TRUE;
@@ -191,7 +189,7 @@ color smCurrentWorldPlaneColor;
 real32 smCurrentCameraDistance;
 
 //switch for 'instant' transitions to sensors manager
-bool smInstantTransition = FALSE;
+bool32 smInstantTransition = FALSE;
 real32 smCurrentZoomLength;
 real32 smCurrentMainViewZoomLength;
 
@@ -202,7 +200,7 @@ sdword smTickTextIndex;
 //for panning the world plane about whilley-nilley
 vector smCameraLookatPoint = {0.0f, 0.0f, 0.0f};
 vector smCameraLookVelocity = {0.0f, 0.0f, 0.0f};
-bool smCentreWorldPlane = FALSE;
+bool32 smCentreWorldPlane = FALSE;
 
 //info for sorting the blobs
 blob **smBlobSortList = NULL;
@@ -221,7 +219,7 @@ typedef struct
     vector location;
     color  color;
     real32 fade;
-    bool   ping;
+    bool32   ping;
 } weirdStruct;
 
 static weirdStruct smWeird[NUM_WEIRD_POINTS];
@@ -515,7 +513,7 @@ scriptEntry smTweaks[] =
     { "FOW_DustGasK3",              scriptSetReal32CB, &smFOW_DustGasK3 },
     { "FOW_DustGasK4",              scriptSetReal32CB, &smFOW_DustGasK4 },
     { "smFOWBlobUpdateTime",        scriptSetReal32CB, &smFOWBlobUpdateTime },
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -573,7 +571,7 @@ ticklod smTickMarkInfo[SM_NumberTickMarkSpacings] =
 ----------------------------------------------------------------------------*/
 static real32 smTickFactorX[4] = {0.0f, 1.0f, 0.0f, -1.0f};
 static real32 smTickFactorY[4] = {1.0f, 0.0f, -1.0f, 0.0f};
-void smWorldPlaneDraw(vector *centre, bool bDrawSpokes, color c)
+void smWorldPlaneDraw(vector *centre, bool32 bDrawSpokes, color c)
 {
     real32 radius = smCamera.distance * smWorldPlaneDistanceFactor;
     real32 tickExtent = radius * smTickExtentFactor;
@@ -661,7 +659,7 @@ void makeShipsNotBeDisabled(SelectCommand *selection)
     sdword i;
     for(i=0;i<selection->numShips;i++)
     {
-        if(selection->ShipPtr[0]->flags & SOF_Disabled)
+        if(selection->ShipPtr[0]->header.flags & SOF_Disabled)
         {
             selection->numShips--;
             selection->ShipPtr[i] = selection->ShipPtr[selection->numShips];
@@ -687,7 +685,7 @@ void smHorizonLineDraw(void *voidCam, hmatrix *modelView, hmatrix *projection, r
     real32 x, y, radius;
     vector startPoint, horizPoint, endPoint;
     real32 angle, degAngle;
-    bool isEnabled = FALSE;
+    bool32 isEnabled = FALSE;
     sdword nPrintfed;
     fonthandle oldFont = fontCurrentGet();
 //    distance = smCurrentCameraDistance; //!!!
@@ -821,8 +819,7 @@ void smBlobDrawClear(Camera *camera, blob *thisBlob, hmatrix *modelView, hmatrix
     color c = colBlack;
     lod *level;
     hmatrix coordMatrixForGL;
-    ShipStaticInfo *shipStaticInfo;
-    bool bFlashOn;
+    bool32 bFlashOn;
     SpaceObjSelection *blobObjects = thisBlob->blobObjects;
     real32 radius;
     hvector objectPos, cameraSpace, screenSpace;
@@ -860,77 +857,77 @@ void smBlobDrawClear(Camera *camera, blob *thisBlob, hmatrix *modelView, hmatrix
     {
         obj = *objPtr;
 //#ifdef DEBUG_COLLBLOBS
-        if (obj->flags & SOF_Targetable)
+        if (obj->header.flags & SOF_Targetable)
 //#endif
         {
             selCircleCompute(modelView, projection, (SpaceObjRotImpTarg *)obj);//compute selection circle
         }
-        switch (obj->objtype)
+        switch (obj->header.objtype)
         {
-            case OBJ_ShipType:
+            case OBJ_ShipType: {
+                Ship* ship = (Ship*)obj;
                 if (smNonResources == FALSE)
                 {
                     break;
                 }
-                if (bitTest(((Ship *)obj)->flags, SOF_Hide))
+                if (bitTest(ship->header.flags, SOF_Hide))
                 {                                           //don't show hidden ships
                     break;
                 }
                 if (smTacticalOverlay)
                 {
-                    if (((Ship *)obj)->playerowner == universe.curPlayerPtr &&
-                        bitTest(smShipTypeRenderFlags[((Ship *)obj)->shiptype], SM_TO))
+                    if (ship->playerowner == universe.curPlayerPtr &&
+                        bitTest(smShipTypeRenderFlags[ship->shiptype], SM_TO))
                     {
                         if (nShipTOs < SM_NumberTOs)
                         {
-                            shipTO[nShipTOs].x = ((Ship *)obj)->collInfo.selCircleX;
-                            shipTO[nShipTOs].y = ((Ship *)obj)->collInfo.selCircleY;
-                            shipTO[nShipTOs].radius = ((Ship *)obj)->collInfo.selCircleRadius;
+                            shipTO[nShipTOs].x = ship->impactable.collInfo.selCircleX;
+                            shipTO[nShipTOs].y = ship->impactable.collInfo.selCircleY;
+                            shipTO[nShipTOs].radius = ship->impactable.collInfo.selCircleRadius;
                             shipTO[nShipTOs].c = colRGB(colRed(c)/TO_IconColorFade, colGreen(c)/TO_IconColorFade, colBlue(c)/TO_IconColorFade);
-                            shipTO[nShipTOs].shipClass = ((Ship *)obj)->staticinfo->shipclass;
+                            shipTO[nShipTOs].shipClass = ship->staticinfo->shipclass;
                             nShipTOs++;
                         }
                     }
-                    if(((Ship *)obj)->playerowner == universe.curPlayerPtr)
+                    if(ship->playerowner == universe.curPlayerPtr)
                     {
-                        if(((Ship *)obj)->shiptype == GravWellGenerator)
+                        if(ship->shiptype == GravWellGenerator)
                         {
-                            if (((GravWellGeneratorSpec *)((Ship *)obj)->ShipSpecifics)->GravFieldOn)
+                            if (((GravWellGeneratorSpec *)ship->ShipSpecifics)->GravFieldOn)
                             {
-                                toFieldSphereDraw(((Ship *)obj),((GravWellGeneratorStatics *) ((ShipStaticInfo *)(((Ship *)obj)->staticinfo))->custstatinfo)->GravWellRadius, 1.0f, TW_CLOAKGENERATOR_SPHERE_COLOUR);
+                                toFieldSphereDraw(ship,((GravWellGeneratorStatics *) ((ShipStaticInfo *)(ship->staticinfo))->custstatinfo)->GravWellRadius, 1.0f, TW_GRAVWELL_SPHERE_COLOUR);
                             }
                         }
                     }
                 }
-                if (bitTest(smShipTypeRenderFlags[((Ship *)obj)->shiptype], SM_Mesh))
+                if (bitTest(smShipTypeRenderFlags[ship->shiptype], SM_Mesh))
                 {                                           //if it's a ship type to render as a mesh
                     level = lodLevelGet((void *)obj, &camera->eyeposition, &obj->posinfo.position);
                     if ((level->flags & LM_LODType) == LT_Mesh)
                     {
-                        if (!(bFlashOn && (((Ship *)obj)->flags & SOF_Selected)))
+                        if (!(bFlashOn && (ship->header.flags & SOF_Selected)))
                         {
-                            if(!bitTest(obj->flags,SOF_Cloaked) || ((Ship *)obj)->playerowner == universe.curPlayerPtr)
+                            if(!bitTest(ship->header.flags,SOF_Cloaked) || ship->playerowner == universe.curPlayerPtr)
                             {       //if ship isn't cloaked, draw, or if ship is players, draw
                                 glPushMatrix();
-                                shipStaticInfo = (ShipStaticInfo *)obj->staticinfo;
-                                hmatMakeHMatFromMat(&coordMatrixForGL,&((SpaceObjRot *)obj)->rotinfo.coordsys);
+                                hmatMakeHMatFromMat(&coordMatrixForGL,&ship->rotatable.rotinfo.coordsys);
                                 hmatPutVectIntoHMatrixCol4(obj->posinfo.position,coordMatrixForGL);
                                 glMultMatrixf((float *)&coordMatrixForGL);//ship's rotation matrix
                                 rndLightingEnable(TRUE);
                                 shPushLightMatrix(&coordMatrixForGL);
-                                i = ((Ship *)obj)->colorScheme;
+                                i = ship->colorScheme;
 
                                 if (rndShipVisible(obj, camera))
                                 {
-                                    bool wireOn;
+                                    bool32 wireOn;
                                     extern bool8 g_WireframeHack;
 
                                     wireOn = g_WireframeHack;
                                     g_WireframeHack = FALSE;
-                                    if (((Ship *)obj)->bindings != NULL)
+                                    if (ship->bindings != NULL)
                                     {
-                                        meshRenderShipHierarchy(((Ship *)obj)->bindings,
-                                                ((Ship *)obj)->currentLOD,
+                                        meshRenderShipHierarchy(ship->bindings,
+                                                ship->obj.currentLOD,
                                                 (meshdata *)level->pData, i);
                                     }
                                     else
@@ -953,12 +950,12 @@ void smBlobDrawClear(Camera *camera, blob *thisBlob, hmatrix *modelView, hmatrix
                         goto justRenderAsDot;
                     }
                 }                                           //else draw it as a pixel
-                else if ( (!bitTest(obj->flags,SOF_Cloaked) || allianceIsShipAlly((Ship *)obj, universe.curPlayerPtr)) &&
+                else if ( (!bitTest(obj->header.flags,SOF_Cloaked) || allianceIsShipAlly((Ship *)obj, universe.curPlayerPtr)) &&
                           ((obj->attributes & ATTRIBUTES_SMColorField) != ATTRIBUTES_SMColorInvisible) )
                 {       //if ship isn't cloaked, draw, or if ship is players, draw
 justRenderAsDot:
 #if TO_STANDARD_COLORS
-                    if (((Ship *)obj)->playerowner == universe.curPlayerPtr)
+                    if (ship->playerowner == universe.curPlayerPtr)
                     {
                         c = teFriendlyColor;
                     }
@@ -982,26 +979,26 @@ justRenderAsDot:
                         }
                     }
 #else //SM_STANDARD_COLORS
-                    c = teColorSchemes[((Ship *)obj)->colorScheme].tacticalColor;
+                    c = teColorSchemes[ship->colorScheme].tacticalColor;
 #endif //SM_STANDARD_COLORS
                     if (smTacticalOverlay)
                     {
-                        if (((Ship *)obj)->playerowner == universe.curPlayerPtr &&
-                            bitTest(smShipTypeRenderFlags[((Ship *)obj)->shiptype], SM_TO))
-                        //if (((Ship *)obj)->shiptype == ResourceCollector)
+                        if (ship->playerowner == universe.curPlayerPtr &&
+                            bitTest(smShipTypeRenderFlags[ship->shiptype], SM_TO))
+                        //if (ship->shiptype == ResourceCollector)
                         {
                             if (nShipTOs < SM_NumberTOs)
                             {
-                                shipTO[nShipTOs].x = ((Ship *)obj)->collInfo.selCircleX;
-                                shipTO[nShipTOs].y = ((Ship *)obj)->collInfo.selCircleY;
-                                shipTO[nShipTOs].radius = ((Ship *)obj)->collInfo.selCircleRadius;
+                                shipTO[nShipTOs].x = ship->impactable.collInfo.selCircleX;
+                                shipTO[nShipTOs].y = ship->impactable.collInfo.selCircleY;
+                                shipTO[nShipTOs].radius = ship->impactable.collInfo.selCircleRadius;
                                 shipTO[nShipTOs].c = colRGB(colRed(c)/TO_IconColorFade, colGreen(c)/TO_IconColorFade, colBlue(c)/TO_IconColorFade);
-                                shipTO[nShipTOs].shipClass = ((Ship *)obj)->staticinfo->shipclass;
+                                shipTO[nShipTOs].shipClass = ship->staticinfo->shipclass;
                                 nShipTOs++;
                             }
                         }
                     }
-                    if (((Ship *)obj)->flags & SOF_Selected)
+                    if (ship->header.flags & SOF_Selected)
                     {
                         if (bFlashOn)
                         {
@@ -1009,7 +1006,7 @@ justRenderAsDot:
                         }
                     }
 
-//                    if ((((Ship *)obj)->playerowner->playerIndex == universe.curPlayerIndex))
+//                    if ((ship->playerowner->playerIndex == universe.curPlayerIndex))
 //                    {                                       //enable double-size points
                         pointSize = 2.0f;
 //                        //glPointSize(2.0f);
@@ -1020,11 +1017,11 @@ justRenderAsDot:
 //                        //glPointSize(1.0f);
 //                    }
                     rndTextureEnable(FALSE);
-                    if ((!smBigPoints) && pointSize != 1.0f && ((Ship *)obj)->collInfo.selCircleRadius > 0.0f)
+                    if ((!smBigPoints) && pointSize != 1.0f && ship->impactable.collInfo.selCircleRadius > 0.0f)
                     {
                         dbgAssertOrIgnore(nBigDots < SM_NumberBigDots);
-                        bigDot[nBigDots].x = ((Ship *)obj)->collInfo.selCircleX;
-                        bigDot[nBigDots].y = ((Ship *)obj)->collInfo.selCircleY;
+                        bigDot[nBigDots].x = ship->impactable.collInfo.selCircleX;
+                        bigDot[nBigDots].y = ship->impactable.collInfo.selCircleY;
                         bigDot[nBigDots].c = c;
                         nBigDots++;
                     }
@@ -1035,13 +1032,13 @@ justRenderAsDot:
                         glPointSize(1.0f);
                     }
                 }
-                break;
+            } break;
             case OBJ_AsteroidType:
                 if (smResources == FALSE)
                 {
                     break;
                 }
-                radius = obj->staticinfo->staticheader.staticCollInfo.collspheresize;
+                radius = obj->staticinfo->staticCollInfo.collspheresize;
 
                 if (radius > SM_LargeResourceSize)
                 {
@@ -1052,13 +1049,14 @@ justRenderAsDot:
 #if TO_STANDARD_COLORS
                 c = teResourceColor;
 #else
-                c = obj->staticinfo->staticheader.LOD->pointColor;
+                c = obj->staticinfo->LOD->pointColor;
 #endif
-                if ((!smBigPoints) && pointSize != 1.0f && ((Ship *)obj)->collInfo.selCircleRadius > 0.0f)
+                Asteroid* asteroid = (Asteroid*)obj;
+                if ((!smBigPoints) && pointSize != 1.0f && asteroid->impactable.collInfo.selCircleRadius > 0.0f)
                 {
                     dbgAssertOrIgnore(nBigDots < SM_NumberBigDots);
-                    bigDot[nBigDots].x = ((Ship *)obj)->collInfo.selCircleX;
-                    bigDot[nBigDots].y = ((Ship *)obj)->collInfo.selCircleY;
+                    bigDot[nBigDots].x = asteroid->impactable.collInfo.selCircleX;
+                    bigDot[nBigDots].y = asteroid->impactable.collInfo.selCircleY;
                     bigDot[nBigDots].c = c;
                     nBigDots++;
                 }
@@ -1079,7 +1077,7 @@ justRenderAsDot:
                 }
                 memcpy(&objectPos, &obj->posinfo.position, sizeof(vector));
                 objectPos.w = 1.0f;
-//                c = obj->staticinfo->staticheader.LOD->pointColor;
+//                c = obj->staticinfo->common.LOD->pointColor;
 //                c = colWhite;
                 hmatMultiplyHMatByHVec(&cameraSpace, modelView, &objectPos);//in camera space
                 hmatMultiplyHMatByHVec(&screenSpace, projection, &cameraSpace);//in screen space
@@ -1090,36 +1088,36 @@ justRenderAsDot:
 #if TO_STANDARD_COLORS
                     smBlurryArray[smBlurryIndex].c = teResourceColor;
 #else
-                    smBlurryArray[smBlurryIndex].c = obj->staticinfo->staticheader.LOD->pointColor;
+                    smBlurryArray[smBlurryIndex].c = obj->staticinfo->common.LOD->pointColor;
 #endif
                     smBlurryArray[smBlurryIndex].x = primGLToScreenX(screenSpace.x / screenSpace.w);
                     smBlurryArray[smBlurryIndex].y = primGLToScreenY(screenSpace.y / screenSpace.w);
                     smBlurryIndex++;
                 }
                 break;
-            case OBJ_DerelictType:
-                if (((Derelict *)obj)->derelicttype == HyperspaceGate)
+            case OBJ_DerelictType: {
+                Derelict* derelict = (Derelict*)obj;
+                if (derelict->derelicttype == HyperspaceGate)
                 {
                     goto renderDerelictAsDot;
                 }
                 level = lodLevelGet((void *)obj, &camera->eyeposition, &obj->posinfo.position);
-                if (bitTest(smDerelictTypeMesh[((Derelict *)obj)->derelicttype], SM_Mesh) && (level->flags & LM_LODType) == LT_Mesh)
+                if (bitTest(smDerelictTypeMesh[derelict->derelicttype], SM_Mesh) && (level->flags & LM_LODType) == LT_Mesh)
                 {
-                    if ( (!bitTest(obj->flags,SOF_Cloaked)) &&
+                    if ( (!bitTest(obj->header.flags,SOF_Cloaked)) &&
                          ((obj->attributes & ATTRIBUTES_SMColorField) != ATTRIBUTES_SMColorInvisible) )
                     {       //if it isn't cloaked, draw
                         glPushMatrix();
-                        shipStaticInfo = (ShipStaticInfo *)obj->staticinfo;
-                        hmatMakeHMatFromMat(&coordMatrixForGL,&((SpaceObjRot *)obj)->rotinfo.coordsys);
+                        hmatMakeHMatFromMat(&coordMatrixForGL,&derelict->rotatable.rotinfo.coordsys);
                         hmatPutVectIntoHMatrixCol4(obj->posinfo.position,coordMatrixForGL);
                         glMultMatrixf((float *)&coordMatrixForGL);//ship's rotation matrix
                         rndLightingEnable(TRUE);
                         shPushLightMatrix(&coordMatrixForGL);
-                        i = ((Derelict *)obj)->colorScheme;
+                        i = derelict->colorScheme;
 
                         if (rndShipVisible(obj, camera))
                         {
-                            bool wireOn;
+                            bool32 wireOn;
                             extern bool8 g_WireframeHack;
 
                             wireOn = g_WireframeHack;
@@ -1141,9 +1139,9 @@ renderDerelictAsDot:
 #if TO_STANDARD_COLORS
                         c = teNeutralColor;
 #else
-                        c = obj->staticinfo->staticheader.LOD->pointColor;
+                        c = obj->staticinfo->common.LOD->pointColor;
 #endif
-                    if (singlePlayerGame && (((Derelict *)obj)->derelicttype == PrisonShipOld))
+                    if (singlePlayerGame && (derelict->derelicttype == PrisonShipOld))
                     {
                         c = teFriendlyColor;
                     }
@@ -1151,7 +1149,7 @@ renderDerelictAsDot:
                     rndTextureEnable(FALSE);
                     primPoint3(&obj->posinfo.position,c);   //everything is rendered as a point
                 }
-                break;
+            } break;
 
             default:
                 break;
@@ -1204,7 +1202,7 @@ renderDerelictAsDot:
             {
                 radius = max(shipTO[index].radius, smTORadius);
                 col = shipTO[index].c;
-                primLineLoopStart2(1.3f, col);
+                primLineLoopStart2(1, col);
 
                 for (i = icon->nPoints - 1; i >= 0; i--)
                 {
@@ -1333,11 +1331,10 @@ void smSensorWeirdnessDraw(hmatrix *modelView, hmatrix *projection)
         smwGeneratePing(smWeird[j].location);
     }
 
-
     primModeSet2();
-    //    rndGLStateLog("RocksAreBig");
     for (i=0;i<num_points;i++)
     {
+        // Reimplement the weirdness
         transSingleTotalTransform(&tempvec, modelView, projection, &smWeird[i].location);
         rect.x0 = primGLToScreenX(tempvec.x);
         rect.y0 = primGLToScreenY(tempvec.y);
@@ -1377,16 +1374,16 @@ void smSensorWeirdnessInit(void)
     Outputs     :
     Return      : TRUE if it's an enemy ship or a foggy resource
 ----------------------------------------------------------------------------*/
-bool smEnemyFogOfWarBlobCallback(blob *superBlob, SpaceObj *obj)
+bool32 smEnemyFogOfWarBlobCallback(blob *superBlob, SpaceObj *obj)
 {
-    switch (obj->objtype)
+    switch (obj->header.objtype)
     {
         case OBJ_ShipType:                                  //make sure it's an enemy ship
             if (allianceIsShipAlly((Ship *)obj,universe.curPlayerPtr))
             {                                               //if this is an allied ship (alliance formed while in SM)
                 return(FALSE);
             }
-            if (((Ship *)obj)->flags & (SOF_Hide | SOF_Cloaked))
+            if (obj->header.flags & (SOF_Hide | SOF_Cloaked))
             {                                               //don't show hidden or cloaked ships
                 return(FALSE);
             }
@@ -1497,17 +1494,18 @@ void smBlobDrawCloudy(Camera *camera, blob *thisBlob, hmatrix *modelView, hmatri
 #endif
         c = teHostileColor;
         dbgAssertOrIgnore(nBigDots < SM_NumberBigDots);
-//        bigDot[nBigDots].x = ((Ship *)obj)->collInfo->selCircleX;
-//        bigDot[nBigDots].y = ((Ship *)obj)->collInfo->selCircleY;
+//        bigDot[nBigDots].x = ((Ship *)obj)->impactable.collInfo->selCircleX;
+//        bigDot[nBigDots].y = ((Ship *)obj)->impactable.collInfo->selCircleY;
         selCircleComputeGeneral(modelView, projection, &subBlob->centre, 1.0f, &screenX, &screenY, &radius);
         for (index = subBlob->blobObjects->numSpaceObjs - 1; index >= 0 ; index--)
         {                                                   //all ships in sub-blob get selection circle of sub-blob
             obj = subBlob->blobObjects->SpaceObjPtr[index];
-            if (obj->objtype == OBJ_ShipType)
+            if (obj->header.objtype == OBJ_ShipType)
             {
-                ((Ship *)obj)->collInfo.selCircleX = screenX;
-                ((Ship *)obj)->collInfo.selCircleY = screenY;
-                ((Ship *)obj)->collInfo.selCircleRadius = radius;
+                Ship* ship = (Ship*)obj;
+                ship->impactable.collInfo.selCircleX = screenX;
+                ship->impactable.collInfo.selCircleY = screenY;
+                ship->impactable.collInfo.selCircleRadius = radius;
             }
         }
         if ((!smBigPoints) && radius > 0.0f)
@@ -1528,15 +1526,15 @@ void smBlobDrawCloudy(Camera *camera, blob *thisBlob, hmatrix *modelView, hmatri
     {
         obj = *objPtr;
 //#ifdef DEBUG_COLLBLOBS
-        if (obj->flags & SOF_Targetable)
+        if (obj->header.flags & SOF_Targetable)
 //#endif
         {
             selCircleCompute(modelView, projection, (SpaceObjRotImpTarg *)obj);//compute selection circle
         }
-        switch (obj->objtype)
+        switch (obj->header.objtype)
         {
             case OBJ_ShipType:
-                if (((obj->flags & (SOF_Cloaked | SOF_Hide))) ||  //if hidden or cloaked
+                if (((obj->header.flags & (SOF_Cloaked | SOF_Hide))) ||  //if hidden or cloaked
                     ((obj->attributes & ATTRIBUTES_SMColorField) == ATTRIBUTES_SMColorInvisible))
                 {
                     thisBlob->nHiddenShips++;
@@ -1559,7 +1557,7 @@ void smBlobDrawCloudy(Camera *camera, blob *thisBlob, hmatrix *modelView, hmatri
 #if TO_STANDARD_COLORS
                     smBlurryArray[smBlurryIndex].c = teResourceColor;
 #else
-                    smBlurryArray[smBlurryIndex].c = obj->staticinfo->staticheader.LOD->pointColor;
+                    smBlurryArray[smBlurryIndex].c = obj->staticinfo->common.LOD->pointColor;
 #endif
                     smBlurryArray[smBlurryIndex].x = primGLToScreenX(screenSpace.x / screenSpace.w);
                     smBlurryArray[smBlurryIndex].y = primGLToScreenY(screenSpace.y / screenSpace.w);
@@ -1570,9 +1568,9 @@ void smBlobDrawCloudy(Camera *camera, blob *thisBlob, hmatrix *modelView, hmatri
 #if TO_STANDARD_COLORS
                 c = teResourceColor;
 #else
-                c = obj->staticinfo->staticheader.LOD->pointColor;
+                c = obj->staticinfo->common.LOD->pointColor;
 #endif
-                radius = obj->staticinfo->staticheader.staticCollInfo.collspheresize;
+                radius = obj->staticinfo->staticCollInfo.collspheresize;
 
                 if (radius > SM_LargeResourceSize)
                 {
@@ -1582,11 +1580,12 @@ void smBlobDrawCloudy(Camera *camera, blob *thisBlob, hmatrix *modelView, hmatri
                 {
                     pointSize = 1.0f;
                 }
-                if ((!smBigPoints) && pointSize != 1.0f && ((Ship *)obj)->collInfo.selCircleRadius > 0.0f)
+                Asteroid* asteroid = (Asteroid*)obj;
+                if ((!smBigPoints) && pointSize != 1.0f && asteroid->impactable.collInfo.selCircleRadius > 0.0f)
                 {
                     dbgAssertOrIgnore(nBigDots < SM_NumberBigDots);
-                    bigDot[nBigDots].x = ((Ship *)obj)->collInfo.selCircleX;
-                    bigDot[nBigDots].y = ((Ship *)obj)->collInfo.selCircleY;
+                    bigDot[nBigDots].x = asteroid->impactable.collInfo.selCircleX;
+                    bigDot[nBigDots].y = asteroid->impactable.collInfo.selCircleY;
                     bigDot[nBigDots].c = c;
                     nBigDots++;
                 }
@@ -1597,19 +1596,20 @@ void smBlobDrawCloudy(Camera *camera, blob *thisBlob, hmatrix *modelView, hmatri
                     glPointSize(1.0f);
                 }
                 break;
-            case OBJ_DerelictType:
-                if (((Derelict *)obj)->derelicttype == Crate)
+            case OBJ_DerelictType: {
+                Derelict* derelict = (Derelict*)obj;
+                if (derelict->derelicttype == Crate)
                 {                                           //crates are draw as grey dots
                     c = teCrateColor;
                 }
-                else if ((((Derelict *)obj)->derelicttype == PrisonShipOld) &&
+                else if ((derelict->derelicttype == PrisonShipOld) &&
                          spGetCurrentMission() == MISSION_8_THE_CATHEDRAL_OF_KADESH)
                 {   //!!!  Single Player game mission specific Code
                     //In Mission 8, the PrisonShipOld derelict shows up
                     //as a friendly ship
                     dbgAssertOrIgnore(nBigDots < SM_NumberBigDots);
-                    bigDot[nBigDots].x = ((Derelict *)obj)->collInfo.selCircleX;
-                    bigDot[nBigDots].y = ((Derelict *)obj)->collInfo.selCircleY;
+                    bigDot[nBigDots].x = derelict->impactable.collInfo.selCircleX;
+                    bigDot[nBigDots].y = derelict->impactable.collInfo.selCircleY;
                     bigDot[nBigDots].c = teFriendlyColor;
                     nBigDots++;
                 }
@@ -1618,11 +1618,11 @@ void smBlobDrawCloudy(Camera *camera, blob *thisBlob, hmatrix *modelView, hmatri
 #if TO_STANDARD_COLORS
                     c = teNeutralColor;
 #else
-                    c = obj->staticinfo->staticheader.LOD->pointColor;
+                    c = obj->staticinfo->common.LOD->pointColor;
 #endif
                 }
                 primPoint3(&obj->posinfo.position, c);
-                break;
+            }break;
             default:
 //#ifndef DEBUG_COLLBLOBS
 //                dbgAssertOrIgnore(FALSE);       // don't assert if DEBUG_COLLBLOBS because debug collblobs can have bullets,etc.
@@ -1661,8 +1661,7 @@ dontRenderThisResource:;
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-int smBlobListSort(const void *p0, const void *p1)
-{
+int smBlobListSort(void const* p0, void const* p1) {
     blob *b0 = *((blob **)p0);
     blob *b1 = *((blob **)p1);
 
@@ -1753,8 +1752,8 @@ blob *smBlobsDraw(Camera *camera, LinkedList *list, hmatrix *modelView, hmatrix 
 #if BOB_VERBOSE_LEVEL >= 2
     sdword nBlobs = 0;
 #endif
-    bool bClosestMove = FALSE;      // used for playing the tick sound when a blob is highligted
-    static bool bPlayedSound;       // ditto
+    bool32 bClosestMove = FALSE;      // used for playing the tick sound when a blob is highligted
+    static bool32 bPlayedSound;       // ditto
     sdword carrierHalfWidth = 0, mothershipHalfWidth = 0;
     char *carrier = NULL, *mothership = NULL;
     fonthandle oldFont = 0;
@@ -1855,7 +1854,7 @@ blob *smBlobsDraw(Camera *camera, LinkedList *list, hmatrix *modelView, hmatrix 
                 nSegments = min(nSegments, SEL_SegmentsMax);
                 */
                 nSegments = pieCircleSegmentsCompute(thisBlob->screenRadius * smCircleBorder);
-                if (smFuzzyBlobs && !bitTest(gDevcaps2, DEVSTAT2_NO_IALPHA))
+                if (smFuzzyBlobs)
                 {
                     primCircleBorder(o.centreX, o.centreY, o.radiusX, radius, nSegments, c);
                 }
@@ -1885,7 +1884,7 @@ blob *smBlobsDraw(Camera *camera, LinkedList *list, hmatrix *modelView, hmatrix 
     //set the selected bit on all selected ships.  This is only a temporary flag.
     for (index = 0; index < selSelected.numShips; index++)
     {
-        bitSet(selSelected.ShipPtr[index]->flags, SOF_Selected);
+        bitSet(selSelected.ShipPtr[index]->header.flags, SOF_Selected);
     }
 
     lightPositionSet();
@@ -1986,13 +1985,13 @@ blob *smBlobsDraw(Camera *camera, LinkedList *list, hmatrix *modelView, hmatrix 
         for (node = universe.MinorSpaceObjList.head; node != NULL; node = node->next)
         {
             thisAsteroid = (Asteroid *)listGetStructOfNode(node);
-            dbgAssertOrIgnore(thisAsteroid->objtype == OBJ_AsteroidType && thisAsteroid->asteroidtype == Asteroid0);
+            dbgAssertOrIgnore(thisAsteroid->header.objtype == OBJ_AsteroidType && thisAsteroid->asteroidtype == Asteroid0);
 #if TO_STANDARD_COLORS
             c = teResourceColor;
 #else
-            c = thisAsteroid->staticinfo->staticheader.LOD->pointColor;
+            c = thisAsteroid->staticinfo->common.LOD->pointColor;
 #endif
-            primPoint3(&thisAsteroid->posinfo.position, c);
+            primPoint3(&thisAsteroid->obj.posinfo.position, c);
         }
     }
 
@@ -2061,7 +2060,7 @@ blob *smBlobsDraw(Camera *camera, LinkedList *list, hmatrix *modelView, hmatrix 
     //now remove the selected bit from all selected ships.
     for (index = 0; index < selSelected.numShips; index++)
     {
-        bitClear(selSelected.ShipPtr[index]->flags, SOF_Selected);
+        bitClear(selSelected.ShipPtr[index]->header.flags, SOF_Selected);
     }
 
     if (bClosestMove && !bPlayedSound)
@@ -2109,7 +2108,7 @@ void smBlobRenderSelected(blob *b, color c)
     {
         rndTextureEnable(FALSE);
         primPoint3(&(*obj)->posinfo.position, c);           //everything is rendered as a point
-//            (*obj)->staticinfo->staticheader.staticCollInfo.collspheresize,
+//            (*obj)->staticinfo->common.staticCollInfo.collspheresize,
 
     }
 }
@@ -2158,7 +2157,7 @@ real32 smLookFactorGet(real32 current, real32 range)
     Outputs     :
     Return      : void
 ----------------------------------------------------------------------------*/
-void smZoomUpdate(real32 current, real32 range, bool bUpdateCamera)
+void smZoomUpdate(real32 current, real32 range, bool32 bUpdateCamera)
 {
     real32 scrollFactor;
     real32 eyeFactor;
@@ -2347,7 +2346,7 @@ void smAllBlobsPiePlateDraw(real32 distance)
 {
     Node *node;
     blob *thisBlob;
-    bool dohackloop = TRUE;
+    bool32 dohackloop = TRUE;
     real32 closestDistance = REALlyBig, length;
     vector mouse_pos,tempvec;
     real32 tempreal;
@@ -2538,7 +2537,7 @@ void smPlayerNamesDraw(rectangle *viewportRect)
         if (universe.players[index].playerState==PLAYER_ALIVE)
         {
             sdword x;
-            bool playerhasdroppedOutOrQuit = playerHasDroppedOutOrQuit(index);
+            bool32 playerhasdroppedOutOrQuit = playerHasDroppedOutOrQuit(index);
 
             c = teColorSchemes[index].textureColor.base;
             if (playerhasdroppedOutOrQuit)
@@ -2613,7 +2612,7 @@ void smCursorTextDraw(rectangle *viewportRect, blob *selectedBlob, sdword sensor
             if ((object = selClickFromArray(selectedBlob->blobObjects->SpaceObjPtr,
                 selectedBlob->blobObjects->numSpaceObjs, mouseCursorX(),mouseCursorY())) != NULL)
             {
-                switch (object->objtype)
+                switch (object->header.objtype)
                 {
                     case OBJ_ShipType:
                         if (((Ship *)object)->playerowner == universe.curPlayerPtr)
@@ -2678,7 +2677,7 @@ void smCursorTextDraw(rectangle *viewportRect, blob *selectedBlob, sdword sensor
                 if ((object = selClickFromArray(selectedBlob->blobObjects->SpaceObjPtr,
                     selectedBlob->blobObjects->numSpaceObjs, mouseCursorX(),mouseCursorY())) != NULL)
                 {
-                    switch (object->objtype)
+                    switch (object->header.objtype)
                     {
                         case OBJ_ShipType:
                             cursorText = strGetString(strEnemyUnits);
@@ -3087,7 +3086,7 @@ void smViewportRender(featom *atom, regionhandle region)
     {
         if (universe.world[index] != NULL)
         {
-            if (universe.world[index]->objtype == OBJ_DerelictType)
+            if (universe.world[index]->header.objtype == OBJ_DerelictType)
             {
                 rndRenderAHomeworld(&smCamera, universe.world[index]);
             }
@@ -3413,7 +3412,7 @@ udword smViewportProcess(regionhandle region, sdword ID, udword event, udword da
                     }
                     if (clickedOn != NULL)
                     {
-                        if(!(clickedOn->flags & SOF_Disabled))
+                        if(!(clickedOn->header.flags & SOF_Disabled))
                         {
                             selSelectionAddSingleShip((MaxSelection *)(&selSelecting), clickedOn);
                         }
@@ -3427,7 +3426,7 @@ udword smViewportProcess(regionhandle region, sdword ID, udword event, udword da
             break;
         case RPE_PressRight:
 #ifdef _LINUX_FIX_ME
-            //mouseClipToRect(&smViewRectangle);
+            mouseClipToRect(&smViewRectangle);
 #endif
             smHoldLeft = smNULL;
             smHoldRight = mrCameraMotion;
@@ -3443,6 +3442,7 @@ udword smViewportProcess(regionhandle region, sdword ID, udword event, udword da
             piePointModePause(TRUE);                         //pause the point spec mode
             break;
         case RPE_ReleaseRight:
+            mouseClipToRect(NULL);
             if (smHoldRight == mrCameraMotion)
             {                                               //if in camera movement mode
                 mousePositionSet(mrOldMouseX, mrOldMouseY); //restore mouse position
@@ -3451,7 +3451,6 @@ udword smViewportProcess(regionhandle region, sdword ID, udword event, udword da
             }
             //region->rect = smViewRectangle;                 //restore origional rectangle
             piePointModePause(FALSE);
-            mouseClipToRect(NULL);
             break;
         case RPE_WheelUp:
             wheel_up = TRUE;
@@ -3499,7 +3498,7 @@ udword smViewportProcess(regionhandle region, sdword ID, udword event, udword da
                 case NINEKEY:
                     if (!smFleetIntel)
                     {
-                        if (keyIsHit(ALTKEY))
+                        if (keyIsHit(ALTKEY) || keyIsHit(RALTKEY))
                         {                                   //alt-# select and focus on a hot key group
 altCase:
                             if (selHotKeyGroup[NUMKEYNUM(ID)].numShips != 0)
@@ -3623,7 +3622,7 @@ void smDispatch(char *name, featom *atom)
     feToggleButtonSet(name, piePointSpecMode != PSM_Idle);
 }
 
-void smUpdateHyperspaceStatus(bool goForLaunch)
+void smUpdateHyperspaceStatus(bool32 goForLaunch)
 {
     mrUpdateHyperspaceStatus(goForLaunch);
 
@@ -3986,7 +3985,7 @@ void smShutdown(void)
 void smSensorsBegin(char *name, featom *atom)
 {
     regionhandle baseRegion, reg;
-    sdword index, diff;
+    sdword index;
     fescreen *screen;
     featom *pAtom;
     sdword smViewExpandLeft;
@@ -4083,26 +4082,24 @@ void smSensorsBegin(char *name, featom *atom)
         }
     }
     //compute pan distance to get these rectangles to work in high-rez
-    smViewExpandLeft    = (MAIN_WindowWidth - 640) / 2;
-    smViewExpandRight   = (MAIN_WindowWidth - 640) - smViewExpandLeft;
-    smViewExpandTop     = (MAIN_WindowHeight - 480) / 2;
-    smViewExpandBottom  = (MAIN_WindowHeight - 480) - smViewExpandTop;
+    // FEFlow already scaled/centred the 640x480 FIB. The margin beyond
+    // its scaled rectangle (rather than beyond unscaled 640x480) is what
+    // the sliding panels must traverse. The old margins stranded the
+    // Sensors Manager top bar and side panels off-screen at high res.
+    smViewExpandLeft    = catUIScaleX(0);
+    smViewExpandRight   = MAIN_WindowWidth - catUIScaleX(640);
+    smViewExpandTop     = catUIScaleY(0);
+    smViewExpandBottom  = MAIN_WindowHeight - catUIScaleY(480);
     //let's figure out how far we'll have to scroll each of these lists
     for (index = 0; index < smScrollCountLeft; index++)
     {
         smScrollDistLeft = max(smScrollDistLeft, smScrollListLeft[index]->rect.x1 - smScrollListLeft[index]->rect.x0);
     }
+    /* FEFlow already scales every FIB atom, including Fleet Intel bars.
+     * Do not assume the last region is a rectangle or scale its height a
+     * second time here: other controls may follow it in the region list. */
     for (index = 0; index < smScrollCountTop; index++)
     {
-        if (smFleetIntel && index == smScrollCountTop - 1)
-        {                                                   //consider the last region as a letterbox bar
-            dbgAssertOrIgnore(smScrollListTop[index]->drawFunction == feStaticRectangleDraw);
-            diff = smScrollListTop[index]->rect.y1 - smScrollListTop[index]->rect.y0;
-            diff = (diff) * MAIN_WindowHeight / 480 - diff;
-            smScrollListTop[index]->rect.y1 += diff;
-            smViewportRegion->rect.y0 += diff;
-            smViewRectangle.y0 += diff;
-        }
         smScrollDistTop = max(smScrollDistTop, smScrollListTop[index]->rect.y1 - smScrollListTop[index]->rect.y0);
     }
     for (index = 0; index < smScrollCountRight; index++)
@@ -4111,15 +4108,6 @@ void smSensorsBegin(char *name, featom *atom)
     }
     for (index = 0; index < smScrollCountBottom; index++)
     {
-        if (smFleetIntel && index == smScrollCountBottom - 1)
-        {                                                   //consider the last region as a letterbox bar
-            dbgAssertOrIgnore(smScrollListBottom[index]->drawFunction == feStaticRectangleDraw);
-            diff = smScrollListBottom[index]->rect.y1 - smScrollListBottom[index]->rect.y0;
-            diff = (diff) * MAIN_WindowHeight / 480 - diff;
-            smScrollListBottom[index]->rect.y0 -= diff;
-            smViewportRegion->rect.y1 -= diff;
-            smViewRectangle.y1 -= diff;
-        }
         smScrollDistBottom = max(smScrollDistBottom, smScrollListBottom[index]->rect.y1 - smScrollListBottom[index]->rect.y0);
     }
     //unt finally, let's scroll them far enough to be off-screen
@@ -4333,3 +4321,4 @@ void smLoad(void)
 
     smUpdateParameters();
 }
+

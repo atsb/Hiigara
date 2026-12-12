@@ -1,11 +1,8 @@
 #ifndef ___TITANINTERFACEC_H
 #define ___TITANINTERFACEC_H
 
-#ifdef _MACOSX
-    #include <stdlib.h>
-#else
-    #include <wchar.h>
-#endif
+#include <stdlib.h>
+#include <wchar.h>
 
 // Homeworld Message Types
 #define TITANMSGTYPE_JOINGAMEREQUEST   0x10
@@ -301,7 +298,7 @@ const unsigned char *titanGetGameKey(void);
 
 // callback for when titan gets valid version strings (one string, multiple version strings seperated by tabs)
 void titanGotValidVersionStrings(char *validversions);
-void titanResetValidVersions();     // clears ValidVersions string
+void titanResetValidVersions(void);     // clears ValidVersions string
 
 Address titanGetMyPingAddress(void);
 
@@ -322,7 +319,6 @@ void titanLeaveGame(int shutdown);
 #define REQUEST_RECV_CB_JUSTDENY        0
 #define REQUEST_RECV_CB_ACCEPT          1
 
-extern enum { GAME_NOT_STARTED, GAME_STARTING, GAME_STARTED } mGameCreationState;
 
 signed long titanRequestReceivedCB(Address *address,const void *blob,unsigned short bloblen);
 
@@ -471,3 +467,4 @@ void titanWaitShutdown(void);
 void titanConnectingCancelHit(void);
 
 #endif
+

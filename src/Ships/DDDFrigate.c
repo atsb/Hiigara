@@ -59,11 +59,11 @@ Ship *CreateDroneInside(Ship *ship,udword droneNumber)
 
     dbgAssertOrIgnore(ship->shiptype == DDDFrigate);
 
-    droneship = univCreateShip(Drone,ship->shiprace,&ship->posinfo.position,ship->playerowner,1);
+    droneship = univCreateShip(Drone,ship->shiprace,&ship->obj.posinfo.position,ship->playerowner,1);
 
     gameStatsAddShip(droneship,ship->playerowner->playerIndex);
 
-    bitClear(droneship->flags,SOF_Selectable);
+    bitClear(droneship->header.flags,SOF_Selectable);
     dronespec = (DroneSpec *)droneship->ShipSpecifics;
     dronespec->droneNumber = droneNumber;
     dronespec->droneState = DRONE_STATE_DORMANT;
@@ -127,7 +127,7 @@ void DDDFrigateDied(Ship *ship)
     {
         deleteme = spec->DronePtrs[i];
 
-        if ((deleteme != NULL) && ((deleteme->flags & SOF_Dead) == 0))
+        if ((deleteme != NULL) && ((deleteme->header.flags & SOF_Dead) == 0))
         {
             if (deleteme->shiplink.belongto != NULL)
             {
@@ -136,7 +136,7 @@ void DDDFrigateDied(Ship *ship)
                 deleteme->whoKilledMe = ship->whoKilledMe;
                 univDeleteDeadShip(deleteme,EDT_AccumDamage);
                 listRemoveNode(&deleteme->shiplink);
-                listRemoveNode(&deleteme->impactablelink);
+                listRemoveNode(&deleteme->impactable.impactablelink);
 
 #if ETG_DISABLEABLE
                 if (!etgEffectsEnabled)
@@ -167,14 +167,14 @@ void DDDFrigateSwitchSides(Ship *dddf,sdword player)
         {
             ship->playerowner = &universe.players[player];
             if (player)
-                ship->attributes |= ATTRIBUTES_Defector;
+                ship->obj.attributes |= ATTRIBUTES_Defector;
             else
-                bitClear(ship->attributes,ATTRIBUTES_Defector);
+                bitClear(ship->obj.attributes,ATTRIBUTES_Defector);
         }
     }
 }
 
-bool DDDFrigateSpecialActivate(Ship *ship)
+bool32 DDDFrigateSpecialActivate(Ship *ship)
 {
     DDDFrigateSpec *spec = (DDDFrigateSpec *)ship->ShipSpecifics;
 
@@ -292,7 +292,7 @@ void DDDFrigateHousekeep(Ship *ship)
             // for all of the DDD's Drones,
             udword i;
             Ship *drone;
-            bool alllaunched = TRUE;
+            bool32 alllaunched = TRUE;
 
             for (i=0;i<MAX_NUM_DRONES;i++)
             {
@@ -417,7 +417,7 @@ void DDDFrigateHousekeep(Ship *ship)
             sdword i;
             Ship *drone;
             DroneSpec *dronespec;
-            bool allDocked = TRUE;
+            bool32 allDocked = TRUE;
 
             // for each drone in DRONE_STATE_Docking, call DroneDocksAtDDDF
             for (i=0;i<MAX_NUM_DRONES;i++)
@@ -497,7 +497,7 @@ void DDDFrigateAttack(Ship *ship,SpaceObjRotImpTarg *target,real32 maxdist)
     DDDFrigateSpec *spec = (DDDFrigateSpec *)ship->ShipSpecifics;
     vector trajectory;
     real32 range;
-    bool inRange = FALSE;
+    bool32 inRange = FALSE;
 
     aishipGetTrajectory(ship,target,&trajectory);
     range = RangeToTarget(ship,target,&trajectory);
@@ -505,12 +505,12 @@ void DDDFrigateAttack(Ship *ship,SpaceObjRotImpTarg *target,real32 maxdist)
     if (range > dddstatics->attackRange)
     {
         // too far away, so fly in
-        aishipFlyToShipAvoidingObjsWithVel(ship,target,AISHIP_FirstPointInDirectionFlying+AISHIP_PointInDirectionFlying+AISHIP_CarTurn+AISHIP_FastAsPossible,0.0f,&target->posinfo.velocity);
+        aishipFlyToShipAvoidingObjsWithVel(ship,target,AISHIP_FirstPointInDirectionFlying+AISHIP_PointInDirectionFlying+AISHIP_CarTurn+AISHIP_FastAsPossible,0.0f,&target->obj.posinfo.velocity);
     }
     else if (range > dddstatics->tooCloseRange)
     {
         // about right range
-        aishipFlyToShipAvoidingObjsWithVel(ship,target,AISHIP_FirstPointInDirectionFlying+AISHIP_PointInDirectionFlying+AISHIP_CarTurn+AISHIP_FastAsPossible,0.0f,&target->posinfo.velocity);
+        aishipFlyToShipAvoidingObjsWithVel(ship,target,AISHIP_FirstPointInDirectionFlying+AISHIP_PointInDirectionFlying+AISHIP_CarTurn+AISHIP_FastAsPossible,0.0f,&target->obj.posinfo.velocity);
         inRange = TRUE;
     }
     else
@@ -526,7 +526,7 @@ void DDDFrigateAttack(Ship *ship,SpaceObjRotImpTarg *target,real32 maxdist)
     }
 }
 
-void DDDFrigatePassiveAttack(Ship *ship,Ship *target,bool rotate)
+void DDDFrigatePassiveAttack(Ship *ship,Ship *target,bool32 rotate)
 {
     DDDFrigateStatics *dddstatics = (DDDFrigateStatics *)ship->staticinfo->custstatinfo;
     DDDFrigateSpec *spec = (DDDFrigateSpec *)ship->ShipSpecifics;
@@ -585,10 +585,6 @@ void DDDFrigateJustDisabled(Ship *ship)
 
 }
 
-#ifdef _WIN32_FIX_ME
-    #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void DDDFrigate_PreFix(Ship *ship)
 {
     sdword i;
@@ -610,10 +606,6 @@ void DDDFrigate_Fix(Ship *ship)
         spec->DronePtrs[i] = SpaceObjRegistryGetShip((sdword)spec->DronePtrs[i]);
     }
 }
-
-#ifdef _WIN32_FIX_ME
-    #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 CustShipHeader DDDFrigateHeader =
 {

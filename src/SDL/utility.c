@@ -7,14 +7,12 @@
 #include "utility.h"
 
 #include <ctype.h>
-#include <limits.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 
-#include <SDL2/SDL.h>
-#include <SDL2/SDL_syswm.h>
+#include <SDL3/SDL.h>
 
 #include "AIPlayer.h"
 #include "Animatic.h"
@@ -35,6 +33,7 @@
 #include "Demo.h"
 #include "ETG.h"
 #include "FastMath.h"
+#include "graphics.h"
 #include "FEReg.h"
 #include "File.h"
 #include "font.h"
@@ -94,7 +93,6 @@
 #include "TitanNet.h"
 #include "TradeMgr.h"
 #include "Trails.h"
-#include "Transformer.h"
 #include "Tutor.h"
 #include "Tweak.h"
 #include "UIControls.h"
@@ -102,31 +100,22 @@
 #include "Universe.h"
 #include "UnivUpdate.h"
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4142 )     //turn off "benign redefinition of type" warning
-#endif
-
 #include "main.h"
 #include "avi.h"
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4142 )
-#endif
-
 #ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
     #include <windows.h>
     #include <winreg.h>
     #include <shellapi.h>
-#elif defined(_MACOSX)
+#elif defined(HW_PLATFORM_MACOS)
     #include <sys/types.h>
-    #include <sys/mman.h>
+
     #include <unistd.h>
 #else
-    #include <sys/mman.h>
+
     #include <unistd.h>
-    #include <X11/Xlib.h>
-    #include <X11/keysym.h>
+
+
 #endif
 
 #ifdef _MSC_VER
@@ -134,7 +123,7 @@
 	#define stat _stat
 	#define S_ISDIR(mode) ((mode) & _S_IFDIR)
 	#define mkdir(p) _mkdir(p)
-
+    
     #include <direct.h>  // for _mkdir
 #else
     #include <strings.h>
@@ -144,15 +133,7 @@
     #include "debugwnd.h"
 #endif
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-
-
-EM_JS(void, em_open_url, (char *x), {
-  console.log("Printing from C++:", x);
-});
-
-#endif
+extern bool32 debugScreenshots;
 
 // #define REG_MAGIC_STR  "D657E436967616D4"   // used for CD-checking code
 
@@ -163,11 +144,7 @@ EM_JS(void, em_open_url, (char *x), {
 extern SDL_Window *sdlwindow;
 extern int MAIN_WindowWidth, MAIN_WindowHeight, MAIN_WindowDepth;
 
-extern udword gDevcaps, gDevcaps2;
-
 extern udword aviPlayIntros;
-udword loadedDevcaps  = 0xFFFFFFFF;
-udword loadedDevcaps2 = 0xFFFFFFFF;
 
 /*-----------------------------------------------------------------------------
     Name        : utyBrowserExec
@@ -176,27 +153,13 @@ udword loadedDevcaps2 = 0xFFFFFFFF;
     Outputs     :
     Return      : TRUE if the browser was started OK, FALSE otherwise
 ----------------------------------------------------------------------------*/
-bool utyBrowserExec(char *URL)
-{
-
-#ifdef __EMSCRIPTEN__
-    //em_open_url(URL);
-    char script[128];
-    //window.open(url, '_blank').focus();
-    strcpy(script, "window.open('");
-    strcat(script, URL);
-    strcat(script, "', '_blank').focus();");
-    emscripten_run_script(script);
-#endif
-    return FALSE;
-}
-
+bool32 utyBrowserExec(char *URL) { return FALSE; }
 
 //
 //  for bigfiles
 //
-extern bool CompareBigfiles;
-extern bool IgnoreBigfiles;
+extern bool32 CompareBigfiles;
+extern bool32 IgnoreBigfiles;
 extern bigTOC mainTOC;
 extern bigTOC updateTOC;
 extern FILE *updateFP;     // for NULL checking
@@ -207,13 +170,13 @@ extern unsigned char *updateNewerAvailable;
     Data:
 =============================================================================*/
 
-bool utilPlayingIntro = FALSE;
+bool32 utilPlayingIntro = FALSE;
 
 void *utyMemoryHeap;
 char errorString[UTY_ErrorStringLength];
 
 // used to skip the tutorial warning after you have played a non tutorial mission
-bool needtutorial=TRUE;
+bool32 needtutorial = TRUE;
 
 //data for the timing of tasks
 Uint32 utyTimerDivisor;
@@ -276,12 +239,12 @@ char *utyFrontEndFiles[] =
 
 void scriptSetHomeworldCRC(char *directory,char *field,void *dataToFillIn);
 
-bool onlygetfirstcrc = FALSE;
+bool32 onlygetfirstcrc = FALSE;
 
 scriptEntry WonStuffSet[] =
 {
     makeEntry(HomeworldCRC,scriptSetHomeworldCRC),
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -289,13 +252,13 @@ scriptEntry WonStuffSet[] =
 taskhandle utyRenderTask;
 
 //TRUE if tutorial savegame check is not to be performed
-static bool forceSP = FALSE;
+static bool32 forceSP = FALSE;
 
 //global flag for demo functionality
 #if defined (HW_GAME_DEMO) || defined(HW_GAME_RAIDER_RETREAT)
-bool utyPlugScreens = FALSE;
+bool32 utyPlugScreens = FALSE;
 #endif
-bool utyCreditsSequence = FALSE;
+bool32 utyCreditsSequence = FALSE;
 
 //front-end callback functions
 void utySinglePlayerOptions(char *name, featom *atom);
@@ -680,18 +643,13 @@ scriptEntry utyOptionsList[] =
     {"screenDepth",         scriptSetUdwordCB, &MAIN_WindowDepth},
 /* Does this need to be in here? Useful but possibly may cause problems */
     {"fullScreen",          scriptSetUdwordCB, &fullScreen},
-    {"displayNum",          scriptSetUdwordCB, &displayNum},
 
 
   {"\n[old reg data - to be deprecated]\n", scriptSetStringCB, &filecfgblankspace},
 
 
     {"deviceCRC",       scriptSetUdwordCB, &opDeviceCRC},
-    {"deviceCaps",      scriptSetUdwordCB, &loadedDevcaps},
-    {"deviceCaps2",     scriptSetUdwordCB, &loadedDevcaps2},
     {"deviceIndex",     scriptSetUdwordCB, &opDeviceIndex},
-//    {"deviceToSelect",  scriptSetStringCB, &mainDeviceToSelect},
-//    {"glToSelect",      scriptSetStringCB, &mainGLToSelect},
 
 
   {"\n[graphics options]\n", scriptSetStringCB, &filecfgblankspace},
@@ -873,11 +831,10 @@ void versionNumDraw(featom *atom, regionhandle region)
 
     primRectSolid2(&region->rect, colBlack);
 
-    strcpy(versionstr, strGetString(strVersion));
-    strcat(versionstr, " ");
-    strcat(versionstr, networkVersion);
-    strcat(versionstr, ".");
-    strcat(versionstr, minorBuildVersion);
+    /* This is the user-facing release label, not the network/build version.
+     * Keep protocol versionString untouched for multiplayer compatibility. */
+    snprintf(versionstr, sizeof(versionstr), "%s %s 2.0.0",
+             strGetString(strVersion), HIIGARA_NAME);
 
     dbgAssertOrIgnore(strlen(versionstr) < 70);
 
@@ -907,21 +864,50 @@ void versionNumDraw(featom *atom, regionhandle region)
 ----------------------------------------------------------------------------*/
 void utyOptionsFileRead(void)
 {
-#ifdef _WINDOWS
-    char *home_dir = getenv("APPDATA");
-#else
-    char *home_dir = getenv("HOME");
-#endif
     char ch_buf[PATH_MAX];
-
-    if (home_dir)
+#ifdef _WIN32
+    // The read happens before utyGameSystemsPreInit(). Previously it looked
+    // in %APPDATA% while utyOptionsFileWrite() saved beside the game data,
+    // so the chosen "(win)" / fullscreen mode never survived a restart.
+    // Resolve the same settings path early and retain it for all later writes.
+    if (!fileUserSettingsPath[0])
     {
-        strcpy(ch_buf, home_dir);
-        strcat(ch_buf, "/" CONFIGDIR "/");
+        const char *dataPath = getenv("HW_Data");
+        char currentDir[PATH_MAX];
+        if (!dataPath || !dataPath[0])
+        {
+            dataPath = fileHomeworldDataPath;
+        }
+        if (!dataPath || !dataPath[0])
+        {
+            if (getcwd(currentDir, sizeof(currentDir)) != NULL)
+            {
+                dataPath = currentDir;
+            }
+        }
+        if (dataPath && dataPath[0])
+        {
+            fileUserSettingsPathSet((char *)dataPath);
+        }
     }
-    else
-    {
-        ch_buf[0] = '\0';
+#endif
+    if (fileUserSettingsPath[0]) {
+        // fileUserSettingsPathSet() already adds the trailing separator; use
+        // exactly the same directory prefix as FF_UserSettingsPath writes.
+        snprintf(ch_buf,sizeof(ch_buf),"%s",fileUserSettingsPath);
+    } else {
+#ifdef HW_PLATFORM_MACOS
+        char *pref = SDL_GetPrefPath("", "Homeworld");
+        snprintf(ch_buf,sizeof(ch_buf),"%s",pref ? pref : "");
+        SDL_free(pref);
+#else
+        const char *home = getenv("HOME");
+#ifdef _WIN32
+        home = getenv("APPDATA");
+#endif
+        if (home) snprintf(ch_buf,sizeof(ch_buf),"%s/" CONFIGDIR "/",home);
+        else ch_buf[0]='\0';
+#endif
     }
     scriptSetFileSystem(ch_buf, UTY_CONFIG_FILENAME, utyOptionsList);
 
@@ -940,28 +926,10 @@ void utyOptionsFileRead(void)
 ----------------------------------------------------------------------------*/
 void utyOptionsFileWrite(void)
 {
-    char* home_dir;
-    char ch_buf[PATH_MAX];
+    filehandle cfgFile = fileOpen(UTY_CONFIG_FILENAME, FF_WriteMode|FF_IgnoreBIG|FF_UserSettingsPath);
+    FILE *f = fileStream(cfgFile);
+
     sdword index;
-    FILE *f;
-
-#ifdef _WINDOWS
-    home_dir = getenv("APPDATA");
-#else
-    home_dir = getenv("HOME");
-#endif
-
-    if (home_dir)
-    {
-        strcpy(ch_buf, home_dir);
-        strcat(ch_buf, "/" CONFIGDIR "/" UTY_CONFIG_FILENAME);
-    }
-    else
-    {
-        strcpy(ch_buf, UTY_CONFIG_FILENAME);
-    }
-    f = fopen(ch_buf, "wt");
-
     for (index = 0; utyOptionsList[index].name != NULL; index++)
     {
         if (utyOptionsList[index].setVarCB == scriptSetUbyteCB) {
@@ -982,12 +950,15 @@ void utyOptionsFileWrite(void)
         }
         else if (utyOptionsList[index].setVarCB == scriptSetBool) {
             fprintf(f, "%s    %s\n", utyOptionsList[index].name,
-                *((bool *)utyOptionsList[index].dataPtr) ? "TRUE" : "FALSE");
+                    *((bool32 *)utyOptionsList[index].dataPtr) ? "TRUE" : "FALSE");
+        }
+        // Enhanced options live beside the original values in [graphics options].
+        if (strcmp(utyOptionsList[index].name, "brightnessVal") == 0) {
+            hwGraphicsWriteConfig(f);
         }
     }
 
-    fclose(f);
-
+    fileClose(cfgFile);
 }
 
 /*-----------------------------------------------------------------------------
@@ -999,8 +970,8 @@ void utyOptionsFileWrite(void)
 ----------------------------------------------------------------------------*/
 color utyBaseColor;
 color utyStripeColor;
-bool  utyShipsAlwaysUseOwnerColors = FALSE;
-//bool utyColorsPicked = FALSE;
+bool32 utyShipsAlwaysUseOwnerColors = FALSE;
+// bool32 utyColorsPicked = FALSE;
 
 void utyPickColors(char *name, featom *atom)
 {
@@ -1438,7 +1409,7 @@ void utyLanguageToggle(char* name, featom* atom)
 //    spScenarioPick(NULL);//!!! make some real pointer
 //}
 
-extern bool nisScreenStarted;
+extern bool32 nisScreenStarted;
 void utyHideMenuOrGotoQuitGame(char *name, featom *atom)
 {
 /*
@@ -1466,17 +1437,11 @@ void utyHideMenuOrGotoQuitGame(char *name, featom *atom)
 udword utyCloseOK(regionhandle region, sdword ID, udword event, udword data)
 {
     SDL_Event e;
-    int returncode;
-    e.user.type = SDL_USEREVENT;                            //exit the game
+    e.user.type = SDL_EVENT_USER;                            //exit the game
     e.user.code = CID_ExitOK;
     e.user.data1 = 0;
     e.user.data2 = 0;
-    returncode = SDL_PushEvent(&e);
-
-#ifdef _MACOSX
-//quit hangs otherwise, so we just exit.
-    exit(0);
-#endif //_MACOSX
+    SDL_PushEvent(&e);
 
     return 0;
 }
@@ -1495,13 +1460,13 @@ void utyFatalErrorWaitLoop(int exitCode)
 
     while (SDL_PollEvent(&e)) { }                           //remove all messages from Queue
 
-    e.user.type = SDL_USEREVENT;                            //tell app to exit
+    e.user.type = SDL_EVENT_USER;                            //tell app to exit
     e.user.code = CID_ExitError;
     e.user.data1 = 0;
     e.user.data2 = 0;
     SDL_PushEvent(&e);
 
-    //e.quit.type = SDL_QUIT;
+    //e.quit.type = SDL_EVENT_QUIT;
     //SDL_PushMessage(&e);                                    //???
 
     exit(exitCode);
@@ -2031,7 +1996,7 @@ abortloading:
     {
         rndSetClearColor(universe.backgroundColor|0xff000000);
     }
-
+    
     /* restore sound engine */
     soundEventPause(FALSE);
 
@@ -2039,7 +2004,7 @@ abortloading:
     {
         soundEventPlayMusic(SongNumber);
     }
-
+    
     // reset any spurious joystick motion that's been recorded
     cameraJoystickReset();
 
@@ -2466,8 +2431,7 @@ void utyDemoFinishedCB(void)
     Return      : TRUE - don't try this again, dag nabbit!
                   FALSE - we'd like to try this again later.
 ----------------------------------------------------------------------------*/
-bool utyDemoAutoPlay(udword num, void* data, struct BabyCallBack* baby)
-{
+bool32 utyDemoAutoPlay(udword num, void *data, struct BabyCallBack *baby) {
     sdword index, attempt, chosen;
     char *names[DEM_NumberNames];
     char string[256];
@@ -2565,7 +2529,7 @@ void utySinglePlayerOptions(char *name, featom *atom)
 #endif
         return;
     }
-
+    
     feScreenDisappear(NULL,NULL);
     feScreenStart(ghMainRegion, "Create_new_game");
 }
@@ -3078,9 +3042,8 @@ void utyGameQuit(char *name, featom *atom)
 #if defined(HW_GAME_DEMO) || defined(HW_GAME_RAIDER_RETREAT)
     if (enableAVI)
     {
-        psModeBegin("Plugscreens/", PMF_CanSkip);
-        //psScreenStart("BuyHomeworld0.plug");
-        psScreenStart("github.plug");
+        psModeBegin("Plugscreens\\", PMF_CanSkip);
+        psScreenStart("BuyHomeworld0.plug");
     }
     else
     {
@@ -3100,7 +3063,7 @@ void utyGameQuit(char *name, featom *atom)
 ----------------------------------------------------------------------------*/
 void utyGameQuitToMain(char *name, featom *atom)
 {
-    bool networkgame=multiPlayerGame;
+    bool32 networkgame = multiPlayerGame;
     dbgMessagef("Quit to main menu!");
 
     feAllScreensDelete();
@@ -3113,12 +3076,11 @@ void utyGameQuitToMain(char *name, featom *atom)
 #if defined (HW_GAME_DEMO) || defined(HW_GAME_RAIDER_RETREAT)
     if (utyPlugScreens && enableAVI)
     {
-        psModeBegin("Plugscreens/", PMF_CanSkip);
-        //psScreenStart("BuyHomeworld0.plug");
-        psScreenStart("github.plug");
+        psModeBegin("Plugscreens\\", PMF_CanSkip);
+        psScreenStart("BuyHomeworld0.plug");
         soundEventPlayMusic(SOUND_FRONTEND_TRACK);
         utyPlugScreens = FALSE;
-        //return;
+        return;
     }
     else
     {
@@ -3300,11 +3262,11 @@ void utyTeaserStart(void)
         shiptype = utyTeaserHeader->objectPath[index].type;
         shiprace = utyTeaserHeader->objectPath[index].race;
         info = GetShipStaticInfo(shiptype,shiprace);
-        bitSet(info->staticheader.infoFlags, IF_InfoNeeded);
+        bitSet(info->common.infoFlags, IF_InfoNeeded);
         if (shiptype == DDDFrigate)
         {
             info = GetShipStaticInfo(Drone, shiprace);
-            bitSet(info->staticheader.infoFlags, IF_InfoNeeded);
+            bitSet(info->common.infoFlags, IF_InfoNeeded);
         }
     }
     universeStaticInit();
@@ -3372,7 +3334,7 @@ void scriptSetHomeworldCRC(char *directory,char *field,void *dataToFillIn)
         HomeworldCRC[2] = crc[2];
         HomeworldCRC[3] = crc[3];
     }
-
+    
     onlygetfirstcrc = TRUE;
 }
 
@@ -3469,7 +3431,7 @@ void utyGetFirstCDPath(char *szPath)
 
 /*-----------------------------------------------------------------------------
     Name        : PrepareVersionStringStuff
-    Description : makes sure that networkVersion, languageVersion, minorBuildVersion and the combined versionString are all set
+    Description : makes sure that networkVersion, languageVersion and the combined versionString are all set
     Inputs      :
     Outputs     :
     Return      :
@@ -3491,7 +3453,7 @@ void PrepareVersionStringStuff()
     strcat(versionString,"\t");
     strcat(versionString,languageVersion);
     strcat(versionString,"\t");
-    strcat(versionString,minorBuildVersion);
+    strcat(versionString,HOMEWORLD_BUILD_VERSION);
 }
 
 /*-----------------------------------------------------------------------------
@@ -3506,11 +3468,8 @@ void PrepareVersionStringStuff()
 void *utyGrowthHeapAlloc(sdword size)
 {
     dbgAssertOrIgnore(size > 0);
-#ifdef _WIN32
-    return((void *)VirtualAlloc(NULL, size, MEM_COMMIT, PAGE_READWRITE));
-#else
-    return mmap(0, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-#endif
+    return SDL_aligned_alloc(64,(size_t)size);
+
 }
 
 /*-----------------------------------------------------------------------------
@@ -3522,18 +3481,8 @@ void *utyGrowthHeapAlloc(sdword size)
 ----------------------------------------------------------------------------*/
 void utyGrowthHeapFree(void *heap)
 {
-#ifdef _WIN32
-    BOOL result;
-    result = VirtualFree(heap, 0, MEM_RELEASE);
-    dbgAssertOrIgnore(result);
-#elif _MACOSX
-	//not sure if this is an equivalent statement, but it fixes a crash on exit
-	free(heap);
-#else
-    int result;
-    result = munmap(heap, 0);
-    dbgAssertOrIgnore(result != -1);
-#endif
+    SDL_aligned_free(heap);
+
 }
 
 char *utyMissingCDMessages[] =
@@ -3598,7 +3547,11 @@ char* utyGameSystemsPreInit(void)
 
     // where the Homeworld data files are
 
-    char *dataPath = getenv("HW_Data");
+    const char *dataPath = getenv("HW_Data");
+#ifdef HW_PLATFORM_MACOS
+    char *macDataPath = NULL;
+    if (!dataPath || !dataPath[0]) dataPath = macDataPath = SDL_GetPrefPath("", "Homeworld");
+#endif
     // default to the current directory
     if (dataPath == NULL)
     {
@@ -3615,28 +3568,26 @@ char* utyGameSystemsPreInit(void)
     {
         // HW_Data is set. overwrite current setting.
         // But make sure that there isn't a trailing slash
-
-        if (dataPath[(strlen(dataPath) - 1 )] == '/')
-        {
-            dataPath[(strlen(dataPath) - 1 )] = '\0';
-        }
-
-        fileHomeworldDataPathSet(dataPath);
+        
+        fileHomeworldDataPathSet((char *)dataPath);
     }
 
 
+#ifdef HW_PLATFORM_MACOS
+    SDL_free(macDataPath);
+#endif
     // local filesystem override of .big archive contents
     if (fileOverrideBigPath[0] == '\0')
     {
         char *overrideBigPath = NULL;
 
-#ifdef _MACOSX
+#ifdef HW_PLATFORM_MACOS
         // let's not have files sprawling everywhere; besides it makes it easier to
         // create an unofficial patch .big should we ever decide to. (NB: this is a
         // directory, not a real .big file)
         strcpy(filePathTempBuffer, fileHomeworldDataPath);
         strcat(filePathTempBuffer, "/Override.big");
-
+        
         overrideBigPath = filePathTempBuffer;
 #else
         // in absence of environment vars (like in a retail install), assume
@@ -3662,11 +3613,16 @@ char* utyGameSystemsPreInit(void)
 		{	//HACKHACK: This is a temporary hack. Somebody needs to fix this!
 			fileUserSettingsPathSet("C:\\HomeworldData");
 		}
+#elif defined(HW_PLATFORM_MACOS)
+        char *pref = SDL_GetPrefPath("", "Homeworld");
+        if (!pref) return "Unable to resolve the macOS Application Support folder";
+        fileUserSettingsPathSet(pref);
+        SDL_free(pref);
 #else
 		// Use the user's own Homeworld configuration dir if possible or
 		// else use the Homeworld data directory itself.
         char *homeDir = getenv("HOME");
-
+        
 		if (homeDir != NULL)
 		{
 			snprintf(filePathTempBuffer, PATH_MAX, "%s/" CONFIGDIR, homeDir);
@@ -3810,34 +3766,11 @@ char* utyGameSystemsPreInit(void)
     //start up the memory manager
     if (MemoryHeapSize == MEM_HeapSizeDefault)
     {                                                       //if the user has not specified a heap size
-        sdword newSize = 0;
-#ifdef _WIN32
-        MEMORYSTATUS memStat;
-        GlobalMemoryStatus(&memStat);
-        newSize = (sdword)((real32)memStat.dwTotalPhys * MEM_HeapDefaultScalar);
-#elif defined(_MACOSX)
-		int phys_pages = 32768;
-		int page_size = getpagesize();
-		newSize = (sdword)((real32)phys_pages * (real32)page_size
-            * MEM_HeapDefaultScalar);
-#else
-        long phys_pages = sysconf(_SC_PHYS_PAGES);
-        long page_size = sysconf (_SC_PAGE_SIZE);
-        newSize = (sdword)((real32)phys_pages * (real32)page_size
-            * MEM_HeapDefaultScalar);
-#endif
-        if (newSize > MEM_HeapSizeDefault)
-        {
-            MemoryHeapSize = min(newSize, MEM_HeapDefaultMax);
-        }
+        double wanted = (double)SDL_GetSystemRAM() * 1024.0 * 1024.0 * MEM_HeapDefaultScalar;
+        if (wanted > MEM_HeapSizeDefault)
+            MemoryHeapSize = (sdword)(wanted > MEM_HeapDefaultMax ? MEM_HeapDefaultMax : wanted);
     }
-
-#ifdef _WIN32
-    utyMemoryHeap = (void *)VirtualAlloc(NULL, MemoryHeapSize + sizeof(memcookie) * 4, MEM_COMMIT, PAGE_READWRITE);
-#else
-    utyMemoryHeap = mmap(0, MemoryHeapSize + sizeof(memcookie) * 4,
-        PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
-#endif
+    utyMemoryHeap = SDL_aligned_alloc(64,(size_t)MemoryHeapSize + sizeof(memcookie) * 4);
 
     if (utyMemoryHeap == NULL)
     {
@@ -3847,7 +3780,7 @@ char* utyGameSystemsPreInit(void)
     utySet(SSA_MemoryHeap);
     if (memStartup(utyMemoryHeap, MemoryHeapSize, utyGrowthHeapAlloc) != OKAY)
     {
-        sprintf(errorString, "Error starting memory manager with heap size %u at 0x%llx", MemoryHeapSize, (uint64_t)utyMemoryHeap);
+        sprintf(errorString, "Error starting memory manager with heap size %u at 0x%x", MemoryHeapSize, (unsigned int)utyMemoryHeap);
         return(errorString);
     }
     utySet(SSA_MemoryModule);
@@ -3908,7 +3841,6 @@ char* utyGameSystemsPreInit(void)
 char *utyGameSystemsInit(void)
 {
     rndinitdata renderData;
-    Uint32 sdlSubsystemFlags;
 
     utyToggleKeyStatesSave();
     utySet2(SS2_ToggleKeys);
@@ -3926,50 +3858,16 @@ char *utyGameSystemsInit(void)
 
     dbgMessagef(
         "Homeworld CRCs:\n"
-        "%22s = 0x%x\n"
-        "%22s = 0x%x\n"
-        "%22s = 0x%x\n"
-        "%22s = 0x%x"
+        "%22s = 0x%x\n"    
+        "%22s = 0x%x\n"    
+        "%22s = 0x%x"    
         ,
-        "HomeworldSDL.big TOC", HomeworldCRC[0], // was CRC for code block (WON hacked client check)
         "Update.big TOC",       HomeworldCRC[1],
         "Homeworld.big TOC",    HomeworldCRC[2],
         "(not used)",           HomeworldCRC[3]  // never been used
     );
-
-    // startup any SDL systems we want that haven't already been kicked off
-    sdlSubsystemFlags = SDL_WasInit(SDL_INIT_EVERYTHING);
-
-    if (!(sdlSubsystemFlags & SDL_INIT_TIMER))
-    {
-        if (SDL_InitSubSystem(SDL_INIT_TIMER) == -1)
-        {
-            return "Unable to initialize SDL Timer.";
-        }
-    }
-
-    if (!(sdlSubsystemFlags & SDL_INIT_GAMECONTROLLER))
-    {
-        if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == -1)
-        {
-            return "Unable to initialize SDL GameController.";
-        }
-
-        int numGameControllers = SDL_NumJoysticks();
-
-        for (int i = 0; i < numGameControllers; ++i)
-        {
-            if (SDL_IsGameController(i))
-            {
-                SDL_GameController *controller = SDL_GameControllerOpen(i);
-
-                if (controller)
-                {
-                    dbgMessagef("GameController found at index %d", i);
-                }
-            }
-        }
-    }
+    
+    // SDL3 timer support does not require a separate subsystem.
 
     utyTimerDivisor = 1000 / UTY_TimerResolutionMax;
     utySet(SSA_Timer);
@@ -4005,7 +3903,7 @@ char *utyGameSystemsInit(void)
     if (enableAVI)
     {
         SDL_Event e;
-        bool gotMsg;
+        bool32 gotMsg;
         sdword intro;
 
         utilPlayingIntro = TRUE;
@@ -4127,9 +4025,6 @@ DONE_INTROS:
     utySet(SSA_UIControls);
 
     meshStartup();
-
-    //startup transformer module
-    transStartup();
 
     if (feStartup() != OKAY)
     {                                                       //start the front end
@@ -4255,6 +4150,14 @@ DONE_INTROS:
 
     opUpdateSettings();
 
+    // First launch only: generate Homeworld.cfg from the initialized defaults.
+    // Existing files (including manually tuned enhanced graphics values) are
+    // loaded at startup and must never be rewritten merely by launching.
+    if (!fileExists(UTY_CONFIG_FILENAME, FF_IgnoreBIG | FF_UserSettingsPath))
+    {
+        utyOptionsFileWrite();
+    }
+
     soundEventPlayMusic(SOUND_FRONTEND_TRACK);
 
 //    if (!nisEnabled)
@@ -4263,19 +4166,14 @@ DONE_INTROS:
         mouseCursorShow();
 //    }
 
-//#ifdef HW_GAME_DEMO
-/*
+#ifdef HW_GAME_DEMO
     if (enableAVI)
     {
         primModeSetFunction2();
-        //psModeBegin("Plugscreens\\", PMF_CanSkip);
-        //psScreenStart("SierraIntro.plug");
-        psModeBegin("Plugscreens/", PMF_CanSkip);
-        psScreenStart("github.plug");
-
+        psModeBegin("Plugscreens\\", PMF_CanSkip);
+        psScreenStart("SierraIntro.plug");
     }
-*/
-//#endif
+#endif
     if (demDemoRecording)
     {                                                       //if recording a demo
         sprintf(demDemoFilename + strlen(demDemoFilename), "%ux%u.dem", MAIN_WindowWidth, MAIN_WindowHeight);
@@ -4310,6 +4208,13 @@ DONE_INTROS:
 */
 
     utySet(SS2_SystemStarted);                              //!!! leave this at the end of this function
+
+    // when we want to take debug screenshots directly start the singleplayer campaing
+    if (debugScreenshots)
+    {
+        utySinglePlayerGameStart("", NULL);
+    }
+
     return(NULL);                                           //success, return no error
 }
 
@@ -4323,6 +4228,8 @@ DONE_INTROS:
 ----------------------------------------------------------------------------*/
 char* utyGameSystemsPreShutdown(void)
 {
+    /* Initialization can fail after the audio worker has started. */
+    soundEventShutdown();
     if (utyTest(SSA_FontReg))
     {
         frShutdown();
@@ -4343,12 +4250,7 @@ char* utyGameSystemsPreShutdown(void)
     }
     if (utyTest(SSA_MemoryHeap))
     {
-#ifdef _WIN32
-        bool result = VirtualFree(utyMemoryHeap, 0, MEM_RELEASE);
-        dbgAssertOrIgnore(result);
-#else
-        dbgAssertAlwaysDo(munmap(utyMemoryHeap, 0) != -1);
-#endif
+        utyGrowthHeapFree(utyMemoryHeap);
         utyClear(SSA_MemoryHeap);
     }
 
@@ -4377,8 +4279,8 @@ char *utyGameSystemsShutdown(void)
     // close the autorun lock file
     if(utyLockFilehandle != 0) fileClose(utyLockFilehandle);
 
-    // save the game options
-    utyOptionsFileWrite();
+    // Do not rewrite Homeworld.cfg on shutdown. Startup loads an existing
+    // file without modifying it; deliberate Options/Accept actions save it.
 
     // write the debug window's options if so required
     if (DebugWindow)
@@ -4420,10 +4322,8 @@ char *utyGameSystemsShutdown(void)
 
     if (utyTest2(SS2_SoundEngine))
     {
-        // shutdown sound engine
-#ifndef _LINUX_FIX_ME
+        // Stop and join the OpenAL output worker before freeing game memory.
         soundEventClose();
-#endif
         utyClear2(SS2_SoundEngine);
     }
 
@@ -4676,9 +4576,6 @@ char *utyGameSystemsShutdown(void)
     //shutdown mesh.c
     meshShutdown();
 
-    //shutdown transformer module
-    transShutdown();
-
     bigCloseAllBigFiles();
 
     keyClose();
@@ -4693,18 +4590,7 @@ char *utyGameSystemsShutdown(void)
     }
     if (utyTest(SSA_MemoryHeap))
     {
-#ifdef _WIN32
-        bool result;
-        result = VirtualFree(utyMemoryHeap, 0, MEM_RELEASE);
-        dbgAssertOrIgnore(result);
-#elif _MACOSX
-		//not sure if this is an equivalent statement, but it fixes a crash on exit
-		free(utyMemoryHeap);
-#else
-        int result;
-        result = munmap(utyMemoryHeap, 0);
-        dbgAssertOrIgnore(result != -1);
-#endif
+        utyGrowthHeapFree(utyMemoryHeap);
         utyClear(SSA_MemoryHeap);
     }
 
@@ -4748,16 +4634,10 @@ void utyTasksDispatch(void)
 
     timer = SDL_GetTicks();                                 //get counter, let's assume it works
     difference = timer - utyTimerLast;                      //get difference of this frame to last frame
-    if (difference > utyTimerDivisor) {
-        utyNFrameTicks = (udword)(difference / utyTimerDivisor);
-        remainder = difference % utyTimerDivisor;               //get remainder of the division
-        taskExecuteAllPending(utyNFrameTicks);                  //execute tasks for the correct number of ticks
-        utyTimerLast = timer - remainder;                       //save timer for differencing next frame
-    }
-    else
-    {
-        //SDL_Delay(1);
-    }
+    utyNFrameTicks = (udword)(difference / utyTimerDivisor);
+    remainder = difference % utyTimerDivisor;               //get remainder of the division
+    taskExecuteAllPending(utyNFrameTicks);                  //execute tasks for the correct number of ticks
+    utyTimerLast = timer - remainder;                       //save timer for differencing next frame
 }
 
 /*-----------------------------------------------------------------------------
@@ -4806,22 +4686,10 @@ void utyClientRectGet(rectangle *rect)
     rect->x1 = rect->x0 + MAIN_WindowWidth - 1;
     rect->y1 = rect->y0 + MAIN_WindowHeight - 1;
 #endif
-    SDL_Surface* pSurface;
-
-    /* Don't know screen coordinates with SDL... */
     rect->x0 = 0;
     rect->y0 = 0;
-    pSurface = SDL_GetVideoSurface();
-    if (pSurface)
-    {
-        rect->x1 = pSurface->w - 1;
-        rect->y1 = pSurface->h - 1;
-    }
-    else
-    {
-        rect->x1 = 0;
-        rect->y1 = 0;
-    }
+    rect->x1 = MAIN_WindowWidth - 1;
+    rect->y1 = MAIN_WindowHeight - 1;
 }
 #endif
 
@@ -4832,8 +4700,7 @@ void utyClientRectGet(rectangle *rect)
     Outputs     :
     Return      : void
 ----------------------------------------------------------------------------*/
-void utyForceTopmost(bool bTopMost)
-{
+void utyForceTopmost(bool32 bTopMost) {
 #if 0
     SetWindowPos(ghMainWindow, bTopMost ? HWND_TOPMOST : HWND_NOTOPMOST,
         0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOSENDCHANGING);
@@ -4850,8 +4717,7 @@ void utyForceTopmost(bool bTopMost)
 #if MAIN_MOUSE_FREE
 void utyClipMouse(sdword clip)
 {
-    SDL_ShowCursor(clip ? SDL_DISABLE : SDL_ENABLE);
-    //SDL_WM_GrabInput(clip ? SDL_GRAB_ON : SDL_GRAB_OFF);
+    if (clip) SDL_HideCursor(); else SDL_ShowCursor();
     mouseClipped = clip;
 }
 #endif
@@ -4865,10 +4731,10 @@ void utyClipMouse(sdword clip)
 ----------------------------------------------------------------------------*/
 void utyMouseButtonsClear(void)
 {
-    Uint8 mouse_state;
+    SDL_MouseButtonFlags mouse_state;
 
     mousePoll();
-    mouse_state = SDL_GetMouseState(0, 0);
+    mouse_state = SDL_GetMouseState(NULL, NULL);
     if (mouse_state & SDL_BUTTON_LMASK)
     {
         keyPressDown(LMOUSE_BUTTON);
@@ -4937,16 +4803,12 @@ void utyDoubleClick(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool utyChangeResolution(sdword width, sdword height, sdword depth)
-{
+bool32 utyChangeResolution(sdword width, sdword height, sdword depth) {
     if (!utyTest(SSA_Render))
     {
         return FALSE;
     }
 
-    rndAspectRatio = (GLfloat)width/(GLfloat)height;
-    //printf("%f \n", rndAspectRatio);
-    glViewport(0, 0, width, height);
 
     ghMainRegion->rect.x1 = width;
     ghMainRegion->rect.y1 = height;
@@ -4974,10 +4836,11 @@ static sdword utyNumLockState;
 static sdword utyScrollLockState;
 void utyToggleKeyStatesSave(void)
 {
-    const Uint8* state = SDL_GetKeyboardState(NULL);
-    utyCapsLockState = state[SDL_SCANCODE_CAPSLOCK] & 1;
-    utyNumLockState = state[SDL_SCANCODE_NUMLOCKCLEAR] & 1;
-    utyScrollLockState = state[SDL_SCANCODE_SCROLLLOCK] & 1;
+    SDL_Keymod mods = SDL_GetModState();
+    utyCapsLockState = (mods & SDL_KMOD_CAPS) != 0;
+    utyNumLockState = (mods & SDL_KMOD_NUM) != 0;
+    utyScrollLockState = (mods & SDL_KMOD_SCROLL) != 0;
+
 }
 
 /*-----------------------------------------------------------------------------
@@ -4991,105 +4854,12 @@ void utyToggleKeyStatesSave(void)
 ----------------------------------------------------------------------------*/
 void utyToggleKeyStatesRestore(void)
 {
-    return;
-    /*
-    SDL_Keymod target = 0;
-    const Uint8* state = SDL_GetKeyboardState(NULL);
-#if !defined(_WIN32) && !defined(_MACOSX)
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    SDL_GetWindowWMInfo(sdlwindow,&info);
-    XEvent xe;
-    xe.xkey.display = info.info.x11.display;
-    xe.xkey.window = info.info.x11.window;
-    xe.xkey.root = RootWindow(info.info.x11.display,
-        DefaultScreen(info.info.x11.display));
-    xe.xkey.subwindow = None;
-    xe.xkey.time = CurrentTime;
-    xe.xkey.x = 1;
-    xe.xkey.y = 1;
-    xe.xkey.x_root = 1;
-    xe.xkey.y_root = 1;
-    xe.xkey.state = 0;
-    xe.xkey.same_screen = TRUE;
-#endif
-    if((utyCapsLockState && !(state[SDL_SCANCODE_NUMLOCKCLEAR] & 1)) || (!utyCapsLockState && (state[SDL_SCANCODE_CAPSLOCK] & 1)) )
-    {
-#ifdef _WIN32
-        // Simulate a key press
-        keybd_event( VK_CAPITAL, 0x45, KEYEVENTF_EXTENDEDKEY | 0, 0 );
+    SDL_Keymod mods = SDL_GetModState() & ~(SDL_KMOD_CAPS | SDL_KMOD_NUM | SDL_KMOD_SCROLL);
+    if (utyCapsLockState) mods |= SDL_KMOD_CAPS;
+    if (utyNumLockState) mods |= SDL_KMOD_NUM;
+    if (utyScrollLockState) mods |= SDL_KMOD_SCROLL;
+    SDL_SetModState(mods);
 
-        // Simulate a key release
-        keybd_event( VK_CAPITAL, 0x45, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
-#elif !defined(_MACOSX)
-        xe.xkey.keycode = XKeysymToKeycode(info.info.x11.display, XK_Caps_Lock);
-
-        // Simulate a key press
-        xe.xkey.type = KeyPress;
-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
-            KeyPressMask, &xe);
-
-        // Simulate a key release
-        xe.xkey.type = KeyRelease;
-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
-            KeyPressMask, &xe);
-#endif
-        target |= KMOD_CAPS;
-    }
-    if((utyScrollLockState && !(state[SDL_SCANCODE_NUMLOCKCLEAR] & 1)) || (!utyScrollLockState && (state[SDL_SCANCODE_SCROLLLOCK] & 1)) )
-    {
-#ifdef _WIN32
-        // Simulate a key press
-        keybd_event( VK_SCROLL, 0x45, KEYEVENTF_EXTENDEDKEY | 0, 0 );
-
-        // Simulate a key release
-        keybd_event( VK_SCROLL, 0x45, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
-#elif !defined(_MACOSX)
-        xe.xkey.keycode = XKeysymToKeycode(info.info.x11.display, XK_Scroll_Lock);
-
-        // Simulate a key press
-        xe.xkey.type = KeyPress;
-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
-            KeyPressMask, &xe);
-
-        // Simulate a key release
-        xe.xkey.type = KeyRelease;
-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
-            KeyPressMask, &xe);
-#endif
-    }
-    if((utyNumLockState && !(state[SDL_SCANCODE_NUMLOCKCLEAR] & 1)) || (!utyNumLockState && (state[SDL_SCANCODE_NUMLOCKCLEAR] & 1)) )
-    {
-#ifdef _WIN32
-        // Simulate a key press
-        keybd_event( VK_NUMLOCK, 0x45, KEYEVENTF_EXTENDEDKEY | 0, 0 );
-
-        // Simulate a key release
-        keybd_event( VK_NUMLOCK, 0x45, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0);
-#elif !defined(_MACOSX)
-        xe.xkey.keycode = XKeysymToKeycode(info.info.x11.display, XK_Num_Lock);
-
-        // Simulate a key press
-        xe.xkey.type = KeyPress;
-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
-            KeyPressMask, &xe);
-
-        // Simulate a key release
-        xe.xkey.type = KeyRelease;
-        XSendEvent(info.info.x11.display, info.info.x11.window, TRUE,
-            KeyPressMask, &xe);
-#endif
-        target |= KMOD_NUM;
-    }
-    // Modifying internal keystate array.  Original HW source code did this
-    //   using the Windows API SetKeyboardState() function, so hopefully we get
-    //   the same result here ("state" already points to the internal array used
-    //   by SDL).
-    //state[SDL_SCANCODE_CAPSLOCK]  = (state[SDL_SCANCODE_CAPSLOCK]  & 0xfe) | (utyCapsLockState);
-    //state[SDL_SCANCODE_NUMLOCKCLEAR]   = (state[SDL_SCANCODE_NUMLOCKCLEAR]   & 0xfe) | (utyNumLockState);
-    //state[SDL_SCANCODE_SCROLLLOCK] = (state[SDL_SCANCODE_SCROLLLOCK] & 0xfe) | (utyScrollLockState);
-    SDL_SetModState(target);
-    */
 }
 
 /*-----------------------------------------------------------------------------
@@ -5099,10 +4869,7 @@ void utyToggleKeyStatesRestore(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool utyCapsLockToggleState(void)
-{
-    return SDL_GetModState() & KMOD_CAPS;
-}
+bool32 utyCapsLockToggleState(void) { return SDL_GetModState() & SDL_KMOD_CAPS; }
 
 void utyStartDroppedDialog(sdword playernum)
 {

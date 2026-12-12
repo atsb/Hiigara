@@ -16,12 +16,23 @@
 #elif defined(HW_GAME_RAIDER_RETREAT)
 
     #define BASEKEYNAME "SOFTWARE\\Sierra On-Line\\Homeworld OEM"
-	#define CONFIGDIR "Library/Application Support/Homeworld"
+	
+    #ifdef HW_PLATFORM_MACOS
+        // Raider Retreat and the full version can live alongside so we use the same dir
+        #define CONFIGDIR ""
+    #else
+        #define CONFIGDIR ".homeworldOEM"
+    #endif
 
 #else
 
     #define BASEKEYNAME "SOFTWARE\\Sierra On-Line\\Homeworld"
-    #define CONFIGDIR "Library/Application Support/Homeworld"
+
+    #ifdef HW_PLATFORM_MACOS
+        #define CONFIGDIR ""
+    #else
+        #define CONFIGDIR ".homeworld"
+    #endif
 
 #endif
 

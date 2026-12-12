@@ -1,6 +1,6 @@
 %{
 
-#ifdef _MACOSX
+#ifdef __APPLE__
     #include <malloc/malloc.h>
 #else
     #include <malloc.h>
@@ -14,8 +14,10 @@
 #include <strings.h>
 #endif
 
+#ifndef _MSC_VER
 #include <unistd.h>
-#include "../../src/Game/Types.h"
+#endif
+/* The host generator has no SDL/game-library dependency. */
 #include "kas2c.h"
 
 #ifdef _WIN32
@@ -31,10 +33,8 @@ int parseLevel = LEVEL_LEVEL;
 
 int ifOnceIndex;  // up to 2^32 IFONCE statements per WATCH or INIT routine
 
-#ifdef __APPLE__
-int yylex();
-int yyerror();
-#endif
+int yylex(void);
+int yyerror(char *s);
 
 extern FILE *yyout;
 extern char *yytext;
@@ -50,7 +50,7 @@ extern char curFilename[];
 }
 
 %token <string> QSTRING ID COMMENT2
-%token <number> FSM ENDF STATES WATCH ENDW STATE ENDS INITIALIZE ENDI IF ELSEIF ELSE ENDIF IFONCE ENDIFONCE NUMBER AND OR NOT TEAM SHIPS TEAMSHIPS SHIPSPOINT TEAMSPOINT VOLUMEPOINT PATH POINT VOLUME THISTEAM THISTEAMSHIPS THISTEAMSPOINT JUMP TRUE FALSE LT LTE EQ NEQ GTE GT FSMCREATE LOCALIZATION ENDL LSTRING
+%token <number> FSM ENDF STATES WATCH ENDW STATE ENDS INITIALIZE ENDI IF ELSEIF ELSE ENDIF IFONCE ENDIFONCE NUMBER AND OR NOT TEAM SHIPS TEAMSHIPS SHIPSPOINT TEAMSPOINT VOLUMEPOINT PATH KAS_POINT VOLUME THISTEAM THISTEAMSHIPS THISTEAMSPOINT JUMP TRUE FALSE LT LTE EQ NEQ GTE GT FSMCREATE LOCALIZATION ENDL LSTRING
 
 %left AND OR
 %left LT LTE EQ NEQ GTE GT
@@ -225,7 +225,7 @@ param:      expression { kasFunctionParamNumber(); }
                              kasFunctionParamSelectCommandPtr(); }
     |       PATH '_' ID    { fprintf(yyout, "kasPathPtr(\"%s\")", $3);
                              kasFunctionParamPathPtr(); }
-    |       POINT '_' ID    { fprintf(yyout, "kasVectorPtr(\"%s\")", $3);
+    |       KAS_POINT '_' ID    { fprintf(yyout, "kasVectorPtr(\"%s\")", $3);
                               kasFunctionParamVectorPtr(); }
     |       VOLUME '_' ID   { fprintf(yyout, "kasVolumePtr(\"%s\")", $3);
                               kasFunctionParamVolumePtr(); }
@@ -370,7 +370,8 @@ int main(int argc, char **argv)
             break;
         }
     }
-    fprintf(stderr, "%s\n", shortinfilename);
+    // When everything went fine, this will be the only log of kas2c. When building with autotools it can serve as a sort of rudimentary progress indicator, but with other build systems it's just noisy. Feel free to remove it. - T.L. 2023-10-22
+    fprintf(stdout, "%s\n", shortinfilename);
 
     strcpy(tempfilename, shortinfilename);
     strcpy(infilename, tempfilename);
@@ -504,5 +505,8 @@ int main(int argc, char **argv)
         if (foutfilename[0]);
             unlink(foutfilename);
     }
+
+    kas_memfree();
+
     return 0;
 }

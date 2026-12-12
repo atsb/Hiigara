@@ -6,6 +6,7 @@
     Copyright Relic Entertainment, Inc.  All rights reserved.
 =============================================================================*/
 
+#include <stdio.h>
 #include "SoundEvent.h"
 
 #include <math.h>
@@ -46,7 +47,7 @@ sdword SFX_AMBIENT_VOLUME;
 sdword SFX_NIS_MAX_ENGINES;
 sdword SFX_NIS_MIN_CAPSHIPS;
 real32 SFX_MAX_ENGINE_RANGE;
-bool   SFX_CAPSHIPS_ALWAYS_ON;
+bool32   SFX_CAPSHIPS_ALWAYS_ON;
 sdword SFX_MAX_AMBIENT;
 real32 SFX_FLOAT_VELOCITY;
 real32 SFX_NIS_FLOAT_VELOCITY;
@@ -57,7 +58,7 @@ sword  SFX_HYPERSPACE_VOLUME;
 real32 SFX_DAMAGERATIO_LIGHT;
 real32 SFX_DAMAGERATIO_MEDIUM;
 real32 SFX_DAMAGERATIO_HEAVY;
-bool   SFX_DAMAGERATIO_ENABLE;
+bool32   SFX_DAMAGERATIO_ENABLE;
 
 real32 SFX_CARDIOD_FACTOR;
 real32 SFX_CARDIOD_MIN;
@@ -73,12 +74,12 @@ real32 CORVETTE_VELOCITY_SCALE;
 real32 FIGHTER_DOPPLER_SCALE;
 sdword FIGHTER_DOPPLER_LOW;
 sdword FIGHTER_DOPPLER_HIGH;
-bool   FIGHTER_DOPPLER_USEVELOCITY;
+bool32   FIGHTER_DOPPLER_USEVELOCITY;
 
 real32 CORVETTE_DOPPLER_SCALE;
 sdword CORVETTE_DOPPLER_LOW;
 sdword CORVETTE_DOPPLER_HIGH;
-bool   CORVETTE_DOPPLER_USEVELOCITY;
+bool32   CORVETTE_DOPPLER_USEVELOCITY;
 
 real32 SPEECH_VOL_FACTOR;
 sword  SPEECH_VOL_LOW;
@@ -103,7 +104,7 @@ real32 SPEECH_DISOBEY_FORCEDATTACK;
 
 real32 SPEECH_MIN_PERCEPTABLE_VOL;
 real32 SPEECH_AMBIENT_LEVEL;
-bool   SPEECH_AMBIENT_ENABLE;
+bool32   SPEECH_AMBIENT_ENABLE;
 
 real32 SPEECH_STIKEDAMAGE_MULT;
 real32 SPEECH_CAPDAMAGE_MULT;
@@ -230,7 +231,7 @@ scriptEntry SoundeventTweaks[] =
 sword   soundeventinited = FALSE;
 ubyte   *bankLoadAddress;
 sdword  ambienthandle = SOUND_DEFAULT;
-bool    soundpaused = FALSE;
+bool32    soundpaused = FALSE;
 
 /* new banks */
 BANK   *GunBank;
@@ -258,11 +259,8 @@ real32		    *FreqLUT;
 real32  DefaultEQ[SOUND_EQ_SIZE];
 real32  MasterEQ[SOUND_EQ_SIZE] = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
 
-extern bool nisIsRunning;
+extern bool32 nisIsRunning;
 
-#ifdef USING_SDL1
-SDL_CD* gCD = NULL;  /* CD device used for CD playback. */
-#endif
 
 real32 cardiod[CARDIOD_POINTS];
 
@@ -270,12 +268,12 @@ real32 volSpeech = 1.0f;
 real32 volMusic = 1.0f;
 real32 volSFX = 1.0f;
 real32 volNIS = 1.0f;
-bool bVolMusicNoFade = FALSE;
+bool32 bVolMusicNoFade = FALSE;
 
-bool    bActorOn[4] = {TRUE, TRUE, TRUE, TRUE};
-bool    bCommandsOn = TRUE;
-bool    bStatusOn = TRUE;
-bool    bChatterOn = TRUE;
+bool32    bActorOn[4] = {TRUE, TRUE, TRUE, TRUE};
+bool32    bCommandsOn = TRUE;
+bool32    bStatusOn = TRUE;
+bool32    bChatterOn = TRUE;
 
 sdword  actorFlagsEnabled = (
                              SPEECH_ACTOR_PILOT               |
@@ -296,7 +294,7 @@ sdword  actorFlagsEnabled = (
 real32 nearestShipDistance = 0.0f;
 real32 musicVolFactor = 0.0f;
 real32 battleMusicVolFactor = 0.0f;
-bool nearestShipMoving = FALSE;
+bool32 nearestShipMoving = FALSE;
 real32 musicInactiveFactor = 0.0f;
 
 // used for figuring out which engines to play
@@ -597,7 +595,7 @@ void soundEventMasterEQ(real32 *pmasterEQ)
     Outputs     :
     Return      :
 -----------------------------------------------------------------------------*/
-void soundEventSetActor(sdword actornum, bool bOn)
+void soundEventSetActor(sdword actornum, bool32 bOn)
 {
     if ((actornum > 0) && (actornum < 4))
     {
@@ -612,7 +610,7 @@ void soundEventSetActor(sdword actornum, bool bOn)
     Outputs     :
     Return      :
 -----------------------------------------------------------------------------*/
-void soundEventVocalSettings(bool bCommands, bool bStatus, bool bChatter)
+void soundEventVocalSettings(bool32 bCommands, bool32 bStatus, bool32 bChatter)
 {
     bCommandsOn = bCommands;
     bStatusOn = bStatus;
@@ -649,7 +647,7 @@ void soundEventHearActor(sdword actornum)
     Outputs     :
     Return      :
 -----------------------------------------------------------------------------*/
-void soundEventSetActorFlag(sdword actorflag, bool bOn)
+void soundEventSetActorFlag(sdword actorflag, bool32 bOn)
 {
     if (bOn)
     {
@@ -876,7 +874,7 @@ void soundEventRestart(void)
 {
 	if (enableSFX || enableSpeech)
 	{
-		soundreinit();
+		soundpause(FALSE);
 		soundEventPlayMusic(SOUND_FRONTEND_TRACK);
 	}
 
@@ -916,12 +914,12 @@ void soundEventStopSFX(real32 fadetime)
 		{
 			ship = (Ship *)listGetStructOfNode(objnode);
 	
-			if (ship->objtype == OBJ_DerelictType)
+			if (ship->header.objtype == OBJ_DerelictType)
 			{
 				pDerelict = (Derelict *)ship;
                 soundEventDerelictRemove(pDerelict);
 			}
-			else if (ship->objtype == OBJ_ShipType)
+			else if (ship->header.objtype == OBJ_ShipType)
 			{
 				soundEventShipRemove(ship);
 			}
@@ -931,7 +929,7 @@ void soundEventStopSFX(real32 fadetime)
 }
 
 
-void soundEventPause(bool bPause)
+void soundEventPause(bool32 bPause)
 {
     if (!soundeventinited)
     {
@@ -1003,7 +1001,7 @@ void soundEventUpdateNew(void)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
 
-        if (ship->objtype != OBJ_ShipType)
+        if (ship->header.objtype != OBJ_ShipType)
         {
             goto nextship;
         }
@@ -1052,8 +1050,8 @@ void soundEventUpdate(void)
     GunInfo *gunInfo;
     sdword i;
     Gun *gun = NULL;
-    bool specialon;
-    bool ambienton;
+    bool32 specialon;
+    bool32 ambienton;
 	CloakGeneratorSpec *CGspec;
     GravWellGeneratorSpec *GWspec;
     CommandToDo *command = NULL;
@@ -1061,8 +1059,8 @@ void soundEventUpdate(void)
     real32 damageratio = 1.0f;
     sdword ambient;
 	ShipSinglePlayerGameInfo *shipSinglePlayerGameInfo;
-	bool damageOn = FALSE;
-	bool noAmbient = FALSE;
+	bool32 damageOn = FALSE;
+	bool32 noAmbient = FALSE;
 
     if (!soundeventinited || soundpaused)
     {
@@ -1093,12 +1091,12 @@ void soundEventUpdate(void)
 		}
 
 		// deal with derelicts first
-        if (ship->objtype == OBJ_DerelictType)
+        if (ship->header.objtype == OBJ_DerelictType)
         {
             // play the derelict ambience here
             pDerelict = (Derelict *)ship;
 
-            dist = (real32)fsqrt(pDerelict->cameraDistanceSquared);
+            dist = fsqrt(pDerelict->obj.cameraDistanceSquared);
 
             if (dist < nearestShipDistance)
             {
@@ -1108,7 +1106,7 @@ void soundEventUpdate(void)
             if (SEinrange(DerelictAmbience, dist))
             {
                 vol = SEequalize(DerelictAmbience, dist, tempEQ);
-				pan = getPanAngle(pDerelict->posinfo.position, pDerelict->staticinfo->staticheader.staticCollInfo.approxcollspheresize, dist);
+				pan = getPanAngle(pDerelict->obj.posinfo.position, pDerelict->staticinfo->common.staticCollInfo.approxcollspheresize, dist);
 
                 if ((pDerelict->ambientSoundHandle == SOUND_NOTINITED) ||
 					soundover(pDerelict->ambientSoundHandle))
@@ -1161,7 +1159,7 @@ void soundEventUpdate(void)
 
             goto nextship;
         }
-        else if (ship->objtype != OBJ_ShipType)
+        else if (ship->header.objtype != OBJ_ShipType)
         {
 			// if this wasn't a Derelict or a Ship then skip it
             goto nextship;
@@ -1169,7 +1167,7 @@ void soundEventUpdate(void)
 
 		// ok, now we're into the SHIP stuff
         shipclass = ship->staticinfo->shipclass;
-        dist = (real32)fsqrt(ship->cameraDistanceSquared);
+        dist = fsqrt(ship->obj.cameraDistanceSquared);
 		
 		// a little hack here so that these ships have reasonable volume curves
 		if (ship->shiptype == MiningBase)
@@ -1240,10 +1238,10 @@ void soundEventUpdate(void)
 		}
 
 		// figure out all the variables
-		pan = getPanAngle(ship->enginePosition, ship->staticinfo->staticheader.staticCollInfo.approxcollspheresize, dist);
+		pan = getPanAngle(ship->enginePosition, ship->staticinfo->common.staticCollInfo.approxcollspheresize, dist);
 		vol = SEequalize(shipclass, dist, tempEQ);
 		shipangle = SEgetAngleToCamera(ship);
-		velocity = fsqrt(vecMagnitudeSquared(ship->posinfo.velocity));
+		velocity = fsqrt(vecMagnitudeSquared(ship->obj.posinfo.velocity));
 		
 		// need this for setting the music volume
 		if (dist < nearestShipDistance)
@@ -1260,7 +1258,7 @@ void soundEventUpdate(void)
 		if (shipclass == CLASS_Fighter)
 		{
 			vol = (sword)(vol * (1.0f - ship->soundevent.coverage));
-			velratio = FIGHTER_VELOCITY_LOWPITCH; //+ (velocity / ship->staticinfo->staticheader.maxvelocity * FIGHTER_VELOCITY_SCALE);
+			velratio = FIGHTER_VELOCITY_LOWPITCH; //+ (velocity / ship->staticinfo->common.maxvelocity * FIGHTER_VELOCITY_SCALE);
 			if (velratio > FIGHTER_VELOCITY_HIGHPITCH)
 			{
 				velratio = FIGHTER_VELOCITY_HIGHPITCH;
@@ -1269,7 +1267,7 @@ void soundEventUpdate(void)
 		else if (shipclass == CLASS_Corvette)
 		{
 			vol = (sword)(vol * (1.0f - ship->soundevent.coverage));
-			velratio = CORVETTE_VELOCITY_LOWPITCH; //+ (velocity / ship->staticinfo->staticheader.maxvelocity * CORVETTE_VELOCITY_SCALE);
+			velratio = CORVETTE_VELOCITY_LOWPITCH; //+ (velocity / ship->staticinfo->common.maxvelocity * CORVETTE_VELOCITY_SCALE);
 			if (velratio > CORVETTE_VELOCITY_HIGHPITCH)
 			{
 				velratio = CORVETTE_VELOCITY_HIGHPITCH;
@@ -1473,7 +1471,7 @@ othersounds:
 					{
 						if (command->ordertype.order == COMMAND_COLLECT_RESOURCES)
 						{
-							if (command->collect.resource->objtype == OBJ_AsteroidType)
+							if (command->collect.resource->header.objtype == OBJ_AsteroidType)
 							{
 								ship->soundevent.specialHandle = splayEPRVL(ShipBank, ShipEventsLUT->lookup[GetPatch(ShipEventsLUT, 0, Ship_ResourceAsteroid)],
 																			  tempEQ, pan, SOUND_PRIORITY_MAX, vol, TRUE);
@@ -1560,7 +1558,7 @@ othersounds:
 				if (SFX_DAMAGERATIO_ENABLE && !damageOn)
 				{
 					// if the damage ambient stuff is enabled
-					damageratio = (real32)ship->health * (real32)((ShipStaticInfo *)ship->staticinfo)->oneOverMaxHealth;
+					damageratio = (real32)ship->targetable.health * (real32)ship->staticinfo->health.oneOverMaxHealth;
 
 					if (damageratio < SFX_DAMAGERATIO_LIGHT)
 					{
@@ -1591,7 +1589,7 @@ othersounds:
 				if (SFX_DAMAGERATIO_ENABLE && !damageOn)
 				{
 					// this is the closest damaged ship
-					damageratio = (real32)ship->health * (real32)((ShipStaticInfo *)ship->staticinfo)->oneOverMaxHealth;
+					damageratio = (real32)ship->targetable.health * (real32)ship->staticinfo->health.oneOverMaxHealth;
 
 					if (damageratio < SFX_DAMAGERATIO_LIGHT)
 					{
@@ -1762,7 +1760,7 @@ playgimbles:
 
 playloopingguns:
 		// get the pan from the center of the ship
-		pan = getPanAngle(ship->posinfo.position, ship->staticinfo->staticheader.staticCollInfo.approxcollspheresize, dist);
+		pan = getPanAngle(ship->obj.posinfo.position, ship->staticinfo->common.staticCollInfo.approxcollspheresize, dist);
 
 		// check the burst fire guns
 		if (ship->soundevent.burstfiring)
@@ -1846,7 +1844,7 @@ void soundEventUpdate(void)
 		{
 			if (ship->soundevent.engineState == SOUND_STARTING)
 			{
-				if (vecMagnitudeSquared(ship->posinfo.velocity) > SFX_FLOAT_VELOCITYSQR)
+				if (vecMagnitudeSquared(ship->obj.posinfo.velocity) > SFX_FLOAT_VELOCITYSQR)
 				{
 					ship->soundevent.engineState = SOUND_PLAYING;
 				}
@@ -1881,7 +1879,7 @@ void soundEventUpdate(void)
 			{
 				if (ship->soundevent.engineState == SOUND_STARTING)
 				{
-					if (vecMagnitudeSquared(ship->posinfo.velocity) > SFX_FLOAT_VELOCITYSQR)
+					if (vecMagnitudeSquared(ship->obj.posinfo.velocity) > SFX_FLOAT_VELOCITYSQR)
 					{
 						ship->soundevent.engineState = SOUND_PLAYING;
 					}
@@ -1918,7 +1916,7 @@ void soundEventUpdate(void)
 			{
 				if (ship->soundevent.engineState == SOUND_STARTING)
 				{
-					if (vecMagnitudeSquared(ship->posinfo.velocity) > SFX_FLOAT_VELOCITYSQR)
+					if (vecMagnitudeSquared(ship->obj.posinfo.velocity) > SFX_FLOAT_VELOCITYSQR)
 					{
 						ship->soundevent.engineState = SOUND_PLAYING;
 					}
@@ -1949,14 +1947,14 @@ void soundEventUpdate(void)
 
 	shipangle = SEgetAngleToCamera(ship);
 
-	velocity = fsqrt(vecMagnitudeSquared(ship->posinfo.velocity));
+	velocity = fsqrt(vecMagnitudeSquared(ship->obj.posinfo.velocity));
 
 	if (ship->staticinfo->maxfuel > 0.0)
 	{
 		/* this is a fighter */
 		if (shipclass == CLASS_Fighter)
 		{
-			velratio = FIGHTER_VELOCITY_LOWPITCH; + (velocity / ship->staticinfo->staticheader.maxvelocity * FIGHTER_VELOCITY_SCALE);
+			velratio = FIGHTER_VELOCITY_LOWPITCH; + (velocity / ship->staticinfo->common.maxvelocity * FIGHTER_VELOCITY_SCALE);
 			if (velratio > FIGHTER_VELOCITY_HIGHPITCH)
 			{
 				velratio = FIGHTER_VELOCITY_HIGHPITCH;
@@ -1966,7 +1964,7 @@ void soundEventUpdate(void)
 		/* this is a corvette */
 		else if (shipclass == CLASS_Corvette)
 		{
-			velratio = CORVETTE_VELOCITY_LOWPITCH; + (velocity / ship->staticinfo->staticheader.maxvelocity * CORVETTE_VELOCITY_SCALE);
+			velratio = CORVETTE_VELOCITY_LOWPITCH; + (velocity / ship->staticinfo->common.maxvelocity * CORVETTE_VELOCITY_SCALE);
 			if (velratio > CORVETTE_VELOCITY_HIGHPITCH)
 			{
 				velratio = CORVETTE_VELOCITY_HIGHPITCH;
@@ -2086,16 +2084,16 @@ void SEupdateShipRange(void)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
 
-        if (ship->objtype != OBJ_ShipType)
+        if (ship->header.objtype != OBJ_ShipType)
         {
 			goto next;
         }
 
         shipclass = ship->staticinfo->shipclass;
 
-        if (SEinrangeSqr(shipclass, ship->cameraDistanceSquared))
+        if (SEinrangeSqr(shipclass, ship->obj.cameraDistanceSquared))
 		{
-			ship->soundevent.distance = (real32)fsqrt(ship->cameraDistanceSquared);
+			ship->soundevent.distance = fsqrt(ship->obj.cameraDistanceSquared);
 			
 			ship->soundevent.coverage = rndComputeOverlap(ship, 1.0);	// make 1.0 tweakable in a script
 	
@@ -2300,7 +2298,7 @@ void soundEventDerelictRemove(Derelict *pDerelict)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool SEinrange(sdword shipclass, real32 distance)
+bool32 SEinrange(sdword shipclass, real32 distance)
 {
     if (RangeLUT != NULL)
     {
@@ -2324,7 +2322,7 @@ bool SEinrange(sdword shipclass, real32 distance)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool SEinrangeSqr(sdword shipclass, real32 distancesqr)
+bool32 SEinrangeSqr(sdword shipclass, real32 distancesqr)
 {
     if (RangeLUT != NULL)
     {
@@ -2538,7 +2536,7 @@ sword SEcalcenginevol(sdword shipclass, real32 distance)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void SEstopengine(Ship *ship, bool stopnow)
+void SEstopengine(Ship *ship, bool32 stopnow)
 {
     if (ship == NULL)
         return;
@@ -2575,6 +2573,99 @@ void SEstopsoundhandle(sdword *shandle, real32 fadetime)
         *shandle = SOUND_NOTINITED;
     }
 }
+
+
+#ifdef HW_PTR_64
+void loadbankAndConvertTo64Bit(char *fileName, void** loadAddress)
+{
+	int i;
+
+	int loopvar;
+	int loopcount;
+
+	BANK *oldHeader = NULL;
+	BANK *newHeader = NULL;
+
+	PATCH_DISK *oldPatch = NULL;
+	PATCH *newPatch = NULL;
+
+	memsize offset=0;
+	memsize loopsize=0;
+
+	void * oldptr = NULL;
+	void * newptr = NULL;
+	void * oldbase = NULL;
+	void * newbase = NULL;
+	void * tmpptr = NULL;
+
+	int oldLength;
+	int newLength;
+
+	udword *oldShare = NULL;
+	udword *newShare = NULL;
+
+	oldLength = fileLoadAlloc(fileName, (void **)&oldbase, NonVolatile);
+    oldHeader = oldptr = oldbase;
+
+    //printf("%s size is %d\n",oldFile, oldLength);
+
+    newLength = 2*oldLength;
+
+	newbase = memAlloc(2* oldLength, "bank 64bit conversion", 0); 
+    newHeader = newbase;
+    newptr =  (void*) newbase;
+
+    memset (newbase, 0 ,2*oldLength);
+  
+
+    newHeader->id = oldHeader->id;
+    newHeader->checksum = oldHeader->checksum;
+    newHeader->numpatches = oldHeader->numpatches;
+
+    oldPatch = (PATCH_DISK*)&oldHeader->firstpatch;
+    newPatch = (PATCH*)&newHeader->firstpatch;
+
+
+    offset=newHeader->numpatches * (sizeof(PATCH) - sizeof(PATCH_DISK));
+    //printf("New data offset =  +%d\n",offset);
+
+    loopsize=newHeader->numpatches;
+
+    for (i=0;i<loopsize;i++){
+        //printf("%3d: %d: dataoffset:%ld datasize: %ld loopstart: %ld loopend: %ld\n",i, oldPatch->id , oldPatch->dataoffset, oldPatch->datasize, oldPatch->loopstart, oldPatch -> loopend); 
+        newPatch->id = oldPatch->id;
+        newPatch->priority = oldPatch->priority;
+        newPatch->pitch = oldPatch->pitch;
+        newPatch->dataoffset = oldPatch->dataoffset + offset;
+        newPatch->datasize = oldPatch->datasize;
+        newPatch->loopstart = oldPatch->loopstart;
+        newPatch->loopend = oldPatch->loopend;
+        newPatch->bitrate = oldPatch->bitrate;
+        newPatch->flags = oldPatch->flags;
+        newPatch->volume = oldPatch->volume;
+        newPatch->pan = oldPatch->pan;
+        newPatch->waveformat.format = oldPatch->waveformat.format;
+        newPatch->waveformat.channels = oldPatch->waveformat.channels;
+        newPatch->waveformat.frequency = oldPatch->waveformat.frequency;
+        newPatch->waveformat.avgBytesPerSecond = oldPatch->waveformat.avgBytesPerSecond;
+        newPatch->waveformat.blockAlign = oldPatch->waveformat.blockAlign;
+        newPatch->wavepad = oldPatch->wavepad;
+        //printf(" becomes dataoffset:%ld \n", newPatch->dataoffset); 
+
+    oldPatch++;
+    newPatch++;
+    }
+
+    newLength = oldLength + offset;
+    
+    offset = (memsize)oldptr + oldLength - (memsize) oldPatch;
+
+    memcpy (newPatch, oldPatch, offset);
+
+	memFree(oldbase);
+	*loadAddress = newbase;
+}
+#endif
 
 
 /*-----------------------------------------------------------------------------
@@ -2728,12 +2819,12 @@ void SEloadbank(void)
 #endif
 
     strcpy(loadfile, SOUNDFXDIR);
-#ifdef _X86_64
-    strcat(loadfile, "Guns.bnk.64");
+	strcat(loadfile, "Guns.bnk");
+#ifdef HW_PTR_64
+    loadbankAndConvertTo64Bit(loadfile, (void**)&GunBank);
 #else
-    strcat(loadfile, "Guns.bnk");
-#endif
     fileLoadAlloc(loadfile, (void**)&GunBank, NonVolatile);
+#endif
 	if (soundbankadd(GunBank) != GunEventsLUT->checksum)
 	{
 		dbgMessage("Lookup tables do not match.  Not from same generate.");
@@ -2741,12 +2832,12 @@ void SEloadbank(void)
 	}
 
     strcpy(loadfile, SOUNDFXDIR);
-#ifdef _X86_64
-    strcat(loadfile, "Ships.bnk.64");
+	strcat(loadfile, "Ships.bnk");
+#ifdef HW_PTR_64
+    loadbankAndConvertTo64Bit(loadfile, (void**)&ShipBank);
 #else
-    strcat(loadfile, "Ships.bnk");
-#endif
     fileLoadAlloc(loadfile, (void**)&ShipBank, NonVolatile);
+#endif
 	if (soundbankadd(ShipBank) != ShipCmnEventsLUT->checksum)
 	{
 		dbgMessage("Ship bank file does not match Lookup tables.  Not from same generate.");
@@ -2754,12 +2845,12 @@ void SEloadbank(void)
 	}
 
     strcpy(loadfile, SOUNDFXDIR);
-#ifdef _X86_64
-    strcat(loadfile, "SpecialEffects.bnk.64");
+	strcat(loadfile, "SpecialEffects.bnk");
+#ifdef HW_PTR_64
+    loadbankAndConvertTo64Bit(loadfile, (void**)&SpecialEffectBank);
 #else
-    strcat(loadfile, "SpecialEffects.bnk");
-#endif
     fileLoadAlloc(loadfile, (void**)&SpecialEffectBank, NonVolatile);
+#endif
 //	if (soundbankadd(SpecialEffectBank) != SpecEffectEventsLUT->checksum)
 	if (soundbankadd(SpecialEffectBank) != SpecExpEventsLUT->checksum)
 	{
@@ -2768,12 +2859,12 @@ void SEloadbank(void)
 	}
 
     strcpy(loadfile, SOUNDFXDIR);
-#ifdef _X86_64
-    strcat(loadfile, "UI.bnk.64");
+	strcat(loadfile, "UI.bnk");
+#ifdef HW_PTR_64
+    loadbankAndConvertTo64Bit(loadfile, (void**)&UIBank);
 #else
-    strcat(loadfile, "UI.bnk");
-#endif
     fileLoadAlloc(loadfile, (void**)&UIBank, NonVolatile);
+#endif
 	if (soundbankadd(UIBank) != UIEventsLUT->checksum)
 	{
 		dbgMessage("Lookup tables do not match.  Not from same generate.");
@@ -2782,89 +2873,7 @@ void SEloadbank(void)
 }
 
 
-#ifdef USING_SDL1
-/*-----------------------------------------------------------------------------
-    Name        :
-    Description :
-    Inputs      :
-    Outputs     :
-    Return      :
-----------------------------------------------------------------------------*/
-void soundEventPlayCD(uword tracknum)
-{
-    Uint32 flags, i;
 
-    /* Initialize CD playback if necessary. */
-    flags = SDL_WasInit(SDL_INIT_CDROM);
-    if (!flags)
-    {
-        if (SDL_Init(SDL_INIT_CDROM) == -1)
-            return;
-    }
-    if (!(flags & SDL_INIT_CDROM))
-    {
-        if (SDL_InitSubSystem(SDL_INIT_CDROM) == -1)
-            return;
-    }
-
-    /* Check the current CD status. */
-    if (gCD)
-    {
-        if (!CD_INDRIVE(SDL_CDStatus(gCD)))
-        {
-            SDL_CDClose(gCD);
-            gCD = NULL;
-        }
-        else if (gCD->status != CD_STOPPED)
-        {
-            SDL_CDStop(gCD);
-        }
-    }
-
-    if (!gCD)
-    {
-        /* Cycle through each drive. */
-        flags = SDL_CDNumDrives();
-        for (i = 0; i < flags; i++)
-        {
-            if (!(gCD = SDL_CDOpen(i)))
-                continue;
-            if (!CD_INDRIVE(SDL_CDStatus(gCD)))
-            {
-                SDL_CDClose(gCD);
-                gCD = NULL;
-                continue;
-            }
-            break;
-        }
-        if (i >= flags)
-            return;
-    }
-
-    /* Play the track. */
-    if (tracknum >= gCD->numtracks)
-        return;
-    if (SDL_CDPlayTracks(gCD, tracknum, 0, 1, 0) == -1)
-    {
-        SDL_CDClose(gCD);
-        gCD = NULL;
-    }
-}
-
-
-void soundEventStopCD(void)
-{
-    CDstatus status;
-
-    if (!gCD)
-        return;
-    status = SDL_CDStatus(gCD);
-    if (status == CD_PLAYING || status == CD_PAUSED)
-        SDL_CDStop(gCD);
-    SDL_CDClose(gCD);
-    gCD = NULL;
-}
-#endif /* USING_SDL1 */
 
 
 void soundEventPlayMusic(sdword tracknum)
@@ -2975,13 +2984,13 @@ sword SEgetAngleToCamera(Ship *ship)
     real32 dotprod;
     real32 angle;
 
-    matGetVectFromMatrixCol3(head,ship->rotinfo.coordsys);
-    matGetVectFromMatrixCol1(up,ship->rotinfo.coordsys);
+    matGetVectFromMatrixCol3(head,ship->rotatable.rotinfo.coordsys);
+    matGetVectFromMatrixCol1(up,ship->rotatable.rotinfo.coordsys);
 
-    vecAdd(heading,ship->posinfo.position,head);
+    vecAdd(heading,ship->obj.posinfo.position,head);
 
-    vecSub(ShipToCamera, mrCamera->eyeposition, ship->posinfo.position);
-    vecSub(ShipDest, heading, ship->posinfo.position);
+    vecSub(ShipToCamera, mrCamera->eyeposition, ship->obj.posinfo.position);
+    vecSub(ShipDest, heading, ship->obj.posinfo.position);
 
     vecNormalize(&ShipToCamera);
     vecNormalize(&ShipDest);

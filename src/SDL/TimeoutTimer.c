@@ -6,7 +6,7 @@
     Copyright Relic Entertainment, Inc.  All rights reserved.
 =============================================================================*/
 
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 
 #include "TimeoutTimer.h"
 #include "utility.h"
@@ -28,7 +28,7 @@ void TTimerDisable(TTimer *timer)
     timer->enabled = FALSE;
 }
 
-bool TTimerUpdate(TTimer *timer)
+bool32 TTimerUpdate(TTimer *timer)
 {
     Uint32 timerval;
     Uint32 difference;
@@ -58,7 +58,7 @@ bool TTimerUpdate(TTimer *timer)
     return FALSE;
 }
 
-bool TTimerIsTimedOut(TTimer *timer)
+bool32 TTimerIsTimedOut(TTimer *timer)
 {
     if (!timer->enabled)
     {

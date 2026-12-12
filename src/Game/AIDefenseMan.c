@@ -18,7 +18,7 @@
 #include "Stats.h"
 
 
-bool aitAnyTeamOfPlayerGuardingThisShip(struct AIPlayer *aiplayer,Ship *ship)
+bool32 aitAnyTeamOfPlayerGuardingThisShip(struct AIPlayer *aiplayer,Ship *ship)
 {
     sdword i;
     Node *node;
@@ -201,7 +201,7 @@ void aidCheckSphereOfInfluence(void)
     {
         return;
     }
-    mothership_pos = mothership->posinfo.position;
+    mothership_pos = mothership->obj.posinfo.position;
 
     //calculates sphere of influence if there isn't one,
     //or every 15 seconds
@@ -213,7 +213,7 @@ void aidCheckSphereOfInfluence(void)
         {
             return;
         }
-        distsq = aiuFindDistanceSquared(enemy_mothership->posinfo.position, mothership_pos);
+        distsq = aiuFindDistanceSquared(enemy_mothership->obj.posinfo.position, mothership_pos);
         aiCurrentAIPlayer->sphereofinfluence = distsq/4;
     }
 
@@ -862,9 +862,9 @@ void aidTeamDied(AIPlayer *aiplayer, AITeam *team)
     }
 }
 
-bool aidShipDied(AIPlayer *aiplayer, ShipPtr ship)
+bool32 aidShipDied(AIPlayer *aiplayer, ShipPtr ship)
 {
-    bool return_value = FALSE;
+    bool32 return_value = FALSE;
 
     if ((aiplayer->aidProximitySensors) &&
         (clRemoveShipFromSelection(aiplayer->aidProximitySensors, ship)))

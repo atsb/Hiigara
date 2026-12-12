@@ -5,6 +5,7 @@
 //  Created June 1997 by Luke Moloney
 // =============================================================================
 
+#include <stdio.h>
 #include "Debug.h"
 
 #include "File.h"
@@ -55,14 +56,6 @@ char *dbgStackDump(void)
     {
         return(NULL);
     }
-
-    //find stack pointers
-#if defined (_MSC_VER)
-    _asm mov eax, esp
-    _asm mov _ESP, eax
-#elif defined (__GNUC__) && defined (__i386__)
-    __asm__ __volatile__ ( "movl %%esp, %0\n\t" : "=r" (_ESP) );
-#endif
 
     _ESP = _ESP & (~3);                                     //round off to dword boundary
     dbgStackBase = dbgStackBase & (~3);
@@ -207,14 +200,8 @@ void dbgFatal(char *file, sdword line, char *string)
 
     if (dbgAllowInterrupts)
     {
-#if defined (_MSC_VER)
-        _asm int 3
-#elif defined (__GNUC__) && (defined (__i386__) || defined (__x86_64__))
-        __asm__ ( "int $3\n\t" );
-#else
         char *null_ptr = NULL;
         *null_ptr = 1;  // deliberate out of bounds memory assignment
-#endif
     }
 
     utyFatalErrorWaitLoop(DBG_ExitCode);                    //exit with a MessageBox
@@ -237,10 +224,7 @@ void dbgFatalf(char *file, sdword line, char *format, ...)
     vsnprintf(message, DBG_BufferMax, format, argList);
     va_end(argList);
     
-// This smashes against some memory on macOS that actually causes a fatal error on skirmish
-#ifndef __APPLE__
     dbgFatal(file, line, message);
-#endif
 }
 
 /*-----------------------------------------------------------------------------
@@ -259,14 +243,8 @@ void dbgNonFatal(char *file, sdword line, char *string)
 
     if (dbgAllowInterrupts)
     {
-#if defined (_MSC_VER)
-        _asm int 3
-#elif defined (__GNUC__) && (defined (__i386__) || defined (__x86_64__))
-        __asm__ ( "int $3\n\t" );
-#else
         char *null_ptr = NULL;
         *null_ptr = 1;  // deliberate out of bounds memory assignment
-#endif
     }
 
     utyNonFatalErrorWaitLoop();

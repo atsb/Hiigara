@@ -6,6 +6,7 @@
 //  Created 10/12/1997 by lmoloney
 // =============================================================================
 
+#include <stdio.h>
 #include "ColPick.h"
 
 #include "FastMath.h"
@@ -110,7 +111,7 @@ sdword cpStripeHue, cpStripeSaturation, cpStripeValue;
 color *cpPBaseColor = &utyBaseColor;
 color *cpPStripeColor = &utyStripeColor;
 //ShipRace *cpPRace;
-bool   cpColorsPicked = FALSE;
+bool32   cpColorsPicked = FALSE;
 
 //region handles for the interactive user regions
 regionhandle cpHueSaturationRegion = NULL, cpValueRegion = NULL;
@@ -411,7 +412,7 @@ void cpPreviewImagePrepare(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void cpDirtyPreviewImage()
+void cpDirtyPreviewImage(void)
 {
     sdword i;
 
@@ -941,7 +942,6 @@ void cpPreviewImageDraw(featom *atom, regionhandle region)
         cpPreviewImagePrepare();
     }
     trPalettedTextureMakeCurrent(cpPreviewTexture, cpPreviewTexturePalette);
-    rndPerspectiveCorrection(FALSE);
     primRectSolidTextured2(&region->rect);
     primRectOutline2(&region->rect, atom->borderWidth, atom->borderColor);
 #endif
@@ -982,7 +982,6 @@ void cpHueSaturationDraw(featom *atom, regionhandle region)
     }
 
     trRGBTextureMakeCurrent(cpHueSatTexture);
-    rndPerspectiveCorrection(FALSE);
     primRectSolidTextured2(&region->rect);
     
     primLine2(region->rect.x0, region->rect.y1-1, region->rect.x1, region->rect.y1-1, atom->borderColor);

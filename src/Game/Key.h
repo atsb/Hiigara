@@ -7,8 +7,8 @@
 #ifndef ___KEY_H
 #define ___KEY_H
 
-#include <SDL2/SDL_scancode.h>
-#include <SDL2/SDL_keycode.h>
+#include <SDL3/SDL_scancode.h>
+#include <SDL3/SDL_keycode.h>
 
 #include "Types.h"
 
@@ -26,7 +26,7 @@
 /*=============================================================================
     Definitions:
 =============================================================================*/
-#define KEY_TOTAL_KEYS          (SDL_NUM_SCANCODES+8)  // Use SDL keysyms, plus some for mouse
+#define KEY_TOTAL_KEYS          (SDL_SCANCODE_COUNT+8)  // Use SDL keysyms, plus some for mouse
 #define KEY_BufferLength        16
 
 #define KEY_NUMPRESSED_BITS     5
@@ -60,7 +60,7 @@
 #define DELETEKEY               SDL_SCANCODE_DELETE
 #define LESSTHAN                SDL_SCANCODE_COMMA
 #define GREATERTHAN             SDL_SCANCODE_PERIOD
-//#define PLUSMINUS               SDL_SCANCODE_WORLD_0  // key under ESC and next to upper row numeric 1 
+//#define PLUSMINUS               SDL_SCANCODE_GRAVE  // key under ESC and next to upper row numeric 1 
 #define ZEROKEY                 SDL_SCANCODE_0
 #define ONEKEY                  SDL_SCANCODE_1
 #define TWOKEY                  SDL_SCANCODE_2
@@ -141,16 +141,16 @@
 #define PLUSKEY                 SDL_SCANCODE_EQUALS
 #define BACKSLASHKEY            SDL_SCANCODE_BACKSLASH
 
-#define LMOUSE_BUTTON           (SDL_NUM_SCANCODES+0)
-#define RMOUSE_BUTTON           (SDL_NUM_SCANCODES+1)
-#define MMOUSE_BUTTON           (SDL_NUM_SCANCODES+3)
+#define LMOUSE_BUTTON           (SDL_SCANCODE_COUNT+0)
+#define RMOUSE_BUTTON           (SDL_SCANCODE_COUNT+1)
+#define MMOUSE_BUTTON           (SDL_SCANCODE_COUNT+3)
 
-#define FLYWHEEL_UP             (SDL_NUM_SCANCODES+2)
-#define FLYWHEEL_DOWN           (SDL_NUM_SCANCODES+4)
+#define FLYWHEEL_UP             (SDL_SCANCODE_COUNT+2)
+#define FLYWHEEL_DOWN           (SDL_SCANCODE_COUNT+4)
 
-#define LMOUSE_DOUBLE           (SDL_NUM_SCANCODES+5)
-#define RMOUSE_DOUBLE           (SDL_NUM_SCANCODES+6)
-#define MMOUSE_DOUBLE           (SDL_NUM_SCANCODES+7)
+#define LMOUSE_DOUBLE           (SDL_SCANCODE_COUNT+5)
+#define RMOUSE_DOUBLE           (SDL_SCANCODE_COUNT+6)
+#define MMOUSE_DOUBLE           (SDL_SCANCODE_COUNT+7)
 
 #define NUMKEYNUM_GENERIC(x,first,firstnum) (((x - first)+firstnum)%10)
 #define NUMKEYNUM(x) NUMKEYNUM_GENERIC(x,FIRSTNUMKEY,FIRSTNUMKEYNUM)
@@ -187,7 +187,7 @@ extern volatile keyScanType keySaveScan[KEY_TOTAL_KEYS];
 extern real32 keyLastTimeHit;
 
 /*=============================================================================
-    Macros:
+    Convenience:
 =============================================================================*/
 
 #define keyIsHit(key)           (keyScanCode[(key)].keypressed)
@@ -198,13 +198,15 @@ extern real32 keyLastTimeHit;
 #define keyClearSticky(key)     if (keyScanCode[(key)].keystick) {keyScanCode[(key)].keystick--,keySaveScan[(key)].keystick--;}
 #define keySetSticky(key)       if (keyScanCode[(key)].keystick < 3) {keyScanCode[(key)].keystick++,keySaveScan[(key)].keystick++;}
 
+#define guardKeyIsHit() (keyIsHit(GKEY) || (keyIsHit(CONTROLKEY) && (keyIsHit(RALTKEY) || keyIsHit(ALTKEY))))
+
 /*=============================================================================
     Functions:
 =============================================================================*/
 void keyInit(void);
 void keyClose(void);
-bool keyAnyKeyHit(void);
-bool keyAnyKeyStuck(void);
+bool32 keyAnyKeyHit(void);
+bool32 keyAnyKeyStuck(void);
 void keyClearAll(void);
 void keyClearAllStuckKeys(void);
 
@@ -214,8 +216,8 @@ void keyPressUp(udword key);
 void keyRepeat(udword key);
 
 //functions for buffered keystrokes
-udword keyBufferedKeyGet(bool *bShift);
-void keyBufferAdd(udword key, bool bShift);
+udword keyBufferedKeyGet(bool32 *bShift);
+void keyBufferAdd(udword key, bool32 bShift);
 void keyBufferClear(void);
 
 udword keyGermanToEnglish(udword virtkey);

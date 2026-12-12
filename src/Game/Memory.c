@@ -43,7 +43,7 @@ sdword memNumberWalks;
 sdword memNumberAllocs;
 sdword memAllocPool;
 char memStatString[256];
-bool memStatsLogging;
+bool32 memStatsLogging;
 taskhandle memStatsTaskHandle = 0xffffffff;
 memcookiename memStatsCookieNames[MS_NumberCookieNames];
 #endif
@@ -214,7 +214,7 @@ sdword memStartup(void *heapStart, sdword heapSize, memgrowcallback grow)
     char *memNonVolatileFileName;
 #endif
 
-#ifdef _X86_64
+#ifdef HW_PTR_64
     if ((sizeof(mbhcookie) != 64) || (sizeof(memcookie) != 64))
 #else
     if ((sizeof(mbhcookie) != 32) || (sizeof(memcookie) != 32))
@@ -294,7 +294,7 @@ sdword memStartup(void *heapStart, sdword heapSize, memgrowcallback grow)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void memPoolReset(mempool *pool, void *heapStart, sdword heapSize, bool bSmallHeaps)
+void memPoolReset(mempool *pool, void *heapStart, sdword heapSize, bool32 bSmallHeaps)
 {
     ubyte *poolData;
 #if MEM_SMALL_BLOCK_HEAP
@@ -303,7 +303,7 @@ void memPoolReset(mempool *pool, void *heapStart, sdword heapSize, bool bSmallHe
 #endif
 
     pool->wholePool = heapStart;
-    pool->pool = (ubyte *)(((uint64_t)((ubyte *)heapStart + sizeof(memcookie) - 1)) & (~(sizeof(memcookie) - 1)));
+    pool->pool = (ubyte *)(((memsize)((ubyte *)heapStart + sizeof(memcookie) - 1)) & (~(sizeof(memcookie) - 1)));
     pool->poolLength = pool->heapLength = heapSize;
 
     memInitCheck();
@@ -327,7 +327,7 @@ void memPoolReset(mempool *pool, void *heapStart, sdword heapSize, bool bSmallHe
             heap->validation = MEM_HeapValidation;
 #endif
             heap->blockSize = memSmallHeapInfo[index].blockSize;
-            heap->nBlocks = (sdword)((real64)memSmallHeapInfo[index].nBlocks * (real64)heapSize / (real64)MEM_HeapSizeDefault);
+            heap->nBlocks = (sdword)((real32)memSmallHeapInfo[index].nBlocks * (real32)heapSize / (real32)MEM_HeapSizeDefault);
             dbgAssertOrIgnore(heap->nBlocks != 0);
             listInit(&heap->allocated);
             listInit(&heap->free);
@@ -362,7 +362,7 @@ void memPoolReset(mempool *pool, void *heapStart, sdword heapSize, bool bSmallHe
 #endif //MEM_SMALL_BLOCK_HEAP
     }
     //set pointer to first free memory cookie
-    pool->first = pool->firstFree = (memcookie *)memRoundUp((uint64_t)poolData);
+    pool->first = pool->firstFree = (memcookie *)memRoundUp((memsize)poolData);
     //get length of newly sized pool
     pool->heapLength = memRoundDown(pool->pool + pool->poolLength - (ubyte *)pool->first);
     dbgAssertOrIgnore(pool->heapLength > 1);
@@ -492,24 +492,9 @@ sdword memClose(memgrowthfreecallback freeMem)
 ----------------------------------------------------------------------------*/
 sdword memClearDword(void *dest, udword pattern, sdword nDwords)
 {
-#if defined (_MSC_VER)
-    _asm
-    {
-        mov edi,dest
-        mov ecx,nDwords
-        mov eax,pattern
-        rep stosd
-    }
-#elif defined (__GNUC__) && defined (__i386__) && !defined (_MACOSX_86)
-    __asm__ (
-        "rep stosl\n\t"
-        :
-        : "D" (dest), "c" (nDwords), "a" (pattern) );
-#else
 	udword *d = ( udword *)dest;
     while (nDwords--)
         *d++ = pattern;
-#endif
     return(OKAY);
 }
 
@@ -952,6 +937,15 @@ void *memAllocFunctionA(sdword length, udword flags, mempool *pool)
 
     memInitCheck();
 
+#if MEM_USE_NAMES
+    /* A missing debug label must not turn a valid allocation into a crash.
+     * Normalize before every allocation path, including SBH and stats. */
+    if (name == NULL)
+    {
+        name = "(unnamed)";
+    }
+#endif
+
     dbgAssertOrIgnore(length > 0/* && length < pool->heapLength*/);        //verify size is reasonable
 
 #if MEM_VERBOSE_LEVEL >= 2
@@ -1116,6 +1110,9 @@ noMoreFree:;
     else
     {
 #if MEM_CLEAR_MEM                                           //clear the new block
+        // Note: When compiling with MEM_CLEAR_MEM this following clear will
+        //       cause broken mesh pointers and crash the game in some circumstances.
+        //       Hence we disable the MEM_CLEAR_MEM for both retail and debug builds for now.        
         memClearDword(newPointer, memClearSetting, length / sizeof(udword));
 #endif
     }
@@ -1200,6 +1197,7 @@ void *memAllocAttemptFunction(sdword length, udword flags)
         dbgFatalf(DBG_Loc, "Attempted to allocate %d bytes of '%s'", length, name);
     }
 #endif
+
     if (!bitTest(flags, MBF_ExtendedPoolOnly))
     {
 #if MEM_USE_NAMES

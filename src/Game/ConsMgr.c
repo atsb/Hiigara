@@ -1,3 +1,4 @@
+#include "ui_scale.h"
 // =============================================================================
 //  ConsMgr.c
 //  - construction manager
@@ -52,15 +53,15 @@
 #define CM_HeadingColorFactor   1.5f
 
 //margins for printing RU's
-#define CM_RUMarginRight        2
-#define CM_RUMarginTop          2
+#define CM_RUMarginRight        catUIScaleLength(2)
+#define CM_RUMarginTop          catUIScaleLength(2)
 
 //margins for available ships
-#define CM_ASHeadingMarginLeft  3
-#define CM_ASMarginLeft         9
-#define CM_ASMarginTop          2
-#define CM_ASMarginRight        2
-#define CM_ASInterSpacing       2
+#define CM_ASHeadingMarginLeft  catUIScaleLength(3)
+#define CM_ASMarginLeft         catUIScaleLength(9)
+#define CM_ASMarginTop          catUIScaleLength(2)
+#define CM_ASMarginRight        catUIScaleLength(2)
+#define CM_ASInterSpacing       catUIScaleLength(2)
 
 #define CM_NumberJobsPerShip    128
 #define CM_NumberJobsPerClass   10
@@ -70,10 +71,10 @@
 #define CM_SelectedColorSolid   colRGB(60,030,0)
 #define CM_SelectedColorOutline colRGB(120,070,0)
 #define CM_BackgroundColor      colRGB(0,35,79)
-#define CM_SelectBoxX0          0
-#define CM_SelectBoxX1          190
-#define CM_SelectBoxY0          0
-#define CM_SelectBoxY1          12
+#define CM_SelectBoxX0          catUIScaleLength(0)
+#define CM_SelectBoxX1          catUIScaleLength(190)
+#define CM_SelectBoxY0          catUIScaleLength(0)
+#define CM_SelectBoxY1          catUIScaleLength(12)
 
 sdword cmSelectTopAdjust = 0;
 sdword cmSelectBottomAdjust = 0;
@@ -113,10 +114,10 @@ sdword cmSelectRightAdjust = 0;
 #define CAPS_REDFRAMECOUNT 5;
 
 //margins for printing construction progress
-#define CM_ProgressMarginLeft   2
-#define CM_ProgressMarginRight  90
-#define CM_ProgressMarginTop    2
-#define CM_ProgressInterSpacing 2
+#define CM_ProgressMarginLeft   catUIScaleLength(2)
+#define CM_ProgressMarginRight  catUIScaleLength(90)
+#define CM_ProgressMarginTop    catUIScaleLength(2)
+#define CM_ProgressInterSpacing catUIScaleLength(2)
 #define CM_SHIP_IMAGE_INSET     4
 
 #define NUM_CMTEXTURES          2
@@ -138,10 +139,10 @@ sdword cmSelectRightAdjust = 0;
 =============================================================================*/
 static sdword cmRenderEverythingCounter;
 
-bool cmPaletted;
+bool32 cmPaletted;
 
 #if CM_CHEAP_SHIPS
-bool cmCheapShips = FALSE;
+bool32 cmCheapShips = FALSE;
 #endif
 
 void cmDeterministicStartup(void);
@@ -263,7 +264,7 @@ KeysToShips cmShipTypes[]=
 
 };
 
-bool cmPrintHotKey = FALSE;
+bool32 cmPrintHotKey = FALSE;
 
 
 
@@ -567,7 +568,7 @@ color cmCapsExceededTextColor = CM_CapsExceededTextColor;
 udword cmRefundRatio = CM_RefundRatio;
 real32 cmFloatRefundRatio = CM_FloatRefundRatio;
 
-bool cmIoSaveState;
+bool32 cmIoSaveState;
 
 udword cmShipTexture[MAX_RACES][NUM_CMTEXTURES] =
 {
@@ -660,9 +661,9 @@ extern real32 mgAccTime;
 // Fix for unit caps in internet game ...
 sdword shiplagtotals[TOTAL_NUM_SHIPS];
 
-bool cmReallyPausedAll = FALSE;
+bool32 cmReallyPausedAll = FALSE;
 
-bool cmActive=FALSE;
+bool32 cmActive=FALSE;
 
 typedef struct cmDetermProgress_t
 {
@@ -677,7 +678,7 @@ typedef struct cmDetermProgress_t
     sdword   ticksLeft;
     sdword   playerIndex;
     ShipPtr  creator;
-    bool     paused;
+    bool32     paused;
 } cmDetermProgress_t;
 
 LinkedList cmDetermProgress;
@@ -715,7 +716,7 @@ sdword cmMaxJobsPerClass[NUM_CLASSES] =
 void updateShipView(void)
 {
     udword index;
-    bool   set=TRUE;
+    bool32   set=TRUE;
 
     if (curshipview == DefaultShip)
     {
@@ -779,7 +780,7 @@ shipinprogress *cmSIP(udword index)
 }
 
 
-void cmWheelNegative()
+void cmWheelNegative(void)
 {
     sdword ui = (sdword)cmUpperIndex-3;
 
@@ -788,7 +789,7 @@ void cmWheelNegative()
     cmUpperIndex = (uword)ui;
 }
 
-void cmWheelPositive()
+void cmWheelPositive(void)
 {
     sdword ui = (sdword)cmUpperIndex + 3;
 
@@ -971,7 +972,7 @@ shipsinprogress *cmFindFactory(struct Ship *ship)
     return NULL;
 }
 
-void cmAddFactory(struct Ship *ship,bool canBuildBigShips)
+void cmAddFactory(struct Ship *ship,bool32 canBuildBigShips)
 {
     shipsinprogress *sinprogress;
 
@@ -1099,7 +1100,7 @@ void cmRemoveFactory(struct Ship *ship)
     cmFillInCarrierXs();
 }
 
-static bool resourcesHaveBeenAboveBefore = TRUE;
+static bool32 resourcesHaveBeenAboveBefore = TRUE;
 
 // This is not really a task anymore.
 void cmBuildTaskFunction(void)
@@ -1279,7 +1280,7 @@ void cmBuildTaskFunction(void)
                                 else
                                 {
                                     progress->nJobsTotal = 0;          //all jobs for this type complete
-                                    pingNewShipPingCreate(&factoryship->posinfo.position);
+                                    pingNewShipPingCreate(&factoryship->obj.posinfo.position);
                                     speechEventFleet(STAT_F_Const_CapShipComplete,
                                                      progress->info->shiptype,
                                                      universe.curPlayerIndex);
@@ -1451,7 +1452,6 @@ void cmStartup(void)
     textureRect.x1 = rect.x1-SP_TEXTURE_INSET;
     textureRect.y1 = rect.y1-SP_TEXTURE_INSET;
 
-    rndPerspectiveCorrection(FALSE);
     primRectSolidTextured2(&textureRect);
     */
 }
@@ -1509,7 +1509,7 @@ void cmConnectorDraw(featom *atom, regionhandle region)
     Return      : TRUE or FALSE
 ----------------------------------------------------------------------------*/
 /*
-bool cmShipDisabled(ShipType type)
+bool32 cmShipDisabled(ShipType type)
 {
     sdword index;
 
@@ -1544,7 +1544,7 @@ void cmUpdateShipAvailable(void)
         if (cmShipsAvailable[index].itemtype==ITEM_SHIP)
         {
             if (rmCanBuildShip(universe.curPlayerPtr, cmShipsAvailable[index].type) &&
-                bitTest(cmShipsAvailable[index].info->staticheader.infoFlags, IF_InfoLoaded))
+                bitTest(cmShipsAvailable[index].info->common.infoFlags, IF_InfoLoaded))
             {
                 cmShipsAvailable[index].itemstat = STAT_CANBUILD;
                 NUMBER_SHIPS_AVAILABLE++;
@@ -1644,8 +1644,8 @@ void cmClose(char *string, featom *atom)
 void cmBuildShips(char *string, featom *atom)
 {
     sdword index;
-    bool builtSomething = FALSE;
-    bool capShipBuilt = FALSE;
+    bool32 builtSomething = FALSE;
+    bool32 capShipBuilt = FALSE;
 
     if((tutorial==TUTORIAL_ONLY) && !tutEnable.bBuildBuildShips)
         return;
@@ -1720,7 +1720,7 @@ void cmCancelJobs(char *string, featom *atom)
     sdword index, jobCount;
     shipinprogress *progress;
     sdword refund/*,totalSpent*/;
-    bool   canceled=FALSE;
+    bool32   canceled=FALSE;
 
     if((tutorial==TUTORIAL_ONLY) && !tutEnable.bBuildCancelJobs)
         return;
@@ -1812,7 +1812,7 @@ void cmPauseJobs(char *string, featom *atom)
 {
     sdword index;
     shipinprogress *progress;
-    bool allpaused = TRUE, changed=FALSE;
+    bool32 allpaused = TRUE, changed=FALSE;
 
     //speechEventFleet(COMM_F_Const_CancelAll, 0, universe.curPlayerIndex);   // later change to ConstructionCancel
 
@@ -1885,7 +1885,7 @@ void cmShipCostsDraw(featom *atom, regionhandle region)
 {
     sdword x, y, index;
     rectangle *rect = &region->rect;
-    bool        newline=FALSE;
+    bool32        newline=FALSE;
     color c;
     shipsinprogress *factory;
     shipinprogress *progress;
@@ -2001,7 +2001,7 @@ sdword cmSelectShipType(regionhandle region, sdword yClicked)
 {
     sdword index = 0, y = 0, numlines = 0, startind = 0;
     fonthandle currentFont;
-    bool newline = FALSE;
+    bool32 newline = FALSE;
 
     currentFont = fontMakeCurrent(cmDefaultFont);
 
@@ -2102,20 +2102,20 @@ ShipClass cmClassCapClassRemap(ShipType shipType, ShipClass shipClass)
     Outputs     :
     Return      : TRUE if we can build it, false otherwise
 ----------------------------------------------------------------------------*/
-bool cmClassCapCanCreateShip(ShipType shipType, shipsinprogress *factory, shipavailable *cmShipsAvail)
+bool32 cmClassCapCanCreateShip(ShipType shipType, shipsinprogress *factory, shipavailable *cmShipsAvail)
 {
     ShipStaticInfo *shipStaticInfo;
     ShipClass shipClass;
     ShipRace shipRace;
     sdword index, nInThisClass;
-    bool shipsQueuedUp[TOTAL_NUM_SHIPS];
+    bool32 shipsQueuedUp[TOTAL_NUM_SHIPS];
 
     shipStaticInfo = GetShipStaticInfo(shipType, factory->ship->shiprace);//get static info
     shipClass = cmClassCapClassRemap(shipType, shipStaticInfo->shipclass); //get ship class
     shipRace = factory->ship->playerowner->race;            //get race of player who owns ship, not race of ship
 
     //clear out list of queued ships
-    memset(shipsQueuedUp, 0, TOTAL_NUM_SHIPS * sizeof(bool));
+    memset(shipsQueuedUp, 0, TOTAL_NUM_SHIPS * sizeof(bool32));
 
     //find all ships of same class queued up for construction
     for (index = nInThisClass = 0; cmShipsAvail[index].nJobs != -1; index++)
@@ -2176,12 +2176,12 @@ bool cmClassCapCanCreateShip(ShipType shipType, shipsinprogress *factory, shipav
     return(nInThisClass < cmMaxJobsPerClass[shipClass]);
 }
 
-bool cmIncrement(shipsinprogress *factory, uword index)
+bool32 cmIncrement(shipsinprogress *factory, uword index)
 {
     shipinprogress *progress;
-    bool flag = FALSE;
+    bool32 flag = FALSE;
 /*
-    bool disabled;
+    bool32 disabled;
 
     //ctrl = add 5?
 
@@ -2233,10 +2233,10 @@ bool cmIncrement(shipsinprogress *factory, uword index)
 
 
 
-bool cmDecrement(shipsinprogress *factory, uword index)
+bool32 cmDecrement(shipsinprogress *factory, uword index)
 {
     shipinprogress *progress;
-    bool flag = TRUE, skip = FALSE;
+    bool32 flag = TRUE, skip = FALSE;
 
     //ctrl = add 5?
 
@@ -2440,10 +2440,10 @@ sdword cmLeftArrowProcess(regionhandle region, sdword ID, udword event, udword d
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void cmDrawArrow(regionhandle region, bool leftArrow)
+void cmDrawArrow(regionhandle region, bool32 leftArrow)
 {
     sdword y, index, numlines, startind=0;
-    bool newline = FALSE;
+    bool32 newline = FALSE;
     rectangle *rect = &region->rect;
     triangle tri;
     sdword width = rect->x1 - rect->x0 - 4;
@@ -2596,7 +2596,7 @@ void cmShipNumbersDraw(featom *atom, regionhandle region)
 {
     sdword x, y, index, numShips;
     rectangle *rect = &region->rect;
-    bool newline = FALSE;
+    bool32 newline = FALSE;
     color c;
     shipsinprogress *factory;
     shipinprogress *progress;
@@ -2854,7 +2854,7 @@ void cmShipInfoDraw(featom *atom, regionhandle region)
     shipsinprogress *factory  = NULL;
     shipinprogress  *progress = NULL;
     fonthandle currentFont;
-    bool       newline = FALSE;
+    bool32       newline = FALSE;
     sdword     numlines = 0, startind = 0;
 
     if (cmRenderEverythingCounter > 0)
@@ -2945,10 +2945,10 @@ void cmShipInfoDraw(featom *atom, regionhandle region)
 
             if (progress->selected)
             {
-                rect.x0 = region->rect.x0 + CM_SelectBoxX0 + cmSelectLeftAdjust;
-                rect.y0 = y + CM_SelectBoxY0 + cmSelectTopAdjust;
-                rect.x1 = region->rect.x0 + CM_SelectBoxX1 + cmSelectRightAdjust;
-                rect.y1 = y + CM_SelectBoxY1 + cmSelectBottomAdjust;
+                rect.x0 = region->rect.x0 + CM_SelectBoxX0 + catUIScaleLength(cmSelectLeftAdjust);
+                rect.y0 = y + CM_SelectBoxY0 + catUIScaleLength(cmSelectTopAdjust);
+                rect.x1 = region->rect.x0 + CM_SelectBoxX1 + catUIScaleLength(cmSelectRightAdjust);
+                rect.y1 = y + CM_SelectBoxY1 + catUIScaleLength(cmSelectBottomAdjust);
 
                 primRectTranslucent2(&rect, FEC_ListItemTranslucent/*CM_SelectedColorSolid*/);
                 primRectOutline2(&rect, 1, FEC_ListItemTranslucentBorder/*CM_SelectedColorOutline*/);
@@ -2962,10 +2962,10 @@ void cmShipInfoDraw(featom *atom, regionhandle region)
                     c = CM_PausedColor;
 
                 percent = 100 - progress->timeLeft * 100 / progress->timeStart;
-                rect.x0 = region->rect.x0 + 2 + cmSelectLeftAdjust; //increment past border of window
-                rect.y0 = y + CM_SelectBoxY0 + cmSelectTopAdjust;   //draw top bar (progress of current ship)
-                rect.y1 = y + fontHeight(" ") / 2 + cmSelectTopAdjust;
-                rect.x1 = rect.x0 - 1 + cmSelectRightAdjust + percent * (region->rect.x1 -
+                rect.x0 = region->rect.x0 + 2 + catUIScaleLength(cmSelectLeftAdjust); //increment past border of window
+                rect.y0 = y + CM_SelectBoxY0 + catUIScaleLength(cmSelectTopAdjust);
+                rect.y1 = y + fontHeight(" ") / 2 + catUIScaleLength(cmSelectTopAdjust);
+                rect.x1 = rect.x0 - 1 + catUIScaleLength(cmSelectRightAdjust) + percent * (region->rect.x1 -
                     region->rect.x0 - CM_ProgressMarginLeft - CM_ProgressMarginRight) / 100;
                 primRectSolid2(&rect, cmProgressShipColor);
 
@@ -2973,8 +2973,8 @@ void cmShipInfoDraw(featom *atom, regionhandle region)
                     (progress->nJobs - 1) * progress->timeStart) * 100 /
                     (progress->timeStart * progress->nJobsTotal);
                 rect.y0 = rect.y1;                               //draw bottom bar (progress of total job)
-                rect.y1 = y + CM_SelectBoxY1 + cmSelectBottomAdjust - 1;
-                rect.x1 = rect.x0 - 1 + cmSelectRightAdjust + percent * (region->rect.x1 -
+                rect.y1 = y + CM_SelectBoxY1 + catUIScaleLength(cmSelectBottomAdjust) - 1;
+                rect.x1 = rect.x0 - 1 + catUIScaleLength(cmSelectRightAdjust) + percent * (region->rect.x1 -
                     region->rect.x0 - CM_ProgressMarginLeft - CM_ProgressMarginRight) / 100;
                 primRectSolid2(&rect, cmProgressTotalColor);
             }
@@ -3193,7 +3193,7 @@ void cmTotalShipsDraw(featom *atom, regionhandle region)
     fontMakeCurrent(oldfont);
 }
 
-bool cmCanBuildShipType(Ship *factoryship,ShipType shiptype,bool checkResearch)
+bool32 cmCanBuildShipType(Ship *factoryship,ShipType shiptype,bool32 checkResearch)
 {
     ShipStaticInfo *factorystatic;
     shipavailable *shipsavail;
@@ -3782,7 +3782,6 @@ void cmDrawShipImage(regionhandle region, sdword shipID)
         trRGBTextureMakeCurrent(cmShipTexture[universe.curPlayerPtr->race][usetexture]);
     }
 
-    rndPerspectiveCorrection(FALSE);
     primRectSolidTextured2(&rect);
     
 }
@@ -3935,12 +3934,12 @@ uword cmShipTypeToKey(ShipType ship)
 
 //detoured keypresses:
 
-bool cmBuildHotKey(keyindex key, bool shift)
+bool32 cmBuildHotKey(keyindex key, bool32 shift)
 {
     shipinprogress *progress;
     uword index;
     uword skey;
-    bool buildhotkey = FALSE;
+    bool32 buildhotkey = FALSE;
     ShipType ship;
 
     if (((key>=AKEY) && (key<=ZKEY) &&
@@ -4053,9 +4052,9 @@ void cmDeterministicBuildDisplay(void)
     }
 }
 
-bool cmDeterministicSanityCheck(cmDetermProgress_t* dprog)
+bool32 cmDeterministicSanityCheck(cmDetermProgress_t* dprog)
 {
-    bool rval = TRUE;
+    bool32 rval = TRUE;
     Player* player = &universe.players[dprog->playerIndex];
 
     //check race
@@ -4200,7 +4199,7 @@ void cmDeterministicBuildCancel(ShipType shipType, ShipRace shipRace, sdword pla
 }
 
 void cmDeterministicBuildPause(
-    bool pause, ShipType shipType, ShipRace shipRace, sdword playerIndex, ShipPtr creator)
+    bool32 pause, ShipType shipType, ShipRace shipRace, sdword playerIndex, ShipPtr creator)
 {
     Node* node;
     cmDetermProgress_t* dprog;
@@ -4349,10 +4348,6 @@ void cmDeterministicBuildProcess(void)
     Save Game Stuff:
 =============================================================================*/
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 #define RaceAndTypeToRaceType(race,type) ( ((race)<<16) + (type) )
 #define GetRaceFromRaceType(racetype) ( ((racetype)>>16) & 0x0000ffff )
 #define GetTypeFromRaceType(racetype) ( (racetype) & 0x0000ffff )
@@ -4401,7 +4396,7 @@ void Save_shipsinprogress(shipsinprogress *sinprogress)
     memFree(chunk);
 }
 
-void SaveConsMgr()
+void SaveConsMgr(void)
 {
     sdword num = listofShipsInProgress.num;
     sdword cur = 0;
@@ -4441,7 +4436,7 @@ void SaveConsMgr()
     }
 }
 
-shipsinprogress *Load_shipsinprogress()
+shipsinprogress *Load_shipsinprogress(void)
 {
     SaveChunk *chunk;
     shipsinprogress *sinprogress;
@@ -4465,7 +4460,7 @@ shipsinprogress *Load_shipsinprogress()
     return sinprogress;
 }
 
-void LoadConsMgr()
+void LoadConsMgr(void)
 {
     sdword num;
     sdword i;
@@ -4525,7 +4520,7 @@ void LoadConsMgrDetermListCB(LinkedList *list)
 
 #define BUILD_OPTIONAL_FLAG     0xb11db11d
 
-void SaveConsMgrDetermOptional()
+void SaveConsMgrDetermOptional(void)
 {
     if (cmDetermProgress.num == 0)
     {
@@ -4537,7 +4532,7 @@ void SaveConsMgrDetermOptional()
     SaveLinkedListOfStuff(&cmDetermProgress,SaveConsMgrDetermListCB);
 }
 
-void LoadConsMgrDetermOptional()
+void LoadConsMgrDetermOptional(void)
 {
     sdword optional;
 
@@ -4550,7 +4545,3 @@ void LoadConsMgrDetermOptional()
         listInit(&cmDetermProgress);
     }
 }
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif

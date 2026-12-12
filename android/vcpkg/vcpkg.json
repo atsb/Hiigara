@@ -1,0 +1,24 @@
+{
+  "name": "hiigara-android-dependencies",
+  "version-string": "1.2.3",
+  "description": "NDK libraries for Hiigara Android (desktop-equivalent vcpkg ports)",
+  "dependencies": [
+    {
+      "name": "sdl3",
+      "default-features": false
+    },
+    {
+      "name": "openal-soft",
+      "default-features": false
+    },
+    {
+      "name": "ffmpeg",
+      "default-features": false,
+      "features": ["avcodec", "avformat", "swscale", "swresample"]
+    },
+    {
+      "name": "sdl3-net",
+      "default-features": false
+    }
+  ]
+}

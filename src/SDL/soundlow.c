@@ -20,12 +20,6 @@
 
 #define EQ_STEP			0.1
 
-#ifdef _WIN32
-#define SDL_BUFFERSIZE  4*FQ_SIZE
-#else
-#define SDL_BUFFERSIZE  4*FQ_SIZE
-#endif
-
 typedef struct
 {
 	void *start;
@@ -43,13 +37,16 @@ sdword SNDgetchannel(sword patchnum, sdword priority);
 CHANNEL channels[SOUND_MAX_VOICES];
 sword numpatches = 0;
 sdword	lasthandle = 0;
-bool soundinited = FALSE;
+bool32 soundinited = FALSE;
 BANK *bank;
 PATCH *patches;
 sdword channelsinuse = 0;
 real32 masterEQ[FQ_SIZE];
-bool bSoundPaused = FALSE;
-bool bSoundDeactivated = FALSE;
+bool32 bSoundPaused = FALSE;
+bool32 bSoundDeactivated = FALSE;
+
+extern sdword soundOutputOpen(void);
+extern void soundOutputClose(void);
 
 sdword numbanks = 0;
 sdword numchans[4] = {0,0,0,0};
@@ -151,15 +148,12 @@ void soundPanic(void)
 }
 
 // Called by main.c on before and after[Alt]-[Tab]
-void sounddeactivate(bool bDeactivate)
+void sounddeactivate(bool32 bDeactivate)
 {
 	/* set flag */
 	if (soundinited)
 	{
 		bSoundDeactivated=bDeactivate;
-		if (! bDeactivate) {
-		    SDL_PauseAudio(FALSE);
-		}
 	}
 
 	/* reset panic mode */
@@ -173,14 +167,14 @@ void sounddeactivate(bool bDeactivate)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 real32 soundusage(void)
 {
 	return ((real32)channelsinuse / SOUND_MAX_VOICES);
 }
 
 
-extern void soundfeedercb(void *userdata, Uint8 *stream, int len);
+
 
 /*-----------------------------------------------------------------------------
 	Name		:
@@ -189,13 +183,13 @@ extern void soundfeedercb(void *userdata, Uint8 *stream, int len);
 	Outputs		:
 	Return		:
 ----------------------------------------------------------------------------*/
-sdword soundinit(bool mode)
+sdword soundinit(bool32 mode)
 {
 #ifdef _MACOSX_FIX_SOUND
 	return SOUND_ERR;
 #endif
 
-	SDL_AudioSpec aspec;
+
 	sdword i, result;
 
 	// clean up the channels
@@ -219,30 +213,12 @@ sdword soundinit(bool mode)
 	useDSound = FALSE;
 	coopDSound = FALSE;
 
-	// Set up wave format structure.
-	aspec.freq = FQ_RATE;
-	aspec.format = AUDIO_S16;
-	aspec.channels = 2;
-	aspec.samples = SDL_BUFFERSIZE;
-	aspec.callback = soundfeedercb;
-	aspec.userdata = NULL;
+    bSoundPaused = FALSE;
+    bSoundDeactivated = FALSE;
+    result = isoundmixerinit();
+    if (result == SOUND_OK) result = soundOutputOpen();
+    soundinited = result == SOUND_OK;
 
-	if (SDL_OpenAudio(&aspec, NULL) < 0) {
-	    dbgMessagef("Couldn't open audio: %s", SDL_GetError());
-	    result = SOUND_ERR;
-	}
-	else if (isoundmixerinit(&aspec) != SOUND_OK) {
-	    dbgMessagef("Unable to init mixer subsystem");
-	    result = SOUND_ERR;
-	} else {
-	    soundinited = TRUE;
-	    SDL_PauseAudio(FALSE);
-	    mixer.status = SOUND_PLAYING;
-	    result = SOUND_OK;
-	}
-
-	/* extra buffer added to smixer, not necessary anymore */
-	/* dbgAssertOrIgnore(aspec.samples == SDL_BUFFERSIZE); */
 	return result;
 }
 
@@ -261,6 +237,8 @@ sdword soundreinit()
 void soundclose(void)
 {
 	bSoundPaused = TRUE;
+    soundOutputClose();
+    soundinited = FALSE;
 }
 
 
@@ -276,17 +254,7 @@ void soundrestore(void)
 	soundpause(TRUE);
 
 	soundinited = FALSE;
-
-#ifndef __EMSCRIPTEN__
-#ifndef _MACOSX_FIX_86
-#ifndef _WIN32_FIXME
-	while (!((streamer.status == SOUND_FREE) && (mixer.status == SOUND_FREE)))
-	{
-		SDL_Delay(0);
-	}
-#endif
-#endif
-#endif
+    soundOutputClose();
 
 	isoundmixerrestore();
 
@@ -294,7 +262,7 @@ void soundrestore(void)
 }
 
 
-void soundpause(bool bPause)
+void soundpause(bool32 bPause)
 {
 	if (soundinited)
 	{
@@ -303,8 +271,7 @@ void soundpause(bool bPause)
 			mixer.timeout = mixerticks + SOUND_FADE_MIXER;
 			streamer.timeout = mixerticks + SOUND_FADE_MIXER;
 		}
-		/* No SDL_PauseAudio(TRUE) immediately here; that
-		   happens in smixer.c after the above timeout */
+		/* The audio device remains running; smixer fades the mixed stream to silence. */
 
 		bSoundPaused = bPause;
 
@@ -312,11 +279,6 @@ void soundpause(bool bPause)
 		{
 			int timeout=SOUND_PAUSE_BREAKOUT;
 			soundstopall(SOUND_FADE_STOPALL);
-
-#ifdef __EMSCRIPTEN__
-            musicEventUpdateVolume();
-            return;
-#endif
 
 			while ((mixer.status != SOUND_STOPPED) && (--timeout))
 			{
@@ -326,13 +288,11 @@ void soundpause(bool bPause)
 			if (!timeout) {
 				dbgMessagef("WARNING: Sound refused to pause in %d*%d ms, forcing exit", SOUND_PAUSE_BREAKOUT, SOUND_PAUSE_DELAY);
 			}
-		} else {
-		    SDL_PauseAudio(FALSE);
 		}
 	}
 }
 
-void soundstopallSFX(real32 fadetime, bool stopStreams)
+void soundstopallSFX(real32 fadetime, bool32 stopStreams)
 {
 	sdword i;
 
@@ -392,7 +352,7 @@ sword soundloadpatch(char *pszFileName, sword looped)
 
 	return (nRetVal);
 
-
+	
 	if ((ret = WaveOpenFile(pszFileName, &hmmioIn, &newpatch->pwfx, &ckInRiff)) != 0)
 	{
 		dbgMessagef("WaveOpenFile failed %d", ret);
@@ -417,10 +377,10 @@ sword soundloadpatch(char *pszFileName, sword looped)
 		dbgMessagef("WaveReadFile failed");
 		goto ERROR_LOADING;
 	}
-
+	
 	newpatch->cbSize = cbActualRead;
 	nRetVal = numpatches++;
-
+	
 	goto DONE_LOADING;
 
 ERROR_LOADING:
@@ -434,7 +394,7 @@ ERROR_LOADING:
 		GlobalFree(newpatch->pwfx);
 		newpatch->pwfx = NULL;
 	}
-
+			
 DONE_LOADING:
 	// Close the wave file.
 	if (hmmioIn != NULL)
@@ -453,7 +413,7 @@ DONE_LOADING:
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 udword soundbankadd(void *bankaddress)
 {
 	sword i;
@@ -491,8 +451,8 @@ udword soundbankadd(void *bankaddress)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
-bool soundover(sdword handle)
+----------------------------------------------------------------------------*/	
+bool32 soundover(sdword handle)
 {
 	CHANNEL *pchan;
 
@@ -509,15 +469,15 @@ bool soundover(sdword handle)
 		{
 			return (TRUE);
 		}
-
+	
 		if (pchan->status <= SOUND_STOPPED)
 		{
 			return (TRUE);
 		}
-
+		
 		return (FALSE);
 	}
-
+	
 	return (TRUE);
 }
 
@@ -528,8 +488,8 @@ bool soundover(sdword handle)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
-sdword soundplayFPRVL(sword patnum, real32 freq, sword pan, sdword priority, sword vol, bool startatloop)
+----------------------------------------------------------------------------*/	
+sdword soundplayFPRVL(sword patnum, real32 freq, sword pan, sdword priority, sword vol, bool32 startatloop)
 {
 	PATCH	*ppatch;
 	CHANNEL	*pchan;
@@ -543,7 +503,7 @@ sdword soundplayFPRVL(sword patnum, real32 freq, sword pan, sdword priority, swo
 	{
 		return (handle);
 	}
-
+	
 	if (patnum < 0)
 	{
 		return (handle);
@@ -595,7 +555,7 @@ sdword soundplayFPRVL(sword patnum, real32 freq, sword pan, sdword priority, swo
 	pchan->pitch = freq;
 	pchan->heading = 0;
 	pchan->usecardiod = FALSE;
-
+	
 	for (i = 0; i < SOUND_EQ_SIZE; i++)
 	{
 		pchan->filter[i] = 1.0f;
@@ -661,14 +621,14 @@ sdword soundstop(sdword handle, real32 fadetime)
 	{
 		return (SOUND_ERR);
 	}
-
+	
 	channel = SNDchannel(handle);
 
 	if (channel < SOUND_OK)
 	{
 		return (SOUND_ERR);
 	}
-
+	
 	pchan = &channels[channel];
 
 	if (pchan->handle != handle)
@@ -690,12 +650,12 @@ sdword soundstop(sdword handle, real32 fadetime)
 		else
 		{
 			fadeblocks = (sdword)(fadetime * SOUND_FADE_TIMETOBLOCKS);
-
+			
 			if (fadeblocks < NUM_FADE_BLOCKS)
 			{
 				fadeblocks = NUM_FADE_BLOCKS;
 			}
-
+		
 			pchan->status = SOUND_STOPPING;
 			pchan->voltarget = -1;
 			pchan->volticksleft = fadeblocks;
@@ -724,8 +684,7 @@ sdword soundstop(sdword handle, real32 fadetime)
 	Inputs		: handle - the handle to a sound returned by soundplay
 	Outputs		:
 	Return		: SOUND_OK if successful, SOUND_ERR on error
-----------------------------------------------------------------------------*/
-/*
+----------------------------------------------------------------------------*/	
 sdword soundrestart(sdword handle)
 {
 	CHANNEL *pchan;
@@ -745,21 +704,18 @@ sdword soundrestart(sdword handle)
 					return (SOUND_ERR);
 				}
 
-                //pchan->status = SOUND_RESTART;
-				//if ((pchan->looping == TRUE) && (pchan->status == SOUND_PLAYING))
-                if (1)
+				if ((pchan->looping == TRUE) && (pchan->status == SOUND_PLAYING))
 				{
-					//pchan->status = SOUND_RESTART;
+					pchan->status = SOUND_RESTART;
 					return (SOUND_OK);
 				}
-
 			}
 		}
 	}
 
 	return (SOUND_ERR);
 }
-*/
+
 
 /*-----------------------------------------------------------------------------
 	Name		: soundvolume
@@ -768,7 +724,7 @@ sdword soundrestart(sdword handle)
 				  vol - the volume to set this sound to (range of SOUND_MIN_VOL - SOUND_MAX_VOL)
 	Outputs		:
 	Return		: SOUND_OK if successful, SOUND_ERR on error
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 sdword soundvolumeF(sdword handle, sword vol, real32 fadetime)
 {
 	CHANNEL *pchan;
@@ -779,7 +735,7 @@ sdword soundvolumeF(sdword handle, sword vol, real32 fadetime)
 	{
 		return (SOUND_ERR);
 	}
-
+	
 	if (vol > SOUND_VOL_MAX)
 	{
 		vol = SOUND_VOL_MAX;
@@ -850,7 +806,7 @@ dbgAssertOrIgnore(pchan->volticksleft != 0);
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 sdword soundpanF(sdword handle, sword pan, real32 fadetime)
 {
 	CHANNEL *pchan;
@@ -861,14 +817,14 @@ sdword soundpanF(sdword handle, sword pan, real32 fadetime)
 	{
 		return (SOUND_ERR);
 	}
-
+	
 	channel = SNDchannel(handle);
 
 	if (channel < SOUND_OK)
 	{
 		return (SOUND_ERR);
 	}
-
+	
 	pchan = &channels[channel];
 
 	if (pchan != NULL)
@@ -927,7 +883,7 @@ sdword soundpanF(sdword handle, sword pan, real32 fadetime)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 sdword soundfrequency(sdword handle, real32 freq)
 {
 	CHANNEL *pchan;
@@ -937,7 +893,7 @@ sdword soundfrequency(sdword handle, real32 freq)
 	{
 		return (SOUND_ERR);
 	}
-
+	
 	channel = SNDchannel(handle);
 
 	if (channel < SOUND_OK)
@@ -982,7 +938,7 @@ sdword soundfrequency(sdword handle, real32 freq)
 				  eq - array[SOUND_EQ_SIZE] of floats range of 0.0 to 1.0
 	Outputs		:
 	Return		: SOUND_OK if successful, SOUND_ERR on error
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 sdword soundequalize(sdword handle, real32 *eq)
 {
 	CHANNEL *pchan;
@@ -992,7 +948,7 @@ sdword soundequalize(sdword handle, real32 *eq)
 	{
 		return (SOUND_ERR);
 	}
-
+	
 	if (eq == NULL)
 	{
 		return (SOUND_ERR);
@@ -1030,7 +986,7 @@ sdword soundequalize(sdword handle, real32 *eq)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 sdword soundshipheading(sdword handle, sword heading, sdword highband, sdword lowband, real32 velfactor, real32 shipfactor)
 {
 	CHANNEL *pchan;
@@ -1044,7 +1000,7 @@ sdword soundshipheading(sdword handle, sword heading, sdword highband, sdword lo
 	{
 		return (SOUND_ERR);
 	}
-
+	
 	channel = SNDchannel(handle);
 
 	if (channel < SOUND_OK)
@@ -1100,7 +1056,7 @@ sdword soundshipheading(sdword handle, sword heading, sdword highband, sdword lo
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 sdword SNDresetchannel(CHANNEL *pchan)
 {
 
@@ -1126,7 +1082,7 @@ sdword SNDresetchannel(CHANNEL *pchan)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 sdword SNDreleasebuffer(CHANNEL *pchan)
 {
 	sdword i;
@@ -1140,7 +1096,7 @@ sdword SNDreleasebuffer(CHANNEL *pchan)
 			break;
 		}
 	}
-
+	
 	pchan->handle = SOUND_DEFAULT;
 	pchan->ppatch = NULL;
 	pchan->status = SOUND_FREE;
@@ -1158,7 +1114,7 @@ sdword SNDreleasebuffer(CHANNEL *pchan)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 sdword SNDgetchannel(sword patchnum, sdword priority)
 {
 	CHANNEL *pchan;
@@ -1185,7 +1141,7 @@ sdword SNDgetchannel(sword patchnum, sdword priority)
 			}
 		}
 	}
-
+	
 	if (channel == SOUND_DEFAULT)
 	{
 		if (lowpriority < SOUND_PRIORITY_LOW)
@@ -1220,7 +1176,7 @@ sdword SNDgetchannel(sword patchnum, sdword priority)
 		{
 			/* stop the sound with the lowest priority */
 			soundstop(channels[lowchannel].handle, SOUND_FADE_STOPNOW);
-
+			
 			/* find an empty channel */
 			for (i = 0; i < soundnumvoices; i++)
 			{
@@ -1236,7 +1192,7 @@ sdword SNDgetchannel(sword patchnum, sdword priority)
 			}
 		}
 	}
-
+	
 	return (channel);
 }
 
@@ -1265,7 +1221,7 @@ sdword SNDchannel(sdword handle)
 	{
 		return (SOUND_ERR);
 	}
-
+	
 	return (channel);
 }
 
@@ -1273,7 +1229,7 @@ sdword SNDchannel(sdword handle)
 void SNDcalcvolpan(CHANNEL *pchan)
 {
 	pchan->volfactorL = pchan->volfactorR = pchan->volume / (real32)SOUND_VOL_MAX;
-
+	
 	if (pchan->pan < SOUND_PAN_CENTER)
 	{
 		/* panned left so attenuate right */
@@ -1321,8 +1277,8 @@ void SNDcalcvolpan(CHANNEL *pchan)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
-sdword splayFPRVL(void *bankaddress, sdword patnum, real32 *eq, real32 freq, sword pan, sdword priority, sword vol, bool startatloop, bool fadein, bool mute)
+----------------------------------------------------------------------------*/	
+sdword splayFPRVL(void *bankaddress, sdword patnum, real32 *eq, real32 freq, sword pan, sdword priority, sword vol, bool32 startatloop, bool32 fadein, bool32 mute)
 {
 	PATCH	*ppatch;
 	CHANNEL	*pchan;
@@ -1414,7 +1370,7 @@ sdword splayFPRVL(void *bankaddress, sdword patnum, real32 *eq, real32 freq, swo
 			pchan->filter[i] = (real32)1.0;
 		}
 	}
-
+	
 	for (i = 0; i < SOUND_EQ_SIZE; i++)
 	{
 		pchan->cardiodfilter[i] = 1.0f;
@@ -1428,13 +1384,13 @@ sdword splayFPRVL(void *bankaddress, sdword patnum, real32 *eq, real32 freq, swo
 	}
 
 	soundvolume(handle, vol);
-
+	
 	soundpan(handle, pan);
 
 	SNDcalcvolpan(pchan);
 
 	soundfrequency(handle, freq);
-
+	
 // NEWLOOP
 	if (startatloop)
 	{
@@ -1444,7 +1400,7 @@ sdword splayFPRVL(void *bankaddress, sdword patnum, real32 *eq, real32 freq, swo
 	{
 		pchan->currentpos = (sbyte *)ppatch->dataoffset;
 	}
-
+	
 	if (ppatch->waveformat.frequency < FQ_RATE)
 	{
 		pchan->fqsize = FQ_QSIZE;

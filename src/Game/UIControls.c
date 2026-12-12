@@ -1,3 +1,4 @@
+#include "ui_scale.h"
 /*=============================================================================
     Name    : UIcontrols.c
     Purpose : Functions for basic UI control types (buttons etc.)
@@ -91,8 +92,8 @@ void uicHorizSliderDraw(regionhandle reg);
 void uicVertSliderDraw(regionhandle reg);
 udword uicDragButtonProcess(regionhandle region, smemsize ID, udword event, udword data);
 
-bool uicClearCurrent(regionhandle reg);
-void uicSetCurrent(regionhandle reg, bool bUserInput);
+bool32 uicClearCurrent(regionhandle reg);
+void uicSetCurrent(regionhandle reg, bool32 bUserInput);
 void uicLimitTabstop(sdword num_buttons);
 
 //global variables to pass drag information
@@ -686,7 +687,7 @@ uicKeyTable uicFrenchKeyEntryTable[KEY_TOTAL_KEYS] =
     /*              216*/    {  0  ,  0  },
     /*              217*/    {  0  ,  0  },
     /*              218*/    {  0  ,  0  },
-    /*              219*/    { 'ˆ' , '¨' },
+    /*              219*/    { 'è' , 'é' },
     /*              220*/    { '*' , 'µ' },
     /*              221*/    { '$' , '£' },
     /*              222*/    { '\'', '"' },
@@ -778,7 +779,7 @@ uicKeyTable uicGermanKeyEntryTable[KEY_TOTAL_KEYS] =
     /* 0         48 48 */    { '0' , '=' },
     /* 1            49 */    { '1' , '!' },
     /* 2            50 */    { '2' , '"' },
-    /* 3            51 */    { '3' , '§' },
+    /* 3            51 */    { '3' , '£' },
     /* 4            52 */    { '4' , '$' },
     /* 5            53 */    { '5' , '%' },
     /* 6            54 */    { '6' , '&' },
@@ -919,7 +920,7 @@ uicKeyTable uicGermanKeyEntryTable[KEY_TOTAL_KEYS] =
     /*              189*/    { 'ß' , '?' },
     /*              190*/    { '.' , ':' },
     /*              191*/    { '/' , '?' },
-    /*          192 192*/    { 'ˆ' , '°' },
+    /*          192 192*/    { 'º' , 'ª' },
     /*              193*/    {  0  ,  0  },
     /*              194*/    {  0  ,  0  },
     /*              195*/    {  0  ,  0  },
@@ -946,7 +947,7 @@ uicKeyTable uicGermanKeyEntryTable[KEY_TOTAL_KEYS] =
     /*              216*/    {  0  ,  0  },
     /*              217*/    {  0  ,  0  },
     /*              218*/    {  0  ,  0  },
-    /*              219*/    { 'ü' , 'Ü' },
+    /*              219*/    { 'è' , 'é' },
     /*              220*/    { '#' , '\''},
     /*              221*/    { '+' , '*' },
     /*              222*/    { '\'', '"' },
@@ -1038,7 +1039,7 @@ uicKeyTable uicSpanishKeyEntryTable[KEY_TOTAL_KEYS] =
     /* 0         48 48 */    { '0' , '=' },
     /* 1            49 */    { '1' , '!' },
     /* 2            50 */    { '2' , '"' },
-    /* 3            51 */    { '3' , '·' },
+    /* 3            51 */    { '3' , '£' },
     /* 4            52 */    { '4' , '$' },
     /* 5            53 */    { '5' , '%' },
     /* 6            54 */    { '6' , '&' },
@@ -1207,7 +1208,7 @@ uicKeyTable uicSpanishKeyEntryTable[KEY_TOTAL_KEYS] =
     /*              217*/    {  0  ,  0  },
     /*              218*/    {  0  ,  0  },
     /*              219*/    { '`' , '^' },
-    /*              220*/    { 'ç' , 'Ç' },
+    /*              220*/    { 'ù' , '§' },
     /*              221*/    { '+' , '*' },
     /*              222*/    { '\'', '"' },
     /*              223*/    {  0  ,  0  },
@@ -1228,7 +1229,7 @@ uicKeyTable uicSpanishKeyEntryTable[KEY_TOTAL_KEYS] =
     /*              238*/    {  0  ,  0  },
     /*              239*/    {  0  ,  0  },
     /*          240 240*/    {  0  ,  0  },
-    /*              241*/    { 'ñ' , 'Ñ' },
+    /*              241*/    { 'ò' , 'ç' },
     /*              242*/    {  0  ,  0  },
     /*              243*/    {  0  ,  0  },
     /*              244*/    {  0  ,  0  },
@@ -1511,7 +1512,7 @@ sdword uicListWindowMargin = 6;
 /*=============================================================================
     Mouse/Keyboard focus:
 =============================================================================*/
-bool   uicMouseFocus = TRUE;
+bool32   uicMouseFocus = TRUE;
 sdword uicMouseSavedX = 0, uicMouseSavedY = 0;
 
 #define UIC_MOUSE_MOVED_X   (uicMouseSavedX != mouseCursorXPosition)
@@ -1655,7 +1656,7 @@ void uicButtonDraw(regionhandle reg)
     Note        : can call user function with any region message if filter set
                     up properly.
 ----------------------------------------------------------------------------*/
-bool uicButtonReleased = FALSE;
+bool32 uicButtonReleased = FALSE;
 udword uicButtonProcess(regionhandle region, smemsize ID, udword event, udword data)
 {
     udword mask = 0;
@@ -2148,10 +2149,10 @@ void uicListWindowDraw(regionhandle reg)
     else
     {*/
 
-    rect.x0+=uicListWindowMargin;
-    rect.y0+=uicListWindowMargin;
-    rect.x1-=uicListWindowMargin;
-    rect.y1-=uicListWindowMargin;
+    rect.x0+=catUIScaleLength(uicListWindowMargin);
+    rect.y0+=catUIScaleLength(uicListWindowMargin);
+    rect.x1-=catUIScaleLength(uicListWindowMargin);
+    rect.y1-=catUIScaleLength(uicListWindowMargin);
 
     primRectSolid2(&reg->rect, FEC_Background);
 
@@ -2169,7 +2170,7 @@ void uicListWindowDraw(regionhandle reg)
         listhandle->titledraw(&rect);
     }
 
-    rect.y0 = reg->rect.y0+listhandle->TitleHeight+uicListWindowMargin;
+    rect.y0 = reg->rect.y0+listhandle->TitleHeight+catUIScaleLength(uicListWindowMargin);
     rect.y1 = rect.y0+listhandle->itemheight;
 
     if (listhandle->topitem!=NULL)
@@ -2226,7 +2227,7 @@ listitemhandle uicListGetItemClicked(listwindowhandle listhandle, sdword yClicke
     Node               *walk;
     sdword              count=0;
 
-    y += listhandle->TitleHeight+uicListWindowMargin;
+    y += listhandle->TitleHeight+catUIScaleLength(uicListWindowMargin);
 
     if (listhandle->topitem!=NULL)
         walk = &listhandle->topitem->link;
@@ -3421,7 +3422,7 @@ void uicVertSliderDraw(regionhandle reg)
     Outputs     :
     Return      : TRUE if cursor needed repositioning.
 ----------------------------------------------------------------------------*/
-bool uicRepositionText(textentryhandle entry, bool jumpReposition)
+bool32 uicRepositionText(textentryhandle entry, bool32 jumpReposition)
 {
     sdword length;
     fonthandle fhSave;
@@ -3459,7 +3460,7 @@ bool uicRepositionText(textentryhandle entry, bool jumpReposition)
     Outputs     : inserts the character at the current point of typing.
     Return      : TRUE if the character was inserted correctly.
 ----------------------------------------------------------------------------*/
-bool uicInsertCharacter(textentryhandle entry, udword character)
+bool32 uicInsertCharacter(textentryhandle entry, udword character)
 {
     sdword index;
     regVerify(&entry->reg);
@@ -3495,7 +3496,7 @@ bool uicInsertCharacter(textentryhandle entry, udword character)
     Outputs     :
     Return      : TRUE if the character was deleted properly
 ----------------------------------------------------------------------------*/
-bool uicBackspaceCharacter(textentryhandle entry)
+bool32 uicBackspaceCharacter(textentryhandle entry)
 {
     sdword index;
     regVerify(&entry->reg);
@@ -3519,7 +3520,7 @@ bool uicBackspaceCharacter(textentryhandle entry)
     Outputs     :
     Return      : TRUE if the character was deleted properly
 ----------------------------------------------------------------------------*/
-bool uicDeleteCharacter(textentryhandle entry)
+bool32 uicDeleteCharacter(textentryhandle entry)
 {
     sdword index;
     regVerify(&entry->reg);
@@ -3568,7 +3569,7 @@ sdword uicCursorMoveRelative(textentryhandle entry, sdword amount)
     Outputs     :
     Return      : TRUE if the cursor was moved.
 ----------------------------------------------------------------------------*/
-bool uicCursorWordLeft(textentryhandle entry)
+bool32 uicCursorWordLeft(textentryhandle entry)
 {
     if (entry->iCharacter == 0)
     {                                                       //if can't move left
@@ -3603,7 +3604,7 @@ bool uicCursorWordLeft(textentryhandle entry)
     Outputs     :
     Return      : TRUE if the cursor was moved.
 ----------------------------------------------------------------------------*/
-bool uicCursorWordRight(textentryhandle entry)
+bool32 uicCursorWordRight(textentryhandle entry)
 {
     sdword length = strlen(entry->textBuffer);
     if (entry->iCharacter >= length - 1)
@@ -3647,8 +3648,8 @@ udword uicTextEntryProcess(regionhandle reg, smemsize ID, udword event, udword d
     featom *atom = (featom *)reg->userID;
     regionhandle tabRegion;
     udword mask = 0;
-    bool bShift = bitTest(data, RF_ShiftBit);
-    int keyname;
+    bool32 bShift = bitTest(data, RF_ShiftBit);
+    SDL_Keycode keycode;
 
     bitClear(data, RF_ShiftBit);
 
@@ -3725,244 +3726,247 @@ udword uicTextEntryProcess(regionhandle reg, smemsize ID, udword event, udword d
                     }
                     break;
                 default:
-                    keyname = (int)(SDL_GetKeyName(SDL_GetKeyFromScancode(data))[0]);
-                    switch (strCurKeyboardLanguage)
+                    keycode = SDL_GetKeyFromScancode((SDL_Scancode)data, SDL_KMOD_NONE, false);
+                    if (keycode >= 0 && keycode < KEY_TOTAL_KEYS)
                     {
-                        case languageEnglish:
-                            if (bitTest(entry->textflags,UICTE_NumberEntry))
-                            {
-                                if ( (data >= FIRSTNUMKEY) && (data <= FIRSTNUMKEY+10) )
+                        switch (strCurKeyboardLanguage)
+                        {
+                            case languageEnglish:
+                                if (bitTest(entry->textflags,UICTE_NumberEntry))
                                 {
-                                    uicInsertCharacter(entry, uicKeyEntryTable[keyname].regularKey);
-                                }
-                                if ( (data >= FIRSTNUMPADKEY) && (data <= FIRSTNUMPADKEY+10) )
-                                {
-                                    uicInsertCharacter(entry, uicKeyEntryTable[keyname].regularKey);
-                                }
-                            }
-                            else
-                            {
-                                if (bShift)
-                                {
-                                    if (uicKeyEntryTable[keyname].shiftKey)
+                                    if ( (data >= FIRSTNUMKEY) && (data <= FIRSTNUMKEY+10) )
                                     {
-                                        if ( (bitTest(entry->textflags, UICTE_UserNameEntry)) &&
-                                             (data != SPACEKEY) )
+                                        uicInsertCharacter(entry, uicKeyEntryTable[keycode].regularKey);
+                                    }
+                                    if ( (data >= FIRSTNUMPADKEY) && (data <= FIRSTNUMPADKEY+10) )
+                                    {
+                                        uicInsertCharacter(entry, uicKeyEntryTable[keycode].regularKey);
+                                    }
+                                }
+                                else
+                                {
+                                    if (bShift)
+                                    {
+                                        if (uicKeyEntryTable[keycode].shiftKey)
                                         {
-                                            uicInsertCharacter(entry, uicKeyEntryTable[keyname].shiftKey);
+                                            if ( (bitTest(entry->textflags, UICTE_UserNameEntry)) &&
+                                                 (data != SPACEKEY) )
+                                            {
+                                                uicInsertCharacter(entry, uicKeyEntryTable[keycode].shiftKey);
+                                            }
+                                            else
+                                                uicInsertCharacter(entry, uicKeyEntryTable[keycode].shiftKey);
+                                        }
+                                    }
+                                    else if (uicKeyEntryTable[keycode].regularKey)
+                                    {
+                                        if (bitTest(entry->textflags, UICTE_UserNameEntry))
+                                        {
+                                            if (data != SPACEKEY) uicInsertCharacter(entry, uicKeyEntryTable[keycode].regularKey);
                                         }
                                         else
-                                            uicInsertCharacter(entry, uicKeyEntryTable[keyname].shiftKey);
+                                            uicInsertCharacter(entry, uicKeyEntryTable[keycode].regularKey);
                                     }
                                 }
-                                else if (uicKeyEntryTable[keyname].regularKey)
+    
+                                if (bitTest(entry->textflags, UICTE_ChatTextEntry))
                                 {
-                                    if (bitTest(entry->textflags, UICTE_UserNameEntry))
+                                    entry->message = CM_KeyPressed;
+                                    feFunctionExecute(atom->name, atom, FALSE);
+                                }
+            #if UIC_VERBOSE_LEVEL >= 2
+                                dbgMessagef(" (unprocessed)");
+            #endif
+                            break;
+                            case languageFrench:
+                                if (bitTest(entry->textflags,UICTE_NumberEntry))
+                                {
+                                    if ( (data >= FIRSTNUMKEY) && (data <= FIRSTNUMKEY+10) )
                                     {
-                                        if (data != SPACEKEY) uicInsertCharacter(entry, uicKeyEntryTable[keyname].regularKey);
+                                        uicInsertCharacter(entry, uicFrenchKeyEntryTable[keycode].regularKey);
                                     }
-                                    else
-                                        uicInsertCharacter(entry, uicKeyEntryTable[keyname].regularKey);
-                                }
-                            }
-
-                            if (bitTest(entry->textflags, UICTE_ChatTextEntry))
-                            {
-                                entry->message = CM_KeyPressed;
-                                feFunctionExecute(atom->name, atom, FALSE);
-                            }
-        #if UIC_VERBOSE_LEVEL >= 2
-                            dbgMessagef(" (unprocessed)");
-        #endif
-                        break;
-                        case languageFrench:
-                            if (bitTest(entry->textflags,UICTE_NumberEntry))
-                            {
-                                if ( (data >= FIRSTNUMKEY) && (data <= FIRSTNUMKEY+10) )
-                                {
-                                    uicInsertCharacter(entry, uicFrenchKeyEntryTable[keyname].regularKey);
-                                }
-                                if ( (data >= FIRSTNUMPADKEY) && (data <= FIRSTNUMPADKEY+10) )
-                                {
-                                    uicInsertCharacter(entry, uicFrenchKeyEntryTable[keyname].regularKey);
-                                }
-                            }
-                            else
-                            {
-                                if (bShift)
-                                {
-                                    if (uicFrenchKeyEntryTable[keyname].shiftKey)
+                                    if ( (data >= FIRSTNUMPADKEY) && (data <= FIRSTNUMPADKEY+10) )
                                     {
-                                        if ( (bitTest(entry->textflags, UICTE_UserNameEntry)) &&
-                                             (data != SPACEKEY) )
+                                        uicInsertCharacter(entry, uicFrenchKeyEntryTable[keycode].regularKey);
+                                    }
+                                }
+                                else
+                                {
+                                    if (bShift)
+                                    {
+                                        if (uicFrenchKeyEntryTable[keycode].shiftKey)
                                         {
-                                            uicInsertCharacter(entry, uicFrenchKeyEntryTable[keyname].shiftKey);
+                                            if ( (bitTest(entry->textflags, UICTE_UserNameEntry)) &&
+                                                 (data != SPACEKEY) )
+                                            {
+                                                uicInsertCharacter(entry, uicFrenchKeyEntryTable[keycode].shiftKey);
+                                            }
+                                            else
+                                                uicInsertCharacter(entry, uicFrenchKeyEntryTable[keycode].shiftKey);
+                                        }
+                                    }
+                                    else if (uicFrenchKeyEntryTable[keycode].regularKey)
+                                    {
+                                        if (bitTest(entry->textflags, UICTE_UserNameEntry))
+                                        {
+                                            if (data != SPACEKEY) uicInsertCharacter(entry, uicFrenchKeyEntryTable[keycode].regularKey);
                                         }
                                         else
-                                            uicInsertCharacter(entry, uicFrenchKeyEntryTable[keyname].shiftKey);
+                                            uicInsertCharacter(entry, uicFrenchKeyEntryTable[keycode].regularKey);
                                     }
                                 }
-                                else if (uicFrenchKeyEntryTable[keyname].regularKey)
+    
+                                if (bitTest(entry->textflags, UICTE_ChatTextEntry))
                                 {
-                                    if (bitTest(entry->textflags, UICTE_UserNameEntry))
+                                    entry->message = CM_KeyPressed;
+                                    feFunctionExecute(atom->name, atom, FALSE);
+                                }
+            #if UIC_VERBOSE_LEVEL >= 2
+                                dbgMessagef(" (unprocessed)");
+            #endif
+                            break;
+                            case languageGerman:
+                                if (bitTest(entry->textflags,UICTE_NumberEntry))
+                                {
+                                    if ( (data >= FIRSTNUMKEY) && (data <= FIRSTNUMKEY+10) )
                                     {
-                                        if (data != SPACEKEY) uicInsertCharacter(entry, uicFrenchKeyEntryTable[keyname].regularKey);
+                                        uicInsertCharacter(entry, uicGermanKeyEntryTable[keycode].regularKey);
                                     }
-                                    else
-                                        uicInsertCharacter(entry, uicFrenchKeyEntryTable[keyname].regularKey);
-                                }
-                            }
-
-                            if (bitTest(entry->textflags, UICTE_ChatTextEntry))
-                            {
-                                entry->message = CM_KeyPressed;
-                                feFunctionExecute(atom->name, atom, FALSE);
-                            }
-        #if UIC_VERBOSE_LEVEL >= 2
-                            dbgMessagef(" (unprocessed)");
-        #endif
-                        break;
-                        case languageGerman:
-                            if (bitTest(entry->textflags,UICTE_NumberEntry))
-                            {
-                                if ( (data >= FIRSTNUMKEY) && (data <= FIRSTNUMKEY+10) )
-                                {
-                                    uicInsertCharacter(entry, uicGermanKeyEntryTable[keyname].regularKey);
-                                }
-                                if ( (data >= FIRSTNUMPADKEY) && (data <= FIRSTNUMPADKEY+10) )
-                                {
-                                    uicInsertCharacter(entry, uicGermanKeyEntryTable[keyname].regularKey);
-                                }
-                            }
-                            else
-                            {
-                                if (bShift)
-                                {
-                                    if (uicGermanKeyEntryTable[keyname].shiftKey)
+                                    if ( (data >= FIRSTNUMPADKEY) && (data <= FIRSTNUMPADKEY+10) )
                                     {
-                                        if ( (bitTest(entry->textflags, UICTE_UserNameEntry)) &&
-                                             (data != SPACEKEY) )
+                                        uicInsertCharacter(entry, uicGermanKeyEntryTable[keycode].regularKey);
+                                    }
+                                }
+                                else
+                                {
+                                    if (bShift)
+                                    {
+                                        if (uicGermanKeyEntryTable[keycode].shiftKey)
                                         {
-                                            uicInsertCharacter(entry, uicGermanKeyEntryTable[keyname].shiftKey);
+                                            if ( (bitTest(entry->textflags, UICTE_UserNameEntry)) &&
+                                                 (data != SPACEKEY) )
+                                            {
+                                                uicInsertCharacter(entry, uicGermanKeyEntryTable[keycode].shiftKey);
+                                            }
+                                            else
+                                                uicInsertCharacter(entry, uicGermanKeyEntryTable[keycode].shiftKey);
+                                        }
+                                    }
+                                    else if (uicGermanKeyEntryTable[keycode].regularKey)
+                                    {
+                                        if (bitTest(entry->textflags, UICTE_UserNameEntry))
+                                        {
+                                            if (data != SPACEKEY) uicInsertCharacter(entry, uicGermanKeyEntryTable[keycode].regularKey);
                                         }
                                         else
-                                            uicInsertCharacter(entry, uicGermanKeyEntryTable[keyname].shiftKey);
+                                            uicInsertCharacter(entry, uicGermanKeyEntryTable[keycode].regularKey);
                                     }
                                 }
-                                else if (uicGermanKeyEntryTable[keyname].regularKey)
+    
+                                if (bitTest(entry->textflags, UICTE_ChatTextEntry))
                                 {
-                                    if (bitTest(entry->textflags, UICTE_UserNameEntry))
+                                    entry->message = CM_KeyPressed;
+                                    feFunctionExecute(atom->name, atom, FALSE);
+                                }
+            #if UIC_VERBOSE_LEVEL >= 2
+                                dbgMessagef(" (unprocessed)");
+            #endif
+                            break;
+                            case languageSpanish:
+                                if (bitTest(entry->textflags,UICTE_NumberEntry))
+                                {
+                                    if ( (data >= FIRSTNUMKEY) && (data <= FIRSTNUMKEY+10) )
                                     {
-                                        if (data != SPACEKEY) uicInsertCharacter(entry, uicGermanKeyEntryTable[keyname].regularKey);
+                                        uicInsertCharacter(entry, uicSpanishKeyEntryTable[keycode].regularKey);
                                     }
-                                    else
-                                        uicInsertCharacter(entry, uicGermanKeyEntryTable[keyname].regularKey);
-                                }
-                            }
-
-                            if (bitTest(entry->textflags, UICTE_ChatTextEntry))
-                            {
-                                entry->message = CM_KeyPressed;
-                                feFunctionExecute(atom->name, atom, FALSE);
-                            }
-        #if UIC_VERBOSE_LEVEL >= 2
-                            dbgMessagef(" (unprocessed)");
-        #endif
-                        break;
-                        case languageSpanish:
-                            if (bitTest(entry->textflags,UICTE_NumberEntry))
-                            {
-                                if ( (data >= FIRSTNUMKEY) && (data <= FIRSTNUMKEY+10) )
-                                {
-                                    uicInsertCharacter(entry, uicSpanishKeyEntryTable[keyname].regularKey);
-                                }
-                                if ( (data >= FIRSTNUMPADKEY) && (data <= FIRSTNUMPADKEY+10) )
-                                {
-                                    uicInsertCharacter(entry, uicSpanishKeyEntryTable[keyname].regularKey);
-                                }
-                            }
-                            else
-                            {
-                                if (bShift)
-                                {
-                                    if (uicSpanishKeyEntryTable[keyname].shiftKey)
+                                    if ( (data >= FIRSTNUMPADKEY) && (data <= FIRSTNUMPADKEY+10) )
                                     {
-                                        if ( (bitTest(entry->textflags, UICTE_UserNameEntry)) &&
-                                             (data != SPACEKEY) )
+                                        uicInsertCharacter(entry, uicSpanishKeyEntryTable[keycode].regularKey);
+                                    }
+                                }
+                                else
+                                {
+                                    if (bShift)
+                                    {
+                                        if (uicSpanishKeyEntryTable[keycode].shiftKey)
                                         {
-                                            uicInsertCharacter(entry, uicSpanishKeyEntryTable[keyname].shiftKey);
+                                            if ( (bitTest(entry->textflags, UICTE_UserNameEntry)) &&
+                                                 (data != SPACEKEY) )
+                                            {
+                                                uicInsertCharacter(entry, uicSpanishKeyEntryTable[keycode].shiftKey);
+                                            }
+                                            else
+                                                uicInsertCharacter(entry, uicSpanishKeyEntryTable[keycode].shiftKey);
+                                        }
+                                    }
+                                    else if (uicSpanishKeyEntryTable[keycode].regularKey)
+                                    {
+                                        if (bitTest(entry->textflags, UICTE_UserNameEntry))
+                                        {
+                                            if (data != SPACEKEY) uicInsertCharacter(entry, uicSpanishKeyEntryTable[keycode].regularKey);
                                         }
                                         else
-                                            uicInsertCharacter(entry, uicSpanishKeyEntryTable[keyname].shiftKey);
+                                            uicInsertCharacter(entry, uicSpanishKeyEntryTable[keycode].regularKey);
                                     }
                                 }
-                                else if (uicSpanishKeyEntryTable[keyname].regularKey)
+    
+                                if (bitTest(entry->textflags, UICTE_ChatTextEntry))
                                 {
-                                    if (bitTest(entry->textflags, UICTE_UserNameEntry))
+                                    entry->message = CM_KeyPressed;
+                                    feFunctionExecute(atom->name, atom, FALSE);
+                                }
+            #if UIC_VERBOSE_LEVEL >= 2
+                                dbgMessagef(" (unprocessed)");
+            #endif
+                            break;
+                            case languageItalian:
+                                if (bitTest(entry->textflags,UICTE_NumberEntry))
+                                {
+                                    if ( (data >= FIRSTNUMKEY) && (data <= FIRSTNUMKEY+10) )
                                     {
-                                        if (data != SPACEKEY) uicInsertCharacter(entry, uicSpanishKeyEntryTable[keyname].regularKey);
+                                        uicInsertCharacter(entry, uicItalianKeyEntryTable[keycode].regularKey);
                                     }
-                                    else
-                                        uicInsertCharacter(entry, uicSpanishKeyEntryTable[keyname].regularKey);
-                                }
-                            }
-
-                            if (bitTest(entry->textflags, UICTE_ChatTextEntry))
-                            {
-                                entry->message = CM_KeyPressed;
-                                feFunctionExecute(atom->name, atom, FALSE);
-                            }
-        #if UIC_VERBOSE_LEVEL >= 2
-                            dbgMessagef(" (unprocessed)");
-        #endif
-                        break;
-                        case languageItalian:
-                            if (bitTest(entry->textflags,UICTE_NumberEntry))
-                            {
-                                if ( (data >= FIRSTNUMKEY) && (data <= FIRSTNUMKEY+10) )
-                                {
-                                    uicInsertCharacter(entry, uicItalianKeyEntryTable[keyname].regularKey);
-                                }
-                                if ( (data >= FIRSTNUMPADKEY) && (data <= FIRSTNUMPADKEY+10) )
-                                {
-                                    uicInsertCharacter(entry, uicItalianKeyEntryTable[keyname].regularKey);
-                                }
-                            }
-                            else
-                            {
-                                if (bShift)
-                                {
-                                    if (uicItalianKeyEntryTable[keyname].shiftKey)
+                                    if ( (data >= FIRSTNUMPADKEY) && (data <= FIRSTNUMPADKEY+10) )
                                     {
-                                        if ( (bitTest(entry->textflags, UICTE_UserNameEntry)) &&
-                                             (data != SPACEKEY) )
+                                        uicInsertCharacter(entry, uicItalianKeyEntryTable[keycode].regularKey);
+                                    }
+                                }
+                                else
+                                {
+                                    if (bShift)
+                                    {
+                                        if (uicItalianKeyEntryTable[keycode].shiftKey)
                                         {
-                                            uicInsertCharacter(entry, uicItalianKeyEntryTable[keyname].shiftKey);
+                                            if ( (bitTest(entry->textflags, UICTE_UserNameEntry)) &&
+                                                 (data != SPACEKEY) )
+                                            {
+                                                uicInsertCharacter(entry, uicItalianKeyEntryTable[keycode].shiftKey);
+                                            }
+                                            else
+                                                uicInsertCharacter(entry, uicItalianKeyEntryTable[keycode].shiftKey);
+                                        }
+                                    }
+                                    else if (uicItalianKeyEntryTable[keycode].regularKey)
+                                    {
+                                        if (bitTest(entry->textflags, UICTE_UserNameEntry))
+                                        {
+                                            if (data != SPACEKEY) uicInsertCharacter(entry, uicItalianKeyEntryTable[keycode].regularKey);
                                         }
                                         else
-                                            uicInsertCharacter(entry, uicItalianKeyEntryTable[keyname].shiftKey);
+                                            uicInsertCharacter(entry, uicItalianKeyEntryTable[keycode].regularKey);
                                     }
                                 }
-                                else if (uicItalianKeyEntryTable[keyname].regularKey)
+    
+                                if (bitTest(entry->textflags, UICTE_ChatTextEntry))
                                 {
-                                    if (bitTest(entry->textflags, UICTE_UserNameEntry))
-                                    {
-                                        if (data != SPACEKEY) uicInsertCharacter(entry, uicItalianKeyEntryTable[keyname].regularKey);
-                                    }
-                                    else
-                                        uicInsertCharacter(entry, uicItalianKeyEntryTable[keyname].regularKey);
+                                    entry->message = CM_KeyPressed;
+                                    feFunctionExecute(atom->name, atom, FALSE);
                                 }
-                            }
-
-                            if (bitTest(entry->textflags, UICTE_ChatTextEntry))
-                            {
-                                entry->message = CM_KeyPressed;
-                                feFunctionExecute(atom->name, atom, FALSE);
-                            }
-        #if UIC_VERBOSE_LEVEL >= 2
-                            dbgMessagef(" (unprocessed)");
-        #endif
-                        break;
+            #if UIC_VERBOSE_LEVEL >= 2
+                                dbgMessagef(" (unprocessed)");
+            #endif
+                            break;
+                        }
                     }
             }
             break;
@@ -4272,7 +4276,7 @@ buttonhandle uicChildButtonAlloc(controlhandle parent, smemsize ID, sdword x, sd
     featom      *atom=(featom *)ID;
 
     newHandle = (buttonhandle)regChildAlloc((regionhandle)parent, ID, //create region with some extra RAM
-                    x, y, width, height, uicStructureExtra(uicbutton),
+                    x, y, width, height, max(uicStructureExtra(uicslider), uicStructureExtra(uicbutton)), // allocate enough to cover uicslider as well as uicbutton struct
                     uicControlFunctions[flags & CFM_ControlType].regionFilter);
 
     if (bitTest(atom->flags,FAF_Disabled)) bitSet(newHandle->reg.status,RSF_RegionDisabled);
@@ -4474,7 +4478,7 @@ void uicListWindowInit(listwindowhandle     listwindow,
     listwindow->TitleHeight     = titleheight;
     listwindow->itemdraw        = itemdraw;
     listwindow->itemheight      = itemheight;
-    listwindow->MaxIndex        = (listwindow->reg.rect.y1 - titleheight - listwindow->reg.rect.y0 - (uicListWindowMargin*2)) / itemheight;
+    listwindow->MaxIndex        = (listwindow->reg.rect.y1 - titleheight - listwindow->reg.rect.y0 - (catUIScaleLength(uicListWindowMargin)*2)) / itemheight;
     uicListScrollBarAdjust(listwindow);
 }
 
@@ -4680,7 +4684,7 @@ void uicListRemoveAllItems(listwindowhandle listwindow)
 void uicListRemoveItem(listwindowhandle listwindow, listitemhandle item)
 {
     Node           *walk,*count;
-    bool            found=FALSE;
+    bool32            found=FALSE;
     listitemhandle  iteminfo, newpos;
     sdword          i, relativecount;
 
@@ -5181,7 +5185,7 @@ enum tagFIBAtomFlagsff uicFindButtonType(struct tagRegion *reg)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool uicClearCurrent(regionhandle reg)
+bool32 uicClearCurrent(regionhandle reg)
 {
     regionhandle        temp=NULL;
     textentryhandle     entry;
@@ -5264,7 +5268,7 @@ bool uicClearCurrent(regionhandle reg)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void uicSetCurrent(regionhandle reg, bool bUserInput)
+void uicSetCurrent(regionhandle reg, bool32 bUserInput)
 {
     listwindowhandle listwindow;
     featom          *atom, *radio;

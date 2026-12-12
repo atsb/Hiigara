@@ -1,3 +1,5 @@
+#include "graphics.h"
+#include "ui_scale.h"
 /*=============================================================================
     Name    : FeReg.c
     Purpose : Front End Texture registry logic and data
@@ -472,8 +474,6 @@ sdword ferSelectedDotMarginY = 1;
 sdword ferPopoutArrowMarginX = 13;
 sdword ferPopoutArrowMarginY = 1;
 
-static bool useDrawTex = FALSE;
-
 #define NUM_CUTS 8
 
 /*=============================================================================
@@ -551,7 +551,7 @@ void ferMirrorBitmapVert(udword *bitmap, sdword width, sdword height)
     Outputs     :
     Return      : TRUE if the corner/side is found
 ----------------------------------------------------------------------------*/
-bool ferFindCutoutType(textype cuts[NUM_CUTS], textype find)
+bool32 ferFindCutoutType(textype cuts[NUM_CUTS], textype find)
 {
     udword i;
 
@@ -612,8 +612,6 @@ rectangle ferGetCutoutDimensions(textype cutout)
 void ferStartup(void)
 {
     uword i;
-
-    useDrawTex = glCheckExtension("GL_OES_draw_texture");
 
     for (i = 0; i < FER_NumTextures; i++)
     {
@@ -882,7 +880,7 @@ lifheader *ferTextureRegisterSpecial(char *fileName, textype newtype, textype or
     udword i;
     Node *node;
     textureregistry *element;
-    bool    found=FALSE;
+    bool32    found=FALSE;
     tex_holder holder;
     udword new_th_accum=0, end = (udword)end_texholder;
 
@@ -1066,30 +1064,46 @@ void ferDraw(sdword x, sdword y, lifheader *texture)
         GLuint    thandle;
         sdword    ix, iy;
         GLubyte*  cp;
-        GLushort* data;
-        GLushort* rp;
+        GLubyte*  data;
 
-        data = (GLushort*)memAlloc(4 * newwidth * newheight, "fer data", 0);
+        /* UI LIF images are frequently smaller than the power-of-two texture
+           allocated for them.  Bilinear filtering reads one texel beyond the
+           visible edge, so uninitialized padding causes dark/random seams. */
+        data = (GLubyte*)memAlloc(4 * newwidth * newheight, "fer data", 0);
+        memset(data, 0, 4 * newwidth * newheight);
 
         for (iy = 0; iy < texture->height; iy++)
         {
-            GLushort* dp = &data[2 * newwidth * ((texture->height - 1) - iy)];
-            if (useDrawTex)
-                cp = texture->data + 4 * texture->width * (texture->height - (iy + 1));
-            else
-                cp = texture->data + 4 * texture->width * iy;
+            GLubyte* dp = data + 4 * newwidth * ((texture->height - 1) - iy);
+            cp = texture->data + 4 * texture->width * iy;
 
             memcpy(dp, cp, 4 * texture->width);
+
+            /* Extend the final texel into the unused right-hand padding.
+               This makes the last visible bilinear sample well-defined. */
+            for (ix = texture->width; ix < newwidth; ix++)
+            {
+                memcpy(dp + 4 * ix, dp + 4 * (texture->width - 1), 4);
+            }
+        }
+        /* Extend the final row into the unused upper padding as well. */
+        for (iy = texture->height; iy < newheight; iy++)
+        {
+            memcpy(data + 4 * newwidth * iy,
+                   data + 4 * newwidth * (texture->height - 1),
+                   4 * newwidth);
         }
 
         glGenTextures(1, &thandle);
         trClearCurrent();
         glBindTexture(GL_TEXTURE_2D, thandle);
 
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        /* UI sprites are drawn as separate quads, not repeating textures.
+           GL_REPEAT blends opposite edges and the power-of-two padding. */
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, catSDLMenuBilinearEnabled() ? GL_LINEAR : GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, catSDLMenuBilinearEnabled() ? GL_LINEAR : GL_NEAREST);
 
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, newwidth, newheight,
                         0, GL_RGBA, GL_UNSIGNED_BYTE, data);
@@ -1110,24 +1124,18 @@ void ferDraw(sdword x, sdword y, lifheader *texture)
     oldTex = rndTextureEnable(TRUE);
     oldMode = rndTextureEnvironment(RTE_Replace);
 
-    if (useDrawTex) {
-        int crop[4] = { 0, 0, texture->width, texture->height };
-        glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_CROP_RECT_OES, crop);
-        //glDrawTexiOES(x, MAIN_WindowHeight - y, 0, texture->width, texture->height);
-    } else {
-        GLfloat t[8] = { 0.0f, heightFrac, widthFrac, heightFrac, 0.0f, 0.0f, widthFrac, 0.0f };
-        GLfloat v[8] = { primScreenToGLX(x), primScreenToGLY(y),
-                         primScreenToGLX(x + texture->width), primScreenToGLY(y),
-                         primScreenToGLX(x), primScreenToGLY(y - texture->height),
-                         primScreenToGLX(x + texture->width), primScreenToGLY(y - texture->height) };
-        glEnableClientState(GL_VERTEX_ARRAY);
-        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-        glVertexPointer(2, GL_FLOAT, 0, v);
-        glTexCoordPointer(2, GL_FLOAT, 0, t);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-        glDisableClientState(GL_VERTEX_ARRAY);
-        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-    }
+    GLfloat t[8] = { 0.0f, heightFrac, widthFrac, heightFrac, 0.0f, 0.0f, widthFrac, 0.0f };
+    GLfloat v[8] = { primScreenToGLX(x), primScreenToGLY(y),
+                        primScreenToGLX(x + catUIScaleLength(texture->width)), primScreenToGLY(y),
+                        primScreenToGLX(x), primScreenToGLY(y - catUIScaleLength(texture->height)),
+                        primScreenToGLX(x + catUIScaleLength(texture->width)), primScreenToGLY(y - catUIScaleLength(texture->height)) };
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glVertexPointer(2, GL_FLOAT, 0, v);
+    glTexCoordPointer(2, GL_FLOAT, 0, t);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
 
     rndTextureEnvironment(oldMode);
     rndTextureEnable(oldTex);
@@ -1149,16 +1157,16 @@ void ferDrawCorner(sdword x, sdword y, lifheader *texture, curvetype curve, text
         switch (corner)
         {
             case bottomleft:
-                ferDraw(x - FER_CCBM, y + FER_CCBM, texture);
+                ferDraw(x - catUIScaleLength(FER_CCBM), y + catUIScaleLength(FER_CCBM), texture);
                 break;
             case topleft:
-                ferDraw(x - FER_CCBM, y + texture->height - FER_CCBM, texture);
+                ferDraw(x - catUIScaleLength(FER_CCBM), y + catUIScaleLength(texture->height) - catUIScaleLength(FER_CCBM), texture);
                 break;
             case topright:
-                ferDraw(x - texture->height + FER_CCBM, y + texture->height - FER_CCBM, texture);
+                ferDraw(x - catUIScaleLength(texture->height) + catUIScaleLength(FER_CCBM), y + catUIScaleLength(texture->height) - catUIScaleLength(FER_CCBM), texture);
                 break;
             case bottomright:
-                ferDraw(x - texture->height + FER_CCBM, y + FER_CCBM, texture);
+                ferDraw(x - catUIScaleLength(texture->height) + catUIScaleLength(FER_CCBM), y + catUIScaleLength(FER_CCBM), texture);
                 break;
             default:
                 break;
@@ -1172,13 +1180,13 @@ void ferDrawCorner(sdword x, sdword y, lifheader *texture, curvetype curve, text
                 ferDraw(x, y, texture);
                 break;
             case topleft:
-                ferDraw(x, y + texture->height, texture);
+                ferDraw(x, y + catUIScaleLength(texture->height), texture);
                 break;
             case topright:
-                ferDraw(x - texture->width, y + texture->height, texture);
+                ferDraw(x - catUIScaleLength(texture->width), y + catUIScaleLength(texture->height), texture);
                 break;
             case bottomright:
-                ferDraw(x - texture->width, y, texture);
+                ferDraw(x - catUIScaleLength(texture->width), y, texture);
                 break;
             default:
                 break;
@@ -1217,14 +1225,14 @@ void ferDrawBoxLine(sdword x0, sdword y0, sdword x1, sdword y1, sdword corner_of
     {
         x0     += (corner_width - corner_offset);
         x1     -= (corner_width - corner_offset);
-        dist_x -= (texture->width + 2*(corner_width - corner_offset));
+        dist_x -= (catUIScaleLength(texture->width) + 2*(corner_width - corner_offset));
 
     }
     else
     {
-        y0     += (corner_width + texture->height - corner_offset);
-        y1     -= (corner_width + texture->height - corner_offset);
-        dist_y -= (texture->height + 2*(corner_width - corner_offset));
+        y0     += (corner_width + catUIScaleLength(texture->height) - corner_offset);
+        y1     -= (corner_width + catUIScaleLength(texture->height) - corner_offset);
+        dist_y -= (catUIScaleLength(texture->height) + 2*(corner_width - corner_offset));
 
     }
 
@@ -1234,9 +1242,9 @@ void ferDrawBoxLine(sdword x0, sdword y0, sdword x1, sdword y1, sdword corner_of
         if (kludgyflag)
         {
             if (dist_x)
-                ferDraw(x0, y0 + texture->height, texture);
+                ferDraw(x0, y0 + catUIScaleLength(texture->height), texture);
             else
-                ferDraw(x0 - texture->width, y0, texture);
+                ferDraw(x0 - catUIScaleLength(texture->width), y0, texture);
         }
         else
         {
@@ -1246,13 +1254,13 @@ void ferDrawBoxLine(sdword x0, sdword y0, sdword x1, sdword y1, sdword corner_of
         // increment the location values
         if (dist_x)
         {
-            x0      += texture->width - sub;
-            dist_tx += texture->width - sub;
+            x0      += catUIScaleLength(texture->width) - sub;
+            dist_tx += catUIScaleLength(texture->width) - sub;
         }
         else
         {
-            y0      += texture->height - sub;
-            dist_ty += texture->height - sub;
+            y0      += catUIScaleLength(texture->height) - sub;
+            dist_ty += catUIScaleLength(texture->height) - sub;
         }
     }
 
@@ -1263,19 +1271,19 @@ void ferDrawBoxLine(sdword x0, sdword y0, sdword x1, sdword y1, sdword corner_of
     if (kludgyflag)
     {
         if (dist_y)
-            ferDraw(x1 - texture->width, y1 + texture->height, texture);
+            ferDraw(x1 - catUIScaleLength(texture->width), y1 + catUIScaleLength(texture->height), texture);
         else
-            ferDraw(x1 - texture->width, y1 + texture->height, texture);
+            ferDraw(x1 - catUIScaleLength(texture->width), y1 + catUIScaleLength(texture->height), texture);
     }
     else
     {
         if (dist_x)
         {
-            ferDraw(x1 - texture->width, y1, texture);
+            ferDraw(x1 - catUIScaleLength(texture->width), y1, texture);
         }
         else
         {
-            ferDraw(x1, y1 + texture->height, texture);
+            ferDraw(x1, y1 + catUIScaleLength(texture->height), texture);
         }
     }
 }
@@ -1321,7 +1329,7 @@ udword ferDrawBoxCorners(rectangle dimensions, tex_holder cornerName, textype cu
     }
 
 
-    return texture->width;
+    return catUIScaleLength(texture->width);
 }
 
 
@@ -1360,7 +1368,7 @@ void ferDrawBoxSides(rectangle dimensions, tex_holder sideName, udword corner_wi
     {
         cutout       = ferGetCutoutDimensions(left);
         endpoints.y1 = cutout.y0;
-        ferDrawBoxLine(LINE_ENDPOINTS, FER_CCBM, corner_width, texture, kludgyflag);
+        ferDrawBoxLine(LINE_ENDPOINTS, catUIScaleLength(FER_CCBM), corner_width, texture, kludgyflag);
         endpoints.y0 = cutout.y1;
         endpoints.y1 = dimensions.y1;
     }
@@ -1370,7 +1378,7 @@ void ferDrawBoxSides(rectangle dimensions, tex_holder sideName, udword corner_wi
         cutout       = ferGetCutoutDimensions(bottomleft);
         endpoints.y1 = cutout.y0;
     }
-    ferDrawBoxLine(LINE_ENDPOINTS, FER_CCBM, corner_width, texture, kludgyflag);
+    ferDrawBoxLine(LINE_ENDPOINTS, catUIScaleLength(FER_CCBM), corner_width, texture, kludgyflag);
 
     //draw the top side
     endpoints    = dimensions;
@@ -1387,7 +1395,7 @@ void ferDrawBoxSides(rectangle dimensions, tex_holder sideName, udword corner_wi
     {
         cutout       = ferGetCutoutDimensions(top);
         endpoints.x1 = cutout.x0;
-        ferDrawBoxLine(LINE_ENDPOINTS, FER_CCBM, corner_width, texture, !kludgyflag);
+        ferDrawBoxLine(LINE_ENDPOINTS, catUIScaleLength(FER_CCBM), corner_width, texture, !kludgyflag);
         endpoints.x0 = cutout.x1;
         endpoints.x1 = dimensions.x1;
     }
@@ -1397,7 +1405,7 @@ void ferDrawBoxSides(rectangle dimensions, tex_holder sideName, udword corner_wi
         cutout       = ferGetCutoutDimensions(topright);
         endpoints.x1 = cutout.x0;
     }
-    ferDrawBoxLine(LINE_ENDPOINTS, FER_CCBM, corner_width, texture, !kludgyflag);
+    ferDrawBoxLine(LINE_ENDPOINTS, catUIScaleLength(FER_CCBM), corner_width, texture, !kludgyflag);
 
     //draw the right side
     endpoints    = dimensions;
@@ -1414,7 +1422,7 @@ void ferDrawBoxSides(rectangle dimensions, tex_holder sideName, udword corner_wi
     {
         cutout       = ferGetCutoutDimensions(right);
         endpoints.y1 = cutout.y0;
-        ferDrawBoxLine(LINE_ENDPOINTS, FER_CCBM, corner_width, texture, !kludgyflag);
+        ferDrawBoxLine(LINE_ENDPOINTS, catUIScaleLength(FER_CCBM), corner_width, texture, !kludgyflag);
         endpoints.y0 = cutout.y1;
         endpoints.y1 = dimensions.y1;
     }
@@ -1424,7 +1432,7 @@ void ferDrawBoxSides(rectangle dimensions, tex_holder sideName, udword corner_wi
         cutout       = ferGetCutoutDimensions(bottomright);
         endpoints.y1 = cutout.y0;
     }
-    ferDrawBoxLine(LINE_ENDPOINTS, FER_CCBM, corner_width, texture, !kludgyflag);
+    ferDrawBoxLine(LINE_ENDPOINTS, catUIScaleLength(FER_CCBM), corner_width, texture, !kludgyflag);
 
     //draw the bottom side
     endpoints    = dimensions;
@@ -1441,7 +1449,7 @@ void ferDrawBoxSides(rectangle dimensions, tex_holder sideName, udword corner_wi
     {
         cutout       = ferGetCutoutDimensions(bottom);
         endpoints.x1 = cutout.x0;
-        ferDrawBoxLine(LINE_ENDPOINTS, FER_CCBM, corner_width, texture, kludgyflag);
+        ferDrawBoxLine(LINE_ENDPOINTS, catUIScaleLength(FER_CCBM), corner_width, texture, kludgyflag);
         endpoints.x0 = cutout.x1;
         endpoints.x1 = dimensions.x1;
     }
@@ -1451,7 +1459,7 @@ void ferDrawBoxSides(rectangle dimensions, tex_holder sideName, udword corner_wi
         cutout       = ferGetCutoutDimensions(bottomright);
         endpoints.x1 = cutout.x0;
     }
-    ferDrawBoxLine(LINE_ENDPOINTS, FER_CCBM, corner_width, texture, kludgyflag);
+    ferDrawBoxLine(LINE_ENDPOINTS, catUIScaleLength(FER_CCBM), corner_width, texture, kludgyflag);
 }
 
 #undef LINE_ENDPOINTS
@@ -1489,7 +1497,7 @@ textype ferDrawCutout(rectangle dimensions, rectangle cutDimensions,
 
         texture = ferTextureRegister(innerCornerName, bottomright, topleft);
         ferDrawCorner(cutDimensions.x1, cutDimensions.y1, texture, concave, bottomright);
-        corner_width = texture->width;
+        corner_width = catUIScaleLength(texture->width);
 
         //draw the sides
         texture = ferTextureRegister(sideName, left, left);
@@ -1516,7 +1524,7 @@ textype ferDrawCutout(rectangle dimensions, rectangle cutDimensions,
 
         texture = ferTextureRegister(innerCornerName, bottomleft, topleft);
         ferDrawCorner(cutDimensions.x0, cutDimensions.y1, texture, concave, bottomleft);
-        corner_width = texture->width/2;
+        corner_width = catUIScaleLength(texture->width)/2;
 
         //draw the sides
         texture = ferTextureRegister(sideName, right, left);
@@ -1543,7 +1551,7 @@ textype ferDrawCutout(rectangle dimensions, rectangle cutDimensions,
 
         texture = ferTextureRegister(innerCornerName, topleft, topleft);
         ferDrawCorner(cutDimensions.x0, cutDimensions.y0, texture, concave, topleft);
-        corner_width = texture->width/2;
+        corner_width = catUIScaleLength(texture->width)/2;
 
         //draw the sides
         texture = ferTextureRegister(sideName, right, left);
@@ -1570,7 +1578,7 @@ textype ferDrawCutout(rectangle dimensions, rectangle cutDimensions,
 
         texture = ferTextureRegister(innerCornerName, topright, topleft);
         ferDrawCorner(cutDimensions.x1, cutDimensions.y0, texture, concave, topright);
-        corner_width = texture->width/2;
+        corner_width = catUIScaleLength(texture->width)/2;
 
         //draw the sides
         texture = ferTextureRegister(sideName, left, left);
@@ -1601,7 +1609,7 @@ textype ferDrawCutout(rectangle dimensions, rectangle cutDimensions,
         ferDrawCorner(cutDimensions.x0, cutDimensions.y1, texture, concave, bottomleft);
         texture = ferTextureRegister(innerCornerName, bottomright, topleft);
         ferDrawCorner(cutDimensions.x1, cutDimensions.y1, texture, concave, bottomright);
-        corner_width = texture->width/2;
+        corner_width = catUIScaleLength(texture->width)/2;
 
         //draw the sides
         texture = ferTextureRegister(sideName, top, left);
@@ -1634,7 +1642,7 @@ textype ferDrawCutout(rectangle dimensions, rectangle cutDimensions,
         ferDrawCorner(cutDimensions.x1, dimensions.y1, texture, convex, bottomleft);
         texture = ferTextureRegister(outerCornerName, bottomright, topleft);
         ferDrawCorner(cutDimensions.x0, dimensions.y1, texture, convex, bottomright);
-        corner_width = texture->width/2;
+        corner_width = catUIScaleLength(texture->width)/2;
 
         //draw the sides
         texture = ferTextureRegister(sideName, bottom, left);
@@ -1667,7 +1675,7 @@ textype ferDrawCutout(rectangle dimensions, rectangle cutDimensions,
         ferDrawCorner(cutDimensions.x0, cutDimensions.y1, texture, concave, bottomleft);
         texture = ferTextureRegister(outerCornerName, bottomright, topleft);
         ferDrawCorner(dimensions.x1, cutDimensions.y0, texture, convex, bottomright);
-        corner_width = texture->width/2;
+        corner_width = catUIScaleLength(texture->width)/2;
 
         //draw the sides
         texture = ferTextureRegister(sideName, right, left);
@@ -1699,7 +1707,7 @@ textype ferDrawCutout(rectangle dimensions, rectangle cutDimensions,
         ferDrawCorner(dimensions.x0, cutDimensions.y0, texture, convex, bottomleft);
         texture = ferTextureRegister(innerCornerName, bottomright, topleft);
         ferDrawCorner(cutDimensions.x1, cutDimensions.y1, texture, concave, bottomright);
-        corner_width = texture->width/2;
+        corner_width = catUIScaleLength(texture->width)/2;
 
         //draw the sides
         texture = ferTextureRegister(sideName, left, left);
@@ -1715,9 +1723,9 @@ textype ferDrawCutout(rectangle dimensions, rectangle cutDimensions,
 
         return left;
     }
-
+    
     // NB: should never get here; this is just to keep the compiler happy
-    return none;
+    return none; 
 }
 
 /*-----------------------------------------------------------------------------
@@ -1734,7 +1742,7 @@ textype ferDrawCutout(rectangle dimensions, rectangle cutDimensions,
 void ferDrawBox(rectangle dimensions, tex_holder outerCornerName, tex_holder innerCornerName,
                 tex_holder sideName, udword kludgyflag)
 {
-    bool primModeOn = TRUE;
+    bool32 primModeOn = TRUE;
     udword width, i;
     textype cutout_corners[NUM_CUTS];
     Node *node;
@@ -1800,7 +1808,7 @@ void ferDrawBox(rectangle dimensions, tex_holder outerCornerName, tex_holder inn
     Return      :
 ----------------------------------------------------------------------------*/
 void ferDrawBoxRegion(rectangle dimensions, drawtype textures,
-                       drawtype glow, LinkedList *cutouts, bool bUseAlpha)
+                       drawtype glow, LinkedList *cutouts, bool32 bUseAlpha)
 {
     tex_holder  outerCorner = BOX_OUTER_CORNER,
                 innerCorner = BOX_INNER_CORNER,
@@ -1945,14 +1953,14 @@ void ferDrawLine(sdword x0, sdword y0, sdword x1, sdword y1,
     {
         x0     += (corner_width - sub);
         x1     -= (corner_width - sub);
-        dist_x -= (texture->width + 2*corner_width);
+        dist_x -= (catUIScaleLength(texture->width) + 2*corner_width);
 
     }
     else
     {
-        y0     += (corner_width + texture->height - sub);
-        y1     -= (corner_width + texture->height - sub);
-        dist_y -= (texture->height + 2*corner_width);
+        y0     += (corner_width + catUIScaleLength(texture->height) - sub);
+        y1     -= (corner_width + catUIScaleLength(texture->height) - sub);
+        dist_y -= (catUIScaleLength(texture->height) + 2*corner_width);
 
     }
 
@@ -1962,9 +1970,9 @@ void ferDrawLine(sdword x0, sdword y0, sdword x1, sdword y1,
 /*        if (kludgyflag)
         {
             if (dist_x)
-                ferDraw(x0, y0 + texture->height, texture);
+                ferDraw(x0, y0 + catUIScaleLength(texture->height), texture);
             else
-                ferDraw(x0 - texture->width, y0, texture);
+                ferDraw(x0 - catUIScaleLength(texture->width), y0, texture);
         }
         else*/
         {
@@ -1974,13 +1982,13 @@ void ferDrawLine(sdword x0, sdword y0, sdword x1, sdword y1,
         // increment the location values
         if (dist_x)
         {
-            x0      += texture->width - sub;
-            dist_tx += texture->width - sub;
+            x0      += catUIScaleLength(texture->width) - sub;
+            dist_tx += catUIScaleLength(texture->width) - sub;
         }
         else
         {
-            y0      += texture->height - sub;
-            dist_ty += texture->height - sub;
+            y0      += catUIScaleLength(texture->height) - sub;
+            dist_ty += catUIScaleLength(texture->height) - sub;
         }
     }
 
@@ -1991,19 +1999,19 @@ void ferDrawLine(sdword x0, sdword y0, sdword x1, sdword y1,
 /*    if (kludgyflag)
     {
         if (dist_y)
-            ferDraw(x1 - texture->width, y1 + texture->height, texture);
+            ferDraw(x1 - catUIScaleLength(texture->width), y1 + catUIScaleLength(texture->height), texture);
         else
-            ferDraw(x1 - texture->width, y1 + texture->height, texture);
+            ferDraw(x1 - catUIScaleLength(texture->width), y1 + catUIScaleLength(texture->height), texture);
     }
     else
     {*/
         if (dist_x)
         {
-            ferDraw(x1 - texture->width, y1, texture);
+            ferDraw(x1 - catUIScaleLength(texture->width), y1, texture);
         }
         else
         {
-            ferDraw(x1, y1 + texture->height, texture);
+            ferDraw(x1, y1 + catUIScaleLength(texture->height), texture);
         }
 //    }
 }
@@ -2026,8 +2034,8 @@ void ferDrawMenuItemSelected(rectangle *rect)
 
     //draw the right endcap
     texture = ferTextureRegister(MENU_MOUSEOVER_RIGHT_CAP, none, none);
-    ferDraw(rect->x1 - texture->width, rect->y1, texture);
-    end_width = texture->width;
+    ferDraw(rect->x1 - catUIScaleLength(texture->width), rect->y1, texture);
+    end_width = catUIScaleLength(texture->width);
 
     //draw the middle part
     texture = ferTextureRegister(MENU_MOUSEOVER_CENTRE, none, none);
@@ -2046,7 +2054,7 @@ void ferDrawPopoutArrow(rectangle *rect)
     lifheader *texture;
 
     texture = ferTextureRegister(MENU_POPOUT_ARROW, none, none);
-    ferDraw(rect->x1 - ferPopoutArrowMarginX, rect->y1 - ferPopoutArrowMarginY, texture);
+    ferDraw(rect->x1 - catUIScaleLength(ferPopoutArrowMarginX), rect->y1 - catUIScaleLength(ferPopoutArrowMarginY), texture);
 }
 
 /*-----------------------------------------------------------------------------
@@ -2061,7 +2069,7 @@ void ferDrawSelectedDot(rectangle *rect)
     lifheader *texture;
 
     texture = ferTextureRegister(MENU_SELECTED_DOT, none, none);
-    ferDraw(rect->x0 + ferSelectedDotMarginX, rect->y1 - ferSelectedDotMarginY, texture);
+    ferDraw(rect->x0 + catUIScaleLength(ferSelectedDotMarginX), rect->y1 - catUIScaleLength(ferSelectedDotMarginY), texture);
 }
 
 /*-----------------------------------------------------------------------------
@@ -2210,8 +2218,8 @@ void ferDrawButton(rectangle dimensions, ferbuttonstate state)
 
     //right endcap
     texture = ferTextureRegister(right, none, none);
-    ferDraw(dimensions.x1 - texture->width, dimensions.y1, texture);
-    end_width = texture->width;
+    ferDraw(dimensions.x1 - catUIScaleLength(texture->width), dimensions.y1, texture);
+    end_width = catUIScaleLength(texture->width);
 
     //middle thingies
     texture = ferTextureRegister(mid, none, none);
@@ -2272,8 +2280,8 @@ void ferDrawCheckbox(rectangle dimensions, ferbuttonstate state)
         default:
             break;
     }
-    x = texture->width;
-    y = texture->height;
+    x = catUIScaleLength(texture->width);
+    y = catUIScaleLength(texture->height);
     ferDraw(dimensions.x0, dimensions.y1, texture);
 
     glDisable(GL_ALPHA_TEST);
@@ -2623,15 +2631,15 @@ void ferDrawScrollbarButton(regionhandle region, ferscrollbarbuttonstate state)
         {
             case sub_off:
                 texture = ferTextureRegister(VERTSA_OFF_UP, none, none);
-                ferDraw(region->rect.x0, region->rect.y0+texture->height, texture);
+                ferDraw(region->rect.x0, region->rect.y0+catUIScaleLength(texture->height), texture);
             break;
             case sub_off_mouse:
                 texture = ferTextureRegister(VERTSA_OFF_MOUSE_UP, none, none);
-                ferDraw(region->rect.x0, region->rect.y0+texture->height, texture);
+                ferDraw(region->rect.x0, region->rect.y0+catUIScaleLength(texture->height), texture);
             break;
             case sub_on_mouse:
                 texture = ferTextureRegister(VERTSA_ON_UP, none, none);
-                ferDraw(region->rect.x0, region->rect.y0+texture->height, texture);
+                ferDraw(region->rect.x0, region->rect.y0+catUIScaleLength(texture->height), texture);
             break;
             case sdb_off:
                 texture = ferTextureRegister(VERTSA_OFF_DOWN, none, none);
@@ -2705,25 +2713,25 @@ void ferDrawFocusWindow(regionhandle region, ferfocuswindowstate state)
     }
 
     texture = ferTextureRegister(nw_corner, none, none);
-    ferDraw(rect->x0, rect->y0+texture->height, texture);
+    ferDraw(rect->x0, rect->y0+catUIScaleLength(texture->height), texture);
 
     texture = ferTextureRegister(ne_corner, none, none);
-    ferDraw(rect->x1-texture->width, rect->y0+texture->height, texture);
+    ferDraw(rect->x1-catUIScaleLength(texture->width), rect->y0+catUIScaleLength(texture->height), texture);
 
     texture = ferTextureRegister(se_corner, none, none);
-    ferDraw(rect->x1-texture->width, rect->y1, texture);
+    ferDraw(rect->x1-catUIScaleLength(texture->width), rect->y1, texture);
 
     texture = ferTextureRegister(sw_corner, none, none);
     ferDraw(rect->x0, rect->y1, texture);
 
-    corner_width    = texture->width;
-    corner_height   = texture->height;
+    corner_width    = catUIScaleLength(texture->width);
+    corner_height   = catUIScaleLength(texture->height);
 
     texture = ferTextureRegister(n_straight, none, none);
-    ferDrawLine(rect->x0, rect->y0+texture->height, rect->x1, rect->y0+texture->height, corner_width, texture, 1);
+    ferDrawLine(rect->x0, rect->y0+catUIScaleLength(texture->height), rect->x1, rect->y0+catUIScaleLength(texture->height), corner_width, texture, 1);
 
     texture = ferTextureRegister(e_straight, none, none);
-    ferDrawLine(rect->x1-texture->width, rect->y0, rect->x1-texture->width, rect->y1, corner_height, texture, 1);
+    ferDrawLine(rect->x1-catUIScaleLength(texture->width), rect->y0, rect->x1-catUIScaleLength(texture->width), rect->y1, corner_height, texture, 1);
 
     texture = ferTextureRegister(s_straight, none, none);
     ferDrawLine(rect->x0, rect->y1, rect->x1, rect->y1, corner_width, texture, 1);
@@ -2733,7 +2741,7 @@ void ferDrawFocusWindow(regionhandle region, ferfocuswindowstate state)
 
 /*    texture = ferTextureRegister(mid, none, none);
 
-    for (y=rect->y0+corner_height+texture->height; y < rect->y1-texture->height; y+=texture->height)
+    for (y=rect->y0+corner_height+catUIScaleLength(texture->height); y < rect->y1-catUIScaleLength(texture->height); y+=catUIScaleLength(texture->height))
     {
         ferDrawLine(rect->x0+corner_width, y, rect->x1-corner_width, y, 0, texture, 1);
     }*/
@@ -2792,8 +2800,8 @@ void ferDrawOpaqueDecorative(regionhandle region)
     atom = region->atom;
     dbgAssertOrIgnore(atom != NULL);
     r = region->rect;
-    r.x1 = r.x0 + texture->width;
-    r.y1 = r.y0 + texture->height;
+    r.x1 = r.x0 + catUIScaleLength(texture->width);
+    r.y1 = r.y0 + catUIScaleLength(texture->height);
     c = atom->contentColor;
     primRectSolid2(&r, c);
     ferDrawDecorative(region);

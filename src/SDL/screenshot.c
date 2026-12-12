@@ -6,6 +6,14 @@
 //  Created 7/15/1998 by khent
 // =============================================================================
 
+#include <stdio.h>
+#include <SDL3/SDL.h>
+
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"        
+
 #include "screenshot.h"
 
 #ifdef _WIN32
@@ -17,7 +25,7 @@
 
 #include "Debug.h"
 #include "glinc.h"
-#include "interfce.h"
+#include "File.h"
 #include "main.h"
 
 #ifdef _WIN32
@@ -27,7 +35,6 @@
 #endif
 
 static void _ssAppendScreenshotFilename(char* savePath);
-static void _ssSaveScreenshot(ubyte* buf);
 
 
 // =============================================================================
@@ -75,70 +82,56 @@ static void _ssAppendScreenshotFilename(char* savePath)
 }
 
 
-static void _ssSaveScreenshot(ubyte* buf)
+static void _ssSaveScreenshot(ubyte* buf, const char* targetFilename)
 {
     char *fname;
-    FILE* out;
     unsigned char *pTempLine;
     long Top, Bot, i, Size;
-
-    JPEGDATA jp;
 
     fname = filePathPrepend("ScreenShots/", FF_UserSettingsPath);
     if (!fileMakeDirectory(fname))
         return;
 
-    _ssAppendScreenshotFilename(fname);
-
-#if SS_VERBOSE_LEVEL >= 1
-    dbgMessagef("Saving %dx%d screenshot to '%s'.", MAIN_WindowWidth, MAIN_WindowHeight, fname);
-#endif
-
-    out = fopen(fname, "wb");
-    if (out == NULL)
+    if (!targetFilename)
     {
-        return;
+        _ssAppendScreenshotFilename(fname);
+    } else {
+        strcat(fname, targetFilename);
     }
 
-    Size = MAIN_WindowWidth*3;
+    fileNameReplaceSlashesInPlace(fname);
+
+#if SS_VERBOSE_LEVEL >= 1
+    dbgMessagef("Saving %dx%d screenshot to '%s'.", MAIN_WindowWidthActual, MAIN_WindowHeightActual, fname);
+#endif
+
+    // Flip buffer contents vertically due to OpenGL's origin being in the lower-left corner
+    Size = MAIN_WindowWidthActual*3;
     pTempLine = (unsigned char *)malloc(Size);
 
-    for (i = 0; i < (MAIN_WindowHeight / 2); i++)
+    for (i = 0; i < (MAIN_WindowHeightActual / 2); i++)
     {
         Top = i;
-        Bot = (MAIN_WindowHeight - 1) - i;
+        Bot = (MAIN_WindowHeightActual - 1) - i;
 
         memcpy(pTempLine, buf + (Size * Top), Size);
         memcpy(buf + (Size * Top), buf + (Size * Bot), Size);
         memcpy(buf + (Size * Bot), pTempLine, Size);
     }
-
     free(pTempLine);
 
-    // Fill out the JPG lib info structure
-    memset(&jp, 0, sizeof(jp));
-
-    jp.ptr = buf;
-    jp.width = MAIN_WindowWidth;
-    jp.height = MAIN_WindowHeight;
-    jp.output_file = out;
-    jp.aritcoding = 0;
-    jp.quality = 97;
-
-    JpegWrite(&jp);
-
-    fclose(out);
+    stbi_write_jpg(fname, MAIN_WindowWidthActual, MAIN_WindowHeightActual, 3, buf, 100);
 }
 
 
-void ssTakeScreenshot(void)
+void ssTakeScreenshot(const char* filename)
 {
     ubyte* screenshot_buffer =
 #ifdef _WIN32
-        (void *)VirtualAlloc(NULL, 3 * MAIN_WindowWidth * MAIN_WindowHeight,  // 3 = RGB
+        (void *)VirtualAlloc(NULL, 3 * MAIN_WindowWidthActual * MAIN_WindowHeightActual,  // 3 = RGB
             MEM_COMMIT, PAGE_READWRITE);
 #else
-        mmap(NULL, 3 * MAIN_WindowWidth * MAIN_WindowHeight,
+        mmap(NULL, 3 * MAIN_WindowWidthActual * MAIN_WindowHeightActual,
             PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
 #endif
 
@@ -146,16 +139,16 @@ void ssTakeScreenshot(void)
     {
         int result = 0;
         
-        glReadPixels(0, 0, MAIN_WindowWidth, MAIN_WindowHeight,
+        glReadPixels(0, 0, MAIN_WindowWidthActual, MAIN_WindowHeightActual,
             GL_RGB, GL_UNSIGNED_BYTE, screenshot_buffer);
             
-        _ssSaveScreenshot(screenshot_buffer);
+        _ssSaveScreenshot(screenshot_buffer, filename);
 
 #ifdef _WIN32
         result = VirtualFree(screenshot_buffer, 0, MEM_RELEASE);
         dbgAssertOrIgnore(result);
 #else
-        result = munmap(screenshot_buffer, 3*MAIN_WindowWidth*MAIN_WindowHeight);
+        result = munmap(screenshot_buffer, 3*MAIN_WindowWidthActual*MAIN_WindowHeightActual);
         dbgAssertOrIgnore(result != -1);
 #endif
     }

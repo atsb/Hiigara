@@ -1,44 +1,35 @@
-# Prerequisites
-*.d
+HomeworldSDL.big
 
-# Compiled Object files
-*.slo
-*.lo
-*.o
-*.obj
+src/Missions/Generated
 
-# Precompiled Headers
-*.gch
-*.pch
+tools/biggie/biggie
 
-# Compiled Dynamic libraries
-*.so
-*.dylib
-*.dll
+tools/kas2c/kas2c
+tools/kas2c/kas2c.exe
 
-# Fortran module files
-*.mod
-*.smod
+tools/x86_64/*.o
+tools/x86_64/*.exe
 
-# Compiled Static libraries
-*.lai
-*.la
-*.a
-*.lib
+cscope.files
+cscope.out
 
-# Executables
-*.exe
-*.out
-*.app
-*.db-wal
-*.db-shm
-*.lock
-*.opendb
-*.db
-*.ipch
-*.bin
-*.vsidx
+*.DS_Store
+
+build
+
+# Required by clangd to properly discover headers
+compile_commands.json
+# Clangd's cache
+.cache/
+
+*.c.d
+*.c.o
+build-*/
+CMakeUserPresets.json
+/.android-deps/
+/data/
+/dist/
+AutoLock.txt
 *.big
-*.wxd
 *.vce
-*.big
+*.wxd

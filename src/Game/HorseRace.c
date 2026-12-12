@@ -1,3 +1,4 @@
+#include "ui_scale.h"
 /*=============================================================================
     Name    : HorseRace.c
     Purpose : Logic for the horse race and loading chat screens.
@@ -6,9 +7,11 @@
     Copyright Relic Entertainment, Inc.  All rights reserved.
 =============================================================================*/
 
+#include <SDL3/SDL.h>
+#include "stb_image.h"
+
 #include "HorseRace.h"
 
-#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,7 +22,6 @@
 #include "CommandNetwork.h"
 #include "Debug.h"
 #include "Demo.h"
-#include "devstats.h"
 #include "ETG.h"
 #include "FEFlow.h"
 #include "FEReg.h"
@@ -27,7 +29,6 @@
 #include "font.h"
 #include "FontReg.h"
 #include "glinc.h"
-#include "interfce.h"
 #include "LinkedList.h"
 #include "main.h"
 #include "Memory.h"
@@ -50,7 +51,6 @@
 #include "utility.h"
 
 #ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
     #define strcasecmp _stricmp
     #include <direct.h>
     #include <io.h>
@@ -64,17 +64,12 @@
 #define ShouldHaveMousePtr (FALSE)
 
 extern Uint32 utyTimerLast;
-extern udword gDevcaps2;
 
 /*=============================================================================
     defines:
 =============================================================================*/
 
-#ifdef _MACOSX
-    #define HR_SCALE_MISSION_LOADING_SCREENS  TRUE
-#else
-    #define HR_SCALE_MISSION_LOADING_SCREENS  FALSE
-#endif
+#define HR_SCALE_MISSION_LOADING_SCREENS  FALSE
 
 #define HR_PlayerNameFont   "Arial_12.hff"
 #define MAX_CHAT_TEXT       64
@@ -96,14 +91,14 @@ static sdword JustInit;
 static sdword localbar;
 
 // Pixels and info about the background image chosen
-static bool hrBackgroundInitFrame = 0;
+static bool32 hrBackgroundInitFrame = 0;
 static long hrBackgroundDirty = 0;
-bool hrBackgroundReinit = FALSE;
+bool32 hrBackgroundReinit = FALSE;
 static long hrBackXSize, hrBackYSize;
 static GLfloat hrBackXFrac, hrBackYFrac;
 static GLuint hrBackgroundTexture = 0;
 
-static bool hrScaleMissionLoadingScreens = HR_SCALE_MISSION_LOADING_SCREENS;
+static bool32 hrScaleMissionLoadingScreens = HR_SCALE_MISSION_LOADING_SCREENS;
 
 static regionhandle hrDecRegion;
 
@@ -118,7 +113,7 @@ fonthandle      playernamefont=0;
 color           hrBackBarColor=HR_BackBarColor;
 color           hrChatTextColor=HR_ChatTextColor;
 
-bool            PlayersAlreadyDrawnDropped[MAX_MULTIPLAYER_PLAYERS];
+bool32            PlayersAlreadyDrawnDropped[MAX_MULTIPLAYER_PLAYERS];
 
 textentryhandle ChatTextEntryBox = NULL;
 
@@ -148,7 +143,7 @@ region horseCrapRegion =
     NULL                       // atom;
 };
 
-bool hrRunning=FALSE;
+bool32 hrRunning=FALSE;
 
 ChatPacket chathistory[NUM_CHAT_LINES];
 
@@ -185,7 +180,7 @@ fecallback hrCallBack[] =
     {NULL,          NULL}
 };
 
-void hrDirtyProgressBar()
+void hrDirtyProgressBar(void)
 {
     if (hrRunning)
     {
@@ -199,7 +194,7 @@ void hrDirtyProgressBar()
     }
 }
 
-void hrDirtyChatBox()
+void hrDirtyChatBox(void)
 {
     if (hrRunning)
     {
@@ -238,7 +233,7 @@ void hrDrawPlayersProgress(featom *atom, regionhandle region)
     rectangle outline;
     real32 percent;
     fonthandle currentfont;
-    bool droppedOut;
+    bool32 droppedOut;
 
     hrProgressRegion = region;
 
@@ -319,12 +314,12 @@ void hrDrawPlayersProgress(featom *atom, regionhandle region)
             hrBackgroundDirty = 3;  // 1 - nothing happens as decremented before rendered
                                     // 2 - background is cleared but not redrawn
                                     // 3 - 3's the charm
-
-            // hyperspace destination circled in first-person view
+            
+            // hyperspace destination circled in first-person view  
             #define SP_LOADING_HYPERSPACE_DEST_CIRCLE_X  115
             #define SP_LOADING_HYPERSPACE_DEST_CIRCLE_Y  342
-
-            // hyperspace destination arrowed in "as the bird flies" view
+            
+            // hyperspace destination arrowed in "as the bird flies" view 
             #define SP_LOADING_HYPERSPACE_DEST_ARROWS_X  195
             #define SP_LOADING_HYPERSPACE_DEST_ARROWS_Y  134
 
@@ -452,19 +447,15 @@ void hrChooseSinglePlayerBitmap(char* pFilenameBuffer)
     x      = hrScaleMissionLoadingScreens
            ? feResRepositionScaledX (SP_LOADING_IMAGE_PROGRESS_BAR_X)
            : feResRepositionCentredX(SP_LOADING_IMAGE_PROGRESS_BAR_X);
-
+      
     y      = hrScaleMissionLoadingScreens
            ? feResRepositionScaledY (SP_LOADING_IMAGE_PROGRESS_BAR_Y)
            : feResRepositionCentredY(SP_LOADING_IMAGE_PROGRESS_BAR_Y);
-
-    width  = hrScaleMissionLoadingScreens
-           ? (SP_LOADING_IMAGE_PROGRESS_BAR_WIDTH  * FE_SCALE_TO_FIT_FACTOR_RELIC_SCREEN)
-           :  SP_LOADING_IMAGE_PROGRESS_BAR_WIDTH;
-
-    height = hrScaleMissionLoadingScreens
-           ? (SP_LOADING_IMAGE_PROGRESS_BAR_HEIGHT * FE_SCALE_TO_FIT_FACTOR_RELIC_SCREEN)
-           :  SP_LOADING_IMAGE_PROGRESS_BAR_HEIGHT;
-
+    
+    width = catUIScaleLength(SP_LOADING_IMAGE_PROGRESS_BAR_WIDTH);
+    
+    height = catUIScaleLength(SP_LOADING_IMAGE_PROGRESS_BAR_HEIGHT);
+    
     hrSinglePlayerPos.x0 = x;
     hrSinglePlayerPos.y0 = y;
     hrSinglePlayerPos.x1 = x + width;
@@ -475,7 +466,7 @@ void hrChooseRandomBitmap(char *pFilenameBuffer)
 {
 #ifdef _WIN32
     struct _finddata_t  FindData;
-    long hFind;
+    intptr_t hFind;
 #else
     DIR *dp;
     struct dirent* dir_entry;
@@ -492,7 +483,7 @@ void hrChooseRandomBitmap(char *pFilenameBuffer)
     NewDir[0] = 0;
     strcpy(NewDir, filePathPrepend("ScreenShots", FF_UserSettingsPath));
 
-    // Prefer user screenshots over pre-saved ones; they're more likely to be
+    // Prefer user screenshots over pre-saved ones; they're more likely to be 
     // at a higher resolution, not to mention more interesting...
 
     // Switch to the screenshots directory and count the ones in there
@@ -589,7 +580,7 @@ void hrChooseRandomBitmap(char *pFilenameBuffer)
 
                 strcat(pFilenameBuffer, filePathPrepend("ScreenShots/", FF_UserSettingsPath));
                 strcat(pFilenameBuffer, dir_entry->d_name);
-
+                
                 break;
             }
 
@@ -598,7 +589,7 @@ void hrChooseRandomBitmap(char *pFilenameBuffer)
 #endif
     }
     else // look in the big file for fallback images
-    {
+    {   
         // First, find screen shots listed in the BigFile
 #ifdef _WIN32
         handle = fileOpen("ScreenShots\\ShotList.script", FF_ReturnNULLOnFail | FF_TextMode);
@@ -617,7 +608,7 @@ void hrChooseRandomBitmap(char *pFilenameBuffer)
 
             fileClose(handle);
         }
-
+        
         if (BigFileCount > 0)
         {
             chosenFileIndex = (utyTimerLast % 32777) % BigFileCount;
@@ -730,7 +721,7 @@ long hrShipsToLoadForRace(ShipRace shiprace)
     {
         shipstaticinfo = GetShipStaticInfo(shiptype,shiprace);
 
-        if( bitTest(shipstaticinfo->staticheader.infoFlags, IF_InfoNeeded) && !bitTest(shipstaticinfo->staticheader.infoFlags, IF_InfoLoaded) )
+        if( bitTest(shipstaticinfo->common.infoFlags, IF_InfoNeeded) && !bitTest(shipstaticinfo->common.infoFlags, IF_InfoLoaded) )
             ShipsToLoad++;
     }
 
@@ -742,9 +733,9 @@ void hrInitBackground(void)
     char CurDir[PATH_MAX], NewDir[PATH_MAX];
     char hrImageName[PATH_MAX];
     filehandle handle;
-    JPEGDATA    jp;
-    unsigned char *pTempImage;
+    ubyte *fileData;
     udword i;
+    int width, height, channels;
 
     getcwd(CurDir, PATH_MAX);
 
@@ -762,35 +753,30 @@ void hrInitBackground(void)
 
     dbgAssertOrIgnore(strcasecmp(CurDir,NewDir) == 0);
 
-    // Load the bitmap image
-    handle = fileOpen(hrImageName, FF_ReturnNULLOnFail|FF_IgnorePrepend);
-    if (handle)
+    if (hrImageName[0] == 0)
     {
-        memset(&jp, 0, sizeof(jp));
-        jp.input_file = handle;
-        JpegInfo(&jp);
+        return;
+    }
 
-        fileSeek(handle, 0, SEEK_SET);
+    if (fileExists(hrImageName, 0))
+    {
+        uint32_t fileSize = fileLoadAlloc(hrImageName, (void**)&fileData, 0);
 
-        hrBackXSize = jp.width;
-        hrBackYSize = jp.height;
-
-        jp.ptr = (unsigned char *)memAllocAttempt((hrBackXSize) * (hrBackYSize) * 3, "BackgroundTemp", NonVolatile);
-        if (jp.ptr == NULL)
+        if (fileSize == 0 || fileData == NULL)
         {
             return;
         }
 
-        JpegRead(&jp);
-        fileClose(handle);
+        unsigned char *pixels = stbi_load_from_memory(fileData, fileSize, &width, &height, &channels, 3);
 
-        hrBackXSize = 1; hrBackYSize = 1;
-        while (hrBackXSize < jp.width) hrBackXSize <<= 1;
-        while (hrBackYSize < jp.height) hrBackYSize <<= 1;
-        pTempImage = (unsigned char *)memAllocAttempt(hrBackXSize * hrBackYSize * 3, "BackgroundTemp", NonVolatile);
-        memset(pTempImage, 0, hrBackXSize * hrBackYSize * 3);
-        for (i = 0; i < jp.height; i++)
-            memcpy(pTempImage + (hrBackXSize * 3 * i), jp.ptr + (jp.width * 3 * i), jp.width * 3);
+        if (pixels == NULL || width <= 0 || height <= 0)
+        {
+            memFree(fileData);
+            return;
+        }
+        
+        hrBackXSize = width;
+        hrBackYSize = height;
 
         glGenTextures(1, &hrBackgroundTexture);
         trClearCurrent();
@@ -800,15 +786,13 @@ void hrInitBackground(void)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, hrBackXSize, hrBackYSize,
-                    0, GL_RGB, GL_UNSIGNED_BYTE, pTempImage);
-
-        memFree(jp.ptr);
-        memFree(pTempImage);
-
-        hrBackXFrac = (GLfloat)jp.width / (GLfloat)hrBackXSize;
-        hrBackYFrac = (GLfloat)jp.height / (GLfloat)hrBackYSize;
-        hrBackXSize = jp.width;
-        hrBackYSize = jp.height;
+                    0, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+        
+        stbi_image_free(pixels);
+        memFree(fileData);
+        
+        hrBackXFrac = 1.0f;
+        hrBackYFrac = 1.0f;
     }
 }
 
@@ -858,22 +842,22 @@ void hrDrawFile(char* filename, sdword x, sdword y)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, lif->width, lif->height,
                  0, GL_RGBA, GL_UNSIGNED_BYTE, lif->data);
-
+    
     // FIXME: there's no LiF scaling here, just translation of the image
     x = hrScaleMissionLoadingScreens
       ? feResRepositionScaledX(x)
       : feResRepositionCentredX(x);
-
+      
     y = hrScaleMissionLoadingScreens
       ? feResRepositionScaledY(y)
       : feResRepositionCentredY(y);
-
-    x -= lif->width  >> 1;
-    y -= lif->height >> 1;
+    
+    x -= catUIScaleLength(lif->width) >> 1;
+    y -= catUIScaleLength(lif->height) >> 1;
     rect.x0 = x;
     rect.y0 = y;
-    rect.x1 = x + lif->width;
-    rect.y1 = y + lif->height;
+    rect.x1 = x + catUIScaleLength(lif->width);
+    rect.y1 = y + catUIScaleLength(lif->height);
     hrRectSolidTextured2(&rect);
 
     glDeleteTextures(1, &handle);
@@ -894,8 +878,8 @@ void hrDrawBackground(void)
 
         sdword oldTex = rndTextureEnable(TRUE);
         udword oldMode = rndTextureEnvironment(RTE_Replace);
-        bool cull = glIsEnabled(GL_CULL_FACE) ? TRUE : FALSE;
-        bool blend = glIsEnabled(GL_BLEND) ? TRUE : FALSE;
+        bool32 cull = glIsEnabled(GL_CULL_FACE) ? TRUE : FALSE;
+        bool32 blend = glIsEnabled(GL_BLEND) ? TRUE : FALSE;
         glDisable(GL_CULL_FACE);
         glEnable(GL_BLEND);
 
@@ -1014,7 +998,7 @@ extern bool8 etgHasBeenStarted;
 void horseGetNumBars(HorseRaceBars *horsebars)
 {
     sdword i;
-    bool enablebar[MAX_POSSIBLE_NUM_BARS];
+    bool32 enablebar[MAX_POSSIBLE_NUM_BARS];
     real32 totalperc;
 
     dbgAssertOrIgnore(horseTotalNumBars.numBars > 0);
@@ -1079,7 +1063,7 @@ void horseGetNumBars(HorseRaceBars *horsebars)
     }
 }
 
-void horseRaceInit()
+void horseRaceInit(void)
 {
     udword i;
     horseGetNumBars(&horseBarInfo);
@@ -1133,7 +1117,7 @@ void horseRaceInit()
     hrBackgroundReinit = FALSE;
 }
 
-void horseRaceShutdown()
+void horseRaceShutdown(void)
 {
     sdword i;
 
@@ -1155,14 +1139,14 @@ void horseRaceShutdown()
 
     hrShutdownBackground();
     hrProgressCounter = 0;
-
+    
     hrBaseRegion = NULL;
     hrProgressRegion = NULL;
     hrChatBoxRegion = NULL;
     ChatTextEntryBox = NULL;
 }
 
-void horseRaceWaitForNetworkGameStartShutdown()
+void horseRaceWaitForNetworkGameStartShutdown(void)
 {
     if (multiPlayerGame)
     {
@@ -1205,7 +1189,7 @@ void HorseRaceBeginBar(uword barnum)
     }
 }
 
-extern void mousePoll();
+extern void mousePoll(void);
 extern udword regRegionProcess(regionhandle reg, udword mask);
 extern sdword regProcessingRegions;
 extern sdword regRenderEventIndex;
@@ -1218,7 +1202,7 @@ void hrUncleanDecorative(void)
     }
 }
 
-void horseRaceRender()
+void horseRaceRender(void)
 {
     SDL_Event e;
 
@@ -1360,11 +1344,8 @@ void horseRaceRender()
 
     if (ShouldHaveMousePtr)
     {
-        if (!feShouldSaveMouseCursor())
-        {
-            rndClearToBlack();
-            glClear(GL_DEPTH_BUFFER_BIT);
-        }
+        rndClearToBlack();
+        glClear(GL_DEPTH_BUFFER_BIT);
     }
 
 //    primErrorMessagePrint();
@@ -1416,27 +1397,11 @@ void horseRaceRender()
         // set the cursor type, reset the variables then draw the mouse cursor
         mouseSelectCursorSetting();
         mouseSetCursorSetting();
-        if (feShouldSaveMouseCursor())
-        {
-            mouseStoreCursorUnder();
-        }
         mousePoll();
         mouseDraw();                                        //draw mouse atop everything
-
-        if (demDemoPlaying)
-        {
-            rndShamelessPlug();
-        }
     }
 
     rndFlush();
-    if (ShouldHaveMousePtr)
-    {
-        if (feShouldSaveMouseCursor())
-        {
-            mouseRestoreCursorUnder();
-        }
-    }
     primErrorMessagePrint();
 }
 
@@ -1457,14 +1422,14 @@ real32 horseRaceGetPacketPercent(real32 barPercent)
     return percent;
 }
 
-bool HorseRaceNext(real32 percent)
+bool32 HorseRaceNext(real32 percent)
 {
     Uint32 lp;
     HorsePacket packet;
     real32 temptime;
     udword i;
     sdword dontrenderhack = FALSE;
-    bool sendhrpackethack = FALSE;
+    bool32 sendhrpackethack = FALSE;
 //    static real32 lastper = 0.0f;
     static sdword modulusCounter = 0;
 
@@ -1579,7 +1544,7 @@ bool HorseRaceNext(real32 percent)
 void hrProcessPacket(struct ChatPacket *packet)
 {
     sdword  i;
-    bool    done=FALSE;
+    bool32    done=FALSE;
 
     for (i=0;i<NUM_CHAT_LINES;i++)
     {

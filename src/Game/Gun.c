@@ -50,6 +50,7 @@
     Data:
 =============================================================================*/
 real32 gunRecoilTable[GUN_RecoilTableLength + 1];
+bool32 vanillaGunsMode = FALSE;
 
 /*=============================================================================
     Functions:
@@ -62,7 +63,7 @@ real32 gunRecoilTable[GUN_RecoilTableLength + 1];
     Outputs     :
     Return      : returns TRUE if gun can shoot
 ----------------------------------------------------------------------------*/
-bool gunCanShoot(Ship *ship, Gun *gun)
+bool32 gunCanShoot(Ship *ship, Gun *gun)
 {
     GunStatic *gunstatic = gun->gunstatic;
     CommandToDo *command = getShipAndItsCommand(&universe.mainCommandLayer,ship);
@@ -253,7 +254,7 @@ void gunUpdateSlave(Gun *gun, GunInfo *guns, sdword iSlaveDriver)
     Outputs     :
     Return      : TRUE if gun oriented as desired
 ----------------------------------------------------------------------------*/
-bool gunOrientGimbleGun(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
+bool32 gunOrientGimbleGun(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
 {
     GunStatic *gunstatic = gun->gunstatic;
     vector targetInWorldCoordSys;
@@ -268,9 +269,9 @@ bool gunOrientGimbleGun(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
     real32 turnangle;
     real32 desiredanglespeed;
 
-    bool updateguncoordsys;
+    bool32 updateguncoordsys;
 
-    if (bitTest(ship->flags, SOF_NISShip))
+    if (bitTest(ship->header.flags, SOF_NISShip))
     {
         triggerHappy = NIS_TriggerHappyAngle;
         maxAngle = NIS_TriggerHappyAngle;
@@ -281,7 +282,7 @@ bool gunOrientGimbleGun(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
         triggerHappy = gunstatic->triggerHappy;
         maxAngle = gunstatic->cosmaxAngleFromNorm;
         maxAngleSpeed = gunstatic->maxanglespeed;
-        if ((gunstatic->bulletType == BULLET_Beam) && (target->objtype == OBJ_ShipType))
+        if ((gunstatic->bulletType == BULLET_Beam) && (target->header.objtype == OBJ_ShipType))
         {
             ShipClass sclass = ((Ship *)target)->staticinfo->shipclass;
             if (sclass == CLASS_Fighter)
@@ -315,9 +316,9 @@ bool gunOrientGimbleGun(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
     if (gunstatic->guntype == GUN_Gimble)
     {
         aishipGetTrajectoryWithVelPrediction(ship,target,bulletspeed,&targetInWorldCoordSys);
-//        vecSub(targetInWorldCoordSys,target->posinfo.position,ship->posinfo.position);
+//        vecSub(targetInWorldCoordSys,target->obj.posinfo.position,ship->obj.posinfo.position);
 
-        matMultiplyVecByMat(&targetInShipCoordSys,&targetInWorldCoordSys,&ship->rotinfo.coordsys);
+        matMultiplyVecByMat(&targetInShipCoordSys,&targetInWorldCoordSys,&ship->rotatable.rotinfo.coordsys);
 
         vecSubFrom(targetInShipCoordSys,gunstatic->position);
 
@@ -353,9 +354,9 @@ bool gunOrientGimbleGun(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
         }
 
         aishipGetTrajectoryWithVelPrediction(ship,target,bulletspeed,&targetInWorldCoordSys);
-//        vecSub(targetInWorldCoordSys,target->posinfo.position,ship->posinfo.position);
+//        vecSub(targetInWorldCoordSys,target->obj.posinfo.position,ship->obj.posinfo.position);
 
-        matMultiplyVecByMat(&targetInShipCoordSys,&targetInWorldCoordSys,&ship->rotinfo.coordsys);
+        matMultiplyVecByMat(&targetInShipCoordSys,&targetInWorldCoordSys,&ship->rotatable.rotinfo.coordsys);
 
         // we have targetInShipCoordSys.  Now change to gun's coordinate system
 
@@ -502,9 +503,9 @@ void missileShoot(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
     {
         vector gunDirection, gunPosition;
 
-        matMultiplyMatByVec(&gunDirection, &ship->rotinfo.coordsys, &gun->gunheading);
-        matMultiplyMatByVec(&gunPosition, &ship->rotinfo.coordsys, &gunstatic->position);
-        vecAddTo(gunPosition, ship->posinfo.position);
+        matMultiplyMatByVec(&gunDirection, &ship->rotatable.rotinfo.coordsys, &gun->gunheading);
+        matMultiplyMatByVec(&gunPosition, &ship->rotatable.rotinfo.coordsys, &gunstatic->position);
+        vecAddTo(gunPosition, ship->obj.posinfo.position);
         if (!collCheckLineOfSight(ship, (Ship*)target, &gunPosition, &gunDirection))
         {
 #if GUN_VERBOSE_LEVEL > 1
@@ -520,8 +521,8 @@ void missileShoot(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
     missile = memAlloc(sizeof(Missile),"Missile",0);
     memset(missile,0,sizeof(Missile));
 
-    missile->objtype = OBJ_MissileType;
-    missile->flags = SOF_Rotatable + SOF_Impactable + SOF_NotBumpable + SOF_Targetable;
+    missile->header.objtype = OBJ_MissileType;
+    missile->header.flags = SOF_Rotatable + SOF_Impactable + SOF_NotBumpable + SOF_Targetable;
 
     missile->enginePosition.x = 0.0f;
     missile->enginePosition.y = 0.0f;
@@ -531,7 +532,7 @@ void missileShoot(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
     if(gunstatic->guntype == GUN_MissileLauncher)
     {   //specific definitions for MISSILES
         missile->staticinfo = &missileStaticInfos[shiprace];
-        missile->maxtraveldist = missile->staticinfo->staticheader.maxvelocity * universe.phystimeelapsed;
+        missile->maxtraveldist = missile->staticinfo->common.maxvelocity * universe.phystimeelapsed;
         missile->missileType = MISSILE_Regular;
         missile->FORCE_DROPPED = FALSE;
         missile->formationinfo = NULL;
@@ -558,37 +559,37 @@ void missileShoot(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
         {
             missile->FORCE_DROPPED = FALSE;                                  //set flag
             missile->formationinfo = NULL;
-            missile->maxtraveldist = missile->staticinfo->staticheader.maxvelocity * universe.phystimeelapsed;
+            missile->maxtraveldist = missile->staticinfo->common.maxvelocity * universe.phystimeelapsed;
         }
     }
     missile->haveCheckedForLoss = 0;    //init target loss variable
 
     missile->colorScheme = ship->colorScheme;
-    missile->health = ((MissileStaticInfo *)missile->staticinfo)->maxhealth;
+    missile->targetable.health = missile->staticinfo->health.maxhealth;
 
-    ClearNode(missile->renderlink);
-    missile->currentLOD = ship->currentLOD;
-    missile->collMyBlob = NULL;
-    missile->cameraDistanceSquared = ship->cameraDistanceSquared;
-    missile->flashtimer = 0;
-    missile->lasttimecollided = 0;
-    missile->attributes = 0;
-    missile->attributesParam = 0;
+    ClearNode(missile->obj.renderlink);
+    missile->obj.currentLOD = ship->obj.currentLOD;
+    missile->obj.collMyBlob = NULL;
+    missile->obj.cameraDistanceSquared = ship->obj.cameraDistanceSquared;
+    missile->targetable.flashtimer = 0;
+    missile->targetable.lasttimecollided = 0;
+    missile->obj.attributes = 0;
+    missile->obj.attributesParam = 0;
 
-    vecZeroVector(missile->posinfo.force);
-    vecZeroVector(missile->rotinfo.torque);
+    vecZeroVector(missile->obj.posinfo.force);
+    vecZeroVector(missile->rotatable.rotinfo.torque);
 
     for (i=0;i<NUM_TRANS_DEGOFFREEDOM;i++)
     {
-       missile->nonstatvars.thruststrength[i] = missile->staticinfo->thruststrengthstat[i];
+       missile->guidance.nonstatvars.thruststrength[i] = missile->staticinfo->guidance.thruststrengthstat[i];
     }
     for(i=0;i< NUM_ROT_DEGOFFREEDOM;i++)
     {
-       missile->nonstatvars.rotstrength[i] = missile->staticinfo->rotstrengthstat[i];
+       missile->guidance.nonstatvars.rotstrength[i] = missile->staticinfo->guidance.rotstrengthstat[i];
     }
     for(i=0;i< NUM_TURN_TYPES;i++)
     {
-       missile->nonstatvars.turnspeed[i] = missile->staticinfo->turnspeedstat[i];
+       missile->guidance.nonstatvars.turnspeed[i] = missile->staticinfo->guidance.turnspeedstat[i];
     }
 
 
@@ -612,7 +613,7 @@ void missileShoot(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
     }
 
     //test to see if needs damage modifier
-    if(bitTest(ship->specialFlags,SPECIAL_KasSpecialDamageModifier))
+    if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_KasSpecialDamageModifier))
     {
         //ship is being 'beefed' up by KAS...add value to damagemultiplier
         missile->damage*=ship->damageModifier;
@@ -622,25 +623,25 @@ void missileShoot(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
     if (multiPlayerGame) IDToPtrTableAdd(&MissileIDToPtr,universe.missileNumber,(SpaceObj *)missile);
     universe.missileNumber++;
 
-    // now fill in missile->posinfo
+    // now fill in missile->obj.posinfo
 
     // heading
-    matMultiplyMatByVec(&gunheadingInWorldCoordSys,&ship->rotinfo.coordsys,&gun->gunheading);
+    matMultiplyMatByVec(&gunheadingInWorldCoordSys,&ship->rotatable.rotinfo.coordsys,&gun->gunheading);
 
     // position
-    matMultiplyMatByVec(&positionInWorldCoordSys,&ship->rotinfo.coordsys,&gunstatic->position);
+    matMultiplyMatByVec(&positionInWorldCoordSys,&ship->rotatable.rotinfo.coordsys,&gunstatic->position);
 
-    vecAdd(missile->posinfo.position,positionInWorldCoordSys,ship->posinfo.position);
-    missile->posinfo.position.x += gunheadingInWorldCoordSys.x * gunstatic->barrelLength;
-    missile->posinfo.position.y += gunheadingInWorldCoordSys.y * gunstatic->barrelLength;
-    missile->posinfo.position.z += gunheadingInWorldCoordSys.z * gunstatic->barrelLength;
+    vecAdd(missile->obj.posinfo.position,positionInWorldCoordSys,ship->obj.posinfo.position);
+    missile->obj.posinfo.position.x += gunheadingInWorldCoordSys.x * gunstatic->barrelLength;
+    missile->obj.posinfo.position.y += gunheadingInWorldCoordSys.y * gunstatic->barrelLength;
+    missile->obj.posinfo.position.z += gunheadingInWorldCoordSys.z * gunstatic->barrelLength;
 
-    SET_MOVING_LINEARLY(missile->posinfo.isMoving);
-    missile->posinfo.haventCalculatedDist = TRUE;
+    SET_MOVING_LINEARLY(missile->obj.posinfo.isMoving);
+    missile->obj.posinfo.haventCalculatedDist = TRUE;
 
-    vecScalarMultiply(missile->posinfo.velocity,gunheadingInWorldCoordSys,gunstatic->bulletspeed);
+    vecScalarMultiply(missile->obj.posinfo.velocity,gunheadingInWorldCoordSys,gunstatic->bulletspeed);
 
-    // now fill in missile->rotinfo
+    // now fill in missile->rotatable.rotinfo
     if (gunstatic->guntype == GUN_MineLauncher)
     {   //mine launcher so fix mine rotation depending on gun launched from...and race?
         //hard coded fix to a special exception :)
@@ -650,54 +651,54 @@ void missileShoot(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
             //build mine coordinate system from the ships...BIG savings...
             if(((Gun *) &(ship->gunInfo->guns[0])) == gun)
             {
-                matGetVectFromMatrixCol1(mineright,ship->rotinfo.coordsys);
-                matGetVectFromMatrixCol2(mineup,ship->rotinfo.coordsys);
-                matGetVectFromMatrixCol3(minehead,ship->rotinfo.coordsys);
+                matGetVectFromMatrixCol1(mineright,ship->rotatable.rotinfo.coordsys);
+                matGetVectFromMatrixCol2(mineup,ship->rotatable.rotinfo.coordsys);
+                matGetVectFromMatrixCol3(minehead,ship->rotatable.rotinfo.coordsys);
                 vecScalarMultiply(mineup,mineup,-1.0f);
             }
             else
             {
-                matGetVectFromMatrixCol1(mineright,ship->rotinfo.coordsys);
-                matGetVectFromMatrixCol2(mineup,ship->rotinfo.coordsys);
-                matGetVectFromMatrixCol3(minehead,ship->rotinfo.coordsys);
+                matGetVectFromMatrixCol1(mineright,ship->rotatable.rotinfo.coordsys);
+                matGetVectFromMatrixCol2(mineup,ship->rotatable.rotinfo.coordsys);
+                matGetVectFromMatrixCol3(minehead,ship->rotatable.rotinfo.coordsys);
                 vecScalarMultiply(mineright,mineright, -1.0f);
             }
-            matPutVectIntoMatrixCol1(mineup,missile->rotinfo.coordsys);
-            matPutVectIntoMatrixCol2(mineright,missile->rotinfo.coordsys);
-            matPutVectIntoMatrixCol3(minehead,missile->rotinfo.coordsys);
+            matPutVectIntoMatrixCol1(mineup,missile->rotatable.rotinfo.coordsys);
+            matPutVectIntoMatrixCol2(mineright,missile->rotatable.rotinfo.coordsys);
+            matPutVectIntoMatrixCol3(minehead,missile->rotatable.rotinfo.coordsys);
         }
         else
         {
             // LM: what is this stranded code doing?
-            matGetVectFromMatrixCol1(mineup,ship->rotinfo.coordsys);
-            matGetVectFromMatrixCol2(mineright,ship->rotinfo.coordsys);
-            matGetVectFromMatrixCol3(minehead,ship->rotinfo.coordsys);
-            matPutVectIntoMatrixCol1(mineup,missile->rotinfo.coordsys);
-            matPutVectIntoMatrixCol2(mineright,missile->rotinfo.coordsys);
-            matPutVectIntoMatrixCol3(minehead,missile->rotinfo.coordsys);
-            //            matCreateCoordSysFromHeading(&missile->rotinfo.coordsys,&gunheadingInWorldCoordSys);
+            matGetVectFromMatrixCol1(mineup,ship->rotatable.rotinfo.coordsys);
+            matGetVectFromMatrixCol2(mineright,ship->rotatable.rotinfo.coordsys);
+            matGetVectFromMatrixCol3(minehead,ship->rotatable.rotinfo.coordsys);
+            matPutVectIntoMatrixCol1(mineup,missile->rotatable.rotinfo.coordsys);
+            matPutVectIntoMatrixCol2(mineright,missile->rotatable.rotinfo.coordsys);
+            matPutVectIntoMatrixCol3(minehead,missile->rotatable.rotinfo.coordsys);
+            //            matCreateCoordSysFromHeading(&missile->rotatable.rotinfo.coordsys,&gunheadingInWorldCoordSys);
         }
     }
     else
     {
-        matCreateCoordSysFromHeading(&missile->rotinfo.coordsys,&gunheadingInWorldCoordSys);
+        matCreateCoordSysFromHeading(&missile->rotatable.rotinfo.coordsys,&gunheadingInWorldCoordSys);
     }
 
     univUpdateObjRotInfo((SpaceObjRot *)missile);
 
-    if ((target != NULL) && (target->collMyBlob != NULL))
+    if ((target != NULL) && (target->obj.collMyBlob != NULL))
     {
-        collAddSpaceObjToSpecificBlob(target->collMyBlob,(SpaceObj *)missile);
+        collAddSpaceObjToSpecificBlob(target->obj.collMyBlob,(SpaceObj *)missile);
     }
     else
     {
         collAddSpaceObjToCollBlobs((SpaceObj *)missile);
     }
-    listAddNode(&universe.SpaceObjList,&(missile->objlink),missile);
-    listAddNode(&universe.ImpactableList,&(missile->impactablelink),missile);
+    listAddNode(&universe.SpaceObjList,&(missile->header.objlink),missile);
+    listAddNode(&universe.ImpactableList,&(missile->impactable.impactablelink),missile);
     listAddNode(&universe.MissileList,&(missile->missilelink),missile);
 
-    univAddObjToRenderListIf((SpaceObj *)missile,(SpaceObj *)ship);     // add missile to render list if parent ship is in render list
+    univAddObjToRenderListIf((SpaceObj *)missile,&ship->obj);     // add missile to render list if parent ship is in render list
 
 //    if (gunstatic->burstFireTime == 0.0f)
     {
@@ -710,7 +711,7 @@ void missileShoot(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
     etgLOD = etgGunEventTable[shipstatic->shiprace][gunstatic->gunsoundtype][EGT_GunFire];//get pointer to bullet effect
     if (etgLOD != NULL)
     {
-        LOD = ship->currentLOD;
+        LOD = ship->obj.currentLOD;
         if (LOD >= etgLOD->nLevels)
         {
             stat = NULL;
@@ -726,7 +727,7 @@ void missileShoot(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
     }
 //    stat = etgGunEventTable[shiprace][gunstatic->gunsoundtype][EGT_GunFire];//get gun effect
 
-    if (univSpaceObjInRenderList((SpaceObj *)ship))
+    if (univSpaceObjInRenderList(&ship->obj))
     {
 #if ETG_DISABLEABLE
         if (stat != NULL && etgFireEffectsEnabled && etgEffectsEnabled && !etgFrequencyExceeded(stat))
@@ -738,20 +739,20 @@ void missileShoot(Ship *ship,Gun *gun,SpaceObjRotImpTarg *target)
             floatDamage = (real32)missile->damage;
             floatDamage *= ship->magnitudeSquared;
             intDamage = Real32ToUdword(floatDamage);
-            etgEffectCreate(stat, ship, &missile->posinfo.position, NULL, &newCoordsys, 1.0f, EAF_Velocity | EAF_NLips, 1, SCALECAST(intDamage));
+            etgEffectCreate(stat, ship, &missile->obj.posinfo.position, NULL, &newCoordsys, 1.0f, EAF_Velocity | EAF_NLips, 1, SCALECAST(intDamage));
         }
     }
-    if(bitTest(ship->flags,SOF_CloakGenField))
+    if(bitTest(ship->header.flags,SOF_CloakGenField))
     {   //dang decloakage...
-        bitSet(ship->flags,SOF_DeCloaking);
-        if(bitTest(ship->flags,SOF_Cloaked))
+        bitSet(ship->header.flags,SOF_DeCloaking);
+        if(bitTest(ship->header.flags,SOF_Cloaked))
         {
-            bitClear(ship->flags,SOF_Cloaked);
+            bitClear(ship->header.flags,SOF_Cloaked);
             ship->shipDeCloakTime = universe.totaltimeelapsed;
         }
-        bitClear(ship->flags,SOF_Cloaking);
+        bitClear(ship->header.flags,SOF_Cloaking);
     }
-    if (target != NULL && target->objtype == OBJ_ShipType)
+    if (target != NULL && target->header.objtype == OBJ_ShipType)
     {                                                       //if we succeeded in shooting at enemy
         ((Ship *)target)->firingAtUs = ship;
         ((Ship *)target)->recentlyFiredUpon = RECENT_ATTACK_DURATION;
@@ -859,9 +860,9 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
         case CLASS_Destroyer:
         case CLASS_Carrier:
         case CLASS_Frigate:
-            matMultiplyMatByVec(&gunDirection, &ship->rotinfo.coordsys, &gun->gunheading);
-            matMultiplyMatByVec(&gunPosition, &ship->rotinfo.coordsys, &gunstatic->position);
-            vecAddTo(gunPosition, ship->posinfo.position);
+            matMultiplyMatByVec(&gunDirection, &ship->rotatable.rotinfo.coordsys, &gun->gunheading);
+            matMultiplyMatByVec(&gunPosition, &ship->rotatable.rotinfo.coordsys, &gunstatic->position);
+            vecAddTo(gunPosition, ship->obj.posinfo.position);
             if (!collCheckLineOfSight(ship, (Ship*)target, &gunPosition, &gunDirection))
             {
 #if GUN_VERBOSE_LEVEL > 1
@@ -884,7 +885,7 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
         ship->attackvars.myWingmanIs->shipisattacking = TRUE;
         //dbgMessagef("Ship %i is attacking (gun - wingman)", ship->attackvars.myWingmanIs->shipID.shipNumber);
     }
-    if(ship->specialFlags2 & SPECIAL_2_ShipInGravwell)
+    if(ship->shipOrDerelict.specialFlags2 & SPECIAL_2_ShipInGravwell)
     {
         //ship is in gravwell
         return; //don't let it fire.
@@ -897,13 +898,13 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
 
     bullet = memAlloc(sizeof(Bullet),"Bu(Bullet)",Pyrophoric);
 
-    bullet->objtype = OBJ_BulletType;
-    bullet->flags = 0;
-    bullet->staticinfo = NULL;
-    ClearNode(bullet->renderlink);
-    bullet->currentLOD = ship->currentLOD;
-    bullet->collMyBlob = NULL;
-    bullet->cameraDistanceSquared = ship->cameraDistanceSquared;
+    bullet->header.objtype = OBJ_BulletType;
+    bullet->header.flags = 0;
+    bullet->obj.staticinfo = NULL;
+    ClearNode(bullet->obj.renderlink);
+    bullet->obj.currentLOD = ship->obj.currentLOD;
+    bullet->obj.collMyBlob = NULL;
+    bullet->obj.cameraDistanceSquared = ship->obj.cameraDistanceSquared;
 
 
     //calculate a damage multipler based on several variables
@@ -914,7 +915,7 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
     case CLASS_Corvette:
         //optimize 'healthfactor' for all game operations
         //by calculating it once a frame?
-        healthFactor = ship->health*ship->staticinfo->oneOverMaxHealth;
+        healthFactor = ship->targetable.health*ship->staticinfo->health.oneOverMaxHealth;
         if (healthFactor < selShipHealthYellowFactor)
         {
             //in the red
@@ -945,13 +946,13 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
         break;
     }
 
-    if(bitTest(ship->specialFlags,SPECIAL_KasSpecialDamageModifier))
+    if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_KasSpecialDamageModifier))
     {
         //ship is being 'beefed' up by KAS...add value to damagemultiplier
         damagemult*=ship->damageModifier;
     }
     //set gun damage based on ships tactical state.
-    if(bitTest(ship->specialFlags,SPECIAL_BurstFiring))
+    if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_BurstFiring))
     {
         bullet->damageFull = bullet->damage = frandombetween(burstDamageLo[ship->shiprace],burstDamageHi[ship->shiprace])*damagemult;
         bullet->bulletType = BULLET_SpecialBurst;
@@ -967,9 +968,9 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
     bullet->owner = ship;
     bullet->playerowner = ship->playerowner;
     bullet->gunowner = gun;
-    if ((target != NULL))// && (target->objtype != OBJ_MissileType))
+    if ((target != NULL))// && (target->header.objtype != OBJ_MissileType))
     {
-        if(bitTest(ship->specialFlags,SPECIAL_BurstFiring))
+        if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_BurstFiring))
             bullet->target = NULL;
         else
             bullet->target = target;
@@ -983,7 +984,7 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
     bullet->lengthmag = gunstatic->bulletlength;
 
     bullet->timelived = 0.0f;
-    if(bitTest(ship->specialFlags,SPECIAL_BurstFiring))
+    if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_BurstFiring))
     {
         HeavyCorvetteSpec *spec = (HeavyCorvetteSpec *)ship->ShipSpecifics;
         bullet->totallifetime = spec->bulletLifeTime;
@@ -1007,30 +1008,30 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
     bullet->SpecialEffectFlag = 0;
     bullet->DFGFieldEntryTime = 0.0f;
 
-    // now fill in bullet->posinfo
+    // now fill in bullet->obj.posinfo
 
-    memset(&(bullet->posinfo),0,sizeof(bullet->posinfo));
+    memset(&(bullet->obj.posinfo),0,sizeof(bullet->obj.posinfo));
 
     // heading
-    matMultiplyMatByVec(&gunheadingInWorldCoordSys,&ship->rotinfo.coordsys,&gun->gunheading);
+    matMultiplyMatByVec(&gunheadingInWorldCoordSys,&ship->rotatable.rotinfo.coordsys,&gun->gunheading);
     bullet->bulletheading = gunheadingInWorldCoordSys;
 
     // length of bullet
     vecScalarMultiply(bullet->lengthvec,gunheadingInWorldCoordSys,gunstatic->bulletlength);
 
-    matCreateCoordSysFromHeading(&bullet->rotinfo.coordsys,&gunheadingInWorldCoordSys);
+    matCreateCoordSysFromHeading(&bullet->rotatable.rotinfo.coordsys,&gunheadingInWorldCoordSys);
 
     switch (bullet->bulletType)
     {
         case BULLET_Beam:
-            vecZeroVector(bullet->posinfo.velocity);
+            vecZeroVector(bullet->obj.posinfo.velocity);
             bullet->traveldist = gunstatic->bulletlength;
             bullet->beamtraveldist = gunstatic->bulletlength;
             break;
 
         default:
             // velocity
-            if(bitTest(ship->specialFlags,SPECIAL_BurstFiring))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_BurstFiring))
             {
                 //fix later
                 bulletspeed = burstSpeed;
@@ -1051,7 +1052,7 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
                 }
             }
 
-            vecScalarMultiply(bullet->posinfo.velocity,gunheadingInWorldCoordSys,bulletspeed);
+            vecScalarMultiply(bullet->obj.posinfo.velocity,gunheadingInWorldCoordSys,bulletspeed);
                 // bullettravel
             bullet->traveldist = bulletspeed * universe.phystimeelapsed;
             break;
@@ -1059,10 +1060,10 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
 
     if (opShipRecoil)
     {
-        if (!shipstatic->staticheader.immobile)     // if ship isn't immobile, apply recoil (opposite force)
+        if (!shipstatic->common.immobile)     // if ship isn't immobile, apply recoil (opposite force)
         {
             massovertime = -bullet->bulletmass / universe.phystimeelapsed;
-            recoil = bullet->posinfo.velocity;
+            recoil = bullet->obj.posinfo.velocity;
             vecMultiplyByScalar(recoil,massovertime);
             physApplyForceVectorToObj(ship,recoil);
 
@@ -1070,35 +1071,35 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
     }
 
     // position
-    matMultiplyMatByVec(&positionInWorldCoordSys,&ship->rotinfo.coordsys,&gunstatic->position);
+    matMultiplyMatByVec(&positionInWorldCoordSys,&ship->rotatable.rotinfo.coordsys,&gunstatic->position);
 
     //add barrel length
     if (gunstatic->offset.x != 0.0f)
     {                                                       //if there is an offset vector
         matMultiplyMatByVec(&offset0, &gun->curgunorientation, &gunstatic->offset);//offset in gun space
-        matMultiplyMatByVec(&offset1, &ship->rotinfo.coordsys, &offset0);//offset in world space
+        matMultiplyMatByVec(&offset1, &ship->rotatable.rotinfo.coordsys, &offset0);//offset in world space
         vecAdd(positionInWorldCoordSys, positionInWorldCoordSys, offset1);//add to position
     }
-    vecAdd(bullet->posinfo.position,positionInWorldCoordSys,ship->posinfo.position);
-    bullet->posinfo.position.x += gunheadingInWorldCoordSys.x * gunstatic->barrelLength;
-    bullet->posinfo.position.y += gunheadingInWorldCoordSys.y * gunstatic->barrelLength;
-    bullet->posinfo.position.z += gunheadingInWorldCoordSys.z * gunstatic->barrelLength;
+    vecAdd(bullet->obj.posinfo.position,positionInWorldCoordSys,ship->obj.posinfo.position);
+    bullet->obj.posinfo.position.x += gunheadingInWorldCoordSys.x * gunstatic->barrelLength;
+    bullet->obj.posinfo.position.y += gunheadingInWorldCoordSys.y * gunstatic->barrelLength;
+    bullet->obj.posinfo.position.z += gunheadingInWorldCoordSys.z * gunstatic->barrelLength;
 
-    SET_MOVING_LINEARLY(bullet->posinfo.isMoving);
-    bullet->posinfo.haventCalculatedDist = TRUE;
+    SET_MOVING_LINEARLY(bullet->obj.posinfo.isMoving);
+    bullet->obj.posinfo.haventCalculatedDist = TRUE;
 
-    if ((target != NULL) && (target->collMyBlob != NULL))
+    if ((target != NULL) && (target->obj.collMyBlob != NULL))
     {
-        collAddSpaceObjToSpecificBlob(target->collMyBlob,(SpaceObj *)bullet);
+        collAddSpaceObjToSpecificBlob(target->obj.collMyBlob,(SpaceObj *)bullet);
     }
     else
     {
         collAddSpaceObjToCollBlobs((SpaceObj *)bullet);
     }
-    listAddNode(&universe.SpaceObjList,&(bullet->objlink),bullet);
+    listAddNode(&universe.SpaceObjList,&(bullet->header.objlink),bullet);
     listAddNode(&universe.BulletList,&(bullet->bulletlink),bullet);
 
-    univAddObjToRenderListIf((SpaceObj *)bullet,(SpaceObj *)ship);     // add to render list if parent ship is in render list
+    univAddObjToRenderListIf((SpaceObj *)bullet,&ship->obj);     // add to render list if parent ship is in render list
 
 //    if (gunstatic->burstFireTime == 0.0f)
     {
@@ -1118,12 +1119,8 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
     intDamage = Real32ToUdword(floatDamage);
     intVelocity = Real32ToUdword(bulletspeed);
     intLength = Real32ToUdword(gunstatic->bulletlength);
-
-    // set initial beam length to zero and let it be updated to correct length by the collision detection code
-    if (bullet->bulletType == BULLET_Beam) intLength = Real32ToUdword(0.0);
-
     //create an effect for bullet, if applicable
-    if(bitTest(ship->specialFlags,SPECIAL_BurstFiring))
+    if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_BurstFiring))
     {
         etgLOD = etgSpecialPurposeEffectTable[EGT_BURST_BULLET_EFFECT];
     }
@@ -1136,11 +1133,11 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
     {
         if (target != NULL)
         {
-            LOD = min(ship->currentLOD, target->currentLOD);
+            LOD = min(ship->obj.currentLOD, target->obj.currentLOD);
         }
         else
         {
-            LOD = ship->currentLOD;
+            LOD = ship->obj.currentLOD;
         }
         if (LOD >= etgLOD->nLevels)
         {
@@ -1155,7 +1152,7 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
     {
         stat = NULL;
     }
-    if (univSpaceObjInRenderList((SpaceObj *)ship))
+    if (univSpaceObjInRenderList(&ship->obj))
     {
 #if ETG_DISABLEABLE
         if (stat != NULL && etgBulletEffectsEnabled && etgEffectsEnabled && !etgFrequencyExceeded(stat))
@@ -1163,7 +1160,7 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
         if (stat != NULL && etgBulletEffectsEnabled && !etgFrequencyExceeded(stat))
 #endif
         {
-            bullet->effect = etgEffectCreate(stat, (Ship *)bullet, NULL, &ship->posinfo.velocity, NULL, 1.0f, EAF_AllButNLips, 3, SCALECAST(intDamage), SCALECAST(intVelocity), SCALECAST(intLength));
+            bullet->effect = etgEffectCreate(stat, (Ship *)bullet, NULL, &ship->obj.posinfo.velocity, NULL, 1.0f, EAF_AllButNLips, 3, SCALECAST(intDamage), SCALECAST(intVelocity), SCALECAST(intLength));
         }
         else
         {
@@ -1181,7 +1178,7 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
     etgLOD = etgGunEventTable[shipstatic->shiprace][gunstatic->gunsoundtype][EGT_GunFire];//get pointer to bullet effect
     if (etgLOD != NULL)
     {
-        LOD = ship->currentLOD;
+        LOD = ship->obj.currentLOD;
         if (LOD >= etgLOD->nLevels)
         {
             stat = NULL;
@@ -1197,7 +1194,7 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
     }
 //    stat = etgGunEventTable[ship->shiprace][gunstatic->gunsoundtype][EGT_GunFire];//get gun effect
 
-    if (univSpaceObjInRenderList((SpaceObj *)ship))
+    if (univSpaceObjInRenderList(&ship->obj))
     {
 #if ETG_DISABLEABLE
         if (stat != NULL && etgFireEffectsEnabled && etgEffectsEnabled && !etgFrequencyExceeded(stat))
@@ -1205,20 +1202,20 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
         if (stat != NULL && etgFireEffectsEnabled && !etgFrequencyExceeded(stat))
 #endif
         {                                                       //if there is a gun fire effect
-            etgEffectCreate(stat, ship, &bullet->posinfo.position, &ship->posinfo.velocity, &bullet->rotinfo.coordsys, 1.0f, EAF_Velocity, 1, SCALECAST(intDamage));
+            etgEffectCreate(stat, ship, &bullet->obj.posinfo.position, &ship->obj.posinfo.velocity, &bullet->rotatable.rotinfo.coordsys, 1.0f, EAF_Velocity, 1, SCALECAST(intDamage));
         }
     }
-    if(bitTest(ship->flags,SOF_CloakGenField))
+    if(bitTest(ship->header.flags,SOF_CloakGenField))
     {
-        bitSet(ship->flags,SOF_DeCloaking);
-        if(bitTest(ship->flags,SOF_Cloaked))
+        bitSet(ship->header.flags,SOF_DeCloaking);
+        if(bitTest(ship->header.flags,SOF_Cloaked))
         {
-            bitClear(ship->flags,SOF_Cloaked);
+            bitClear(ship->header.flags,SOF_Cloaked);
             ship->shipDeCloakTime = universe.totaltimeelapsed;
         }
-        bitClear(ship->flags,SOF_Cloaking);
+        bitClear(ship->header.flags,SOF_Cloaking);
     }
-    if (target != NULL && target->objtype == OBJ_ShipType)
+    if (target != NULL && target->header.objtype == OBJ_ShipType)
     {                                                       //if we succeeded in shooting at enemy
         ((Ship *)target)->firingAtUs = ship;
         ((Ship *)target)->recentlyFiredUpon = RECENT_ATTACK_DURATION;
@@ -1234,14 +1231,14 @@ void gunShoot(Ship *ship, Gun *gun, SpaceObjRotImpTarg *target)
                   any fixed guns.  trajectory is required only for ships that have
                   fixed guns.
 ----------------------------------------------------------------------------*/
-bool gunShootGunsAtTarget(Ship *ship,SpaceObjRotImpTarg *target,real32 range,vector *trajectory)
+bool32 gunShootGunsAtTarget(Ship *ship,SpaceObjRotImpTarg *target,real32 range,vector *trajectory)
 {
     GunInfo *gunInfo = ship->gunInfo;
     sdword numGuns;
     Gun *gun;
     sdword i;
     vector shipheading;
-    bool shotguns = FALSE;
+    bool32 shotguns = FALSE;
     GunStatic *gunstatic;
     real32 dotprod;
     real32 bonus;
@@ -1272,7 +1269,7 @@ bool gunShootGunsAtTarget(Ship *ship,SpaceObjRotImpTarg *target,real32 range,vec
     {
         gun = &gunInfo->guns[i];
         gunstatic = gun->gunstatic;
-        if (bitTest(ship->flags, SOF_NISShip))
+        if (bitTest(ship->header.flags, SOF_NISShip))
         {
             triggerHappy = NIS_TriggerHappyAngle;
         }
@@ -1310,7 +1307,7 @@ bool gunShootGunsAtTarget(Ship *ship,SpaceObjRotImpTarg *target,real32 range,vec
                     case GUN_MissileLauncher:
                         if (gunHasMissiles(gun))
                         {
-                            matGetVectFromMatrixCol3(shipheading,ship->rotinfo.coordsys);
+                            matGetVectFromMatrixCol3(shipheading,ship->rotatable.rotinfo.coordsys);
                             dotprod = vecDotProduct(*trajectory,shipheading);
 
                             if (dotprod >= triggerHappy)
@@ -1323,7 +1320,7 @@ bool gunShootGunsAtTarget(Ship *ship,SpaceObjRotImpTarg *target,real32 range,vec
                     case GUN_MineLauncher:
                         if (gunHasMissiles(gun))
                         {
-                            matGetVectFromMatrixCol3(shipheading,ship->rotinfo.coordsys);
+                            matGetVectFromMatrixCol3(shipheading,ship->rotatable.rotinfo.coordsys);
                             dotprod = vecDotProduct(*trajectory,shipheading);
 
                             if (dotprod >= triggerHappy)
@@ -1334,7 +1331,7 @@ bool gunShootGunsAtTarget(Ship *ship,SpaceObjRotImpTarg *target,real32 range,vec
                         }
                     break;
                     case GUN_Fixed:
-                        matGetVectFromMatrixCol3(shipheading,ship->rotinfo.coordsys);
+                        matGetVectFromMatrixCol3(shipheading,ship->rotatable.rotinfo.coordsys);
                         dotprod = vecDotProduct(*trajectory,shipheading);
 
                         if (dotprod >= triggerHappy)
@@ -1361,7 +1358,7 @@ bool gunShootGunsAtTarget(Ship *ship,SpaceObjRotImpTarg *target,real32 range,vec
         }
     }
 /*
-    if (shotguns && target->objtype == OBJ_ShipType)
+    if (shotguns && target->header.objtype == OBJ_ShipType)
     {                                                       //if we succeeded in shooting at enemy
         ((Ship *)target)->firingAtUs = ship;
         ((Ship *)target)->recentlyFiredUpon = RECENT_ATTACK_DURATION;
@@ -1377,14 +1374,14 @@ bool gunShootGunsAtTarget(Ship *ship,SpaceObjRotImpTarg *target,real32 range,vec
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool gunShootGunsAtMultipleTargets(Ship *ship)
+bool32 gunShootGunsAtMultipleTargets(Ship *ship)
 {
     GunInfo *gunInfo = ship->gunInfo;
     sdword numGuns = gunInfo->numGuns;
     Gun *gun;
     sdword i;
     vector shipheading;
-    bool shotguns = FALSE;
+    bool32 shotguns = FALSE;
     GunStatic *gunstatic;
     real32 dotprod;
     AttackTargets *attackTargets = ship->attackvars.multipleAttackTargets;
@@ -1400,7 +1397,7 @@ bool gunShootGunsAtMultipleTargets(Ship *ship)
     {
         gun = &gunInfo->guns[i];
         gunstatic = gun->gunstatic;
-        if (bitTest(ship->flags, SOF_NISShip))
+        if (bitTest(ship->header.flags, SOF_NISShip))
         {
             triggerHappy = NIS_TriggerHappyAngle;
         }
@@ -1455,7 +1452,7 @@ bool gunShootGunsAtMultipleTargets(Ship *ship)
                         dist = fsqrt(vecMagnitudeSquared(trajectory));
                         vecDivideByScalar(trajectory,dist,temp);
 
-                        matGetVectFromMatrixCol3(shipheading,ship->rotinfo.coordsys);
+                        matGetVectFromMatrixCol3(shipheading,ship->rotatable.rotinfo.coordsys);
 
                         dotprod = vecDotProduct(trajectory,shipheading);
 
@@ -1487,7 +1484,7 @@ bool gunShootGunsAtMultipleTargets(Ship *ship)
         }
     }
 /*
-    if (shotguns && target->objtype == OBJ_ShipType)
+    if (shotguns && target->header.objtype == OBJ_ShipType)
     {                                                       //if we succeeded in shooting at enemy
         ((Ship *)target)->firingAtUs = ship;
         ((Ship *)target)->recentlyFiredUpon = RECENT_ATTACK_DURATION;
@@ -1507,16 +1504,16 @@ bool gunShootGunsAtMultipleTargets(Ship *ship)
     Outputs     : computes and fills in the gun matrix.
     Return      : true = matrix updated
 ----------------------------------------------------------------------------*/
-bool gunMatrixUpdate(udword flags, hmatrix *startMatrix, hmatrix *matrix, void *data, smemsize ID)
+bool32 gunMatrixUpdate(udword flags, hmatrix *startMatrix, hmatrix *matrix, void *data, smemsize ID)
 {
     Ship *ship;
     Gun *gun;
     GunStatic *gunstatic;
-    bool bRecoil;
+    bool32 bRecoil;
     vector recoilVector;
 
     ship = (Ship *)ID;
-    dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+    dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
     gun = (Gun *)data;
     gunstatic = gun->gunstatic;
 
@@ -1577,7 +1574,7 @@ bool gunMatrixUpdate(udword flags, hmatrix *startMatrix, hmatrix *matrix, void *
     {
         hmatGetVectFromHMatrixCol3(recoilVector, *matrix);
         gunRecoilVectorCompute(&recoilVector, gunstatic->recoilLength, gun->lasttimefired, gunstatic->firetime);
-//        vecAddTo(bullet->posinfo.position, offset0);
+//        vecAddTo(bullet->obj.posinfo.position, offset0);
         matrix->m14 += recoilVector.x;
         matrix->m24 += recoilVector.y;
         matrix->m34 += recoilVector.z;
@@ -1720,6 +1717,113 @@ real32 gunShipFirePower(ShipStaticInfo *info, TacticsType tactics)
 }
 
 /*-----------------------------------------------------------------------------
+    Name        : gunResetGimbleGun
+    Description : Reset desired gun to initial position
+    Inputs      : gun which should reset it position, reset speed factor
+    Outputs     :
+    Return      : TRUE = gun on initial position
+----------------------------------------------------------------------------*/
+bool32 gunResetGimbleGun(Gun *gun, float angleSpeedFactor)
+{
+    bool32 updateguncoordsys = FALSE;
+    GunStatic *gunstatic = gun->gunstatic;
+    real32 maxAngleSpeed = gunstatic->maxanglespeed * universe.phystimeelapsed * angleSpeedFactor;
+    real32 maxDeclinationSpeed = gunstatic->maxdeclinationspeed * universe.phystimeelapsed * angleSpeedFactor;
+
+    if (gunstatic->guntype == GUN_NewGimble)
+    {
+        if (gun->angle > 0.0f)
+        {
+            gun->angle -= maxAngleSpeed;
+            if (gun->angle < 0.0f)
+            {
+                gun->angle = 0.0f;
+            }
+            updateguncoordsys = TRUE;
+        }
+        else if (gun->angle < 0.0f)
+        {
+            gun->angle += maxAngleSpeed;
+            if (gun->angle > 0.0f)
+            {
+                gun->angle = 0.0f;
+            }
+            updateguncoordsys = TRUE;
+        }
+
+        if (gun->declination > 0.0f)
+        {
+            gun->declination -= maxDeclinationSpeed;
+            if (gun->declination < 0.0f)
+            {
+                gun->declination = 0.0f;
+            }
+            updateguncoordsys = TRUE;
+        }
+        else if (gun->declination < 0.0f)
+        {
+            gun->declination += maxDeclinationSpeed;
+            if (gun->declination > 0.0f)
+            {
+                gun->declination = 0.0f;
+            }
+            updateguncoordsys = TRUE;
+        }
+        if (updateguncoordsys)
+        {
+            gunNewGimbleUpdateCoordSys(gun, gunstatic);
+        }
+
+        return (gun->angle == 0.0f) && (gun->declination == 0.0f);
+    }
+    else
+    {
+        return TRUE;
+    }
+}
+
+/*-----------------------------------------------------------------------------
+    Name        : gunResetGimbleGuns
+    Description : Reset all guns of the ship to initial position
+    Inputs      : ship which should reset its guns
+    Outputs     :
+    Return      : TRUE = all guns on initial position
+----------------------------------------------------------------------------*/
+bool32 gunResetGimbleGuns(Ship *ship)
+{
+    bool32 oriented = TRUE;
+    GunInfo *gunInfo = ship->gunInfo;
+    sdword numGuns;
+    sdword i;
+    Gun *gun;
+
+    if (gunInfo == NULL)
+    {
+        return oriented;
+    }
+
+    for (i = 0; i < gunInfo->numGuns; i++)
+    {
+        gun = &gunInfo->guns[i];
+        if (gunResetGimbleGun(gun, GUN_ResetAngleSpeedFactor))
+        {
+            soundEventStop(gun->gimblehandle);
+            gun->gimblehandle = -1;
+        }
+        else
+        {
+            if (gun->gimblehandle < 0)
+            {
+                gun->gimblehandle = soundEventPlay(ship, Gun_WeaponMove, gun);
+            }
+            oriented = FALSE;
+        }
+    }
+
+    return oriented;
+}
+
+/*-----------------------------------------------------------------------------
     Name        : gunStartup
     Description : Start the gun module
     Inputs      :
@@ -1729,6 +1833,7 @@ real32 gunShipFirePower(ShipStaticInfo *info, TacticsType tactics)
 void gunStartup(void)
 {
     gunRecoilTableCompute();
+    vanillaGunsMode = vanillaMode;
 }
 
 /*-----------------------------------------------------------------------------
@@ -1745,7 +1850,7 @@ void gunShutdown(void)
 
 #if GUN_TUNE_MODE
 
-bool gunTuningMode = FALSE;
+bool32 gunTuningMode = FALSE;
 sdword tuningGun = 0;
 
 void gunTuneGun(Ship *ship)
@@ -1753,7 +1858,7 @@ void gunTuneGun(Ship *ship)
     GunInfo *gunInfo = ship->gunInfo;
     Gun *gun;
     GunStatic *gunstatic;
-    bool updateguncoordsys = FALSE;
+    bool32 updateguncoordsys = FALSE;
 
     if (gunInfo == NULL)
     {
@@ -1849,3 +1954,4 @@ void gunTuneGun(Ship *ship)
     }
 }
 #endif
+

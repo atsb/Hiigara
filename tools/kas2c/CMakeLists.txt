@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.25)
+project(HomeworldKASCompiler LANGUAGES C)
+add_executable(kas2c kas2c.c parser.c lexer.c)
+target_compile_definitions(kas2c PRIVATE $<$<PLATFORM_ID:Windows>:YY_NO_UNISTD_H> _CRT_SECURE_NO_WARNINGS)
+set_target_properties(kas2c PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+foreach(config DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+  set_target_properties(kas2c PROPERTIES RUNTIME_OUTPUT_DIRECTORY_${config} "${CMAKE_BINARY_DIR}/bin")
+endforeach()

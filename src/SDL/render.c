@@ -1,3 +1,5 @@
+#include "graphics.h"
+#include "ETG.h"
 /*=============================================================================
     Name    : render.c
     Purpose : Render module initialization and render a specific scene.
@@ -26,7 +28,6 @@
 #include "Debug.h"
 #include "DefenseFighter.h"
 #include "Demo.h"
-#include "devstats.h"
 #include "Dock.h"
 #include "FastMath.h"
 #include "File.h"
@@ -75,16 +76,12 @@
 #include "Universe.h"
 #include "UnivUpdate.h"
 #include "utility.h"
-#ifdef HW_ENABLE_GLES
-#include "SDL_syswm.h"
-#endif
 
 #if defined _MSC_VER
 	#define isnan(x) _isnan(x)
 #endif
 
 #ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
     #include <windows.h>
 #else
     #include <sys/mman.h>
@@ -105,12 +102,14 @@
 #define DISABLE_RANDOM_STARS  0     // turn off drawing of random stars over background
 
 
+extern bool32 debugScreenshots;
+extern bool32 hyperspaceOverride;
 
 bool8 rndFogOn = FALSE;
 
 #if RND_VISUALIZATION
-extern bool dockLines;
-extern bool gunLines;
+extern bool32 dockLines;
+extern bool32 gunLines;
 extern bool8 RENDER_BOXES;
 extern bool8 RENDER_LIGHTLINES;
 #endif
@@ -123,7 +122,9 @@ extern color HorseRaceDropoutColor;
 
 vector g_RndPosition;
 
-bool rndTakeScreenshot = FALSE;
+bool32 rndTakeScreenshot = FALSE;
+
+extern bool32 enableMSAA;
 
 /*=============================================================================
     Private Types:
@@ -141,26 +142,25 @@ static sdword rndHint = 0;
 
 SDL_Window *sdlwindow=NULL;
 SDL_GLContext glcontext;
-#ifdef HW_ENABLE_GLES
+#if defined(HW_ENABLE_GLES) && !defined(__ANDROID__)
 static EGLDisplay *egl_display = EGL_NO_DISPLAY;
 static EGLSurface egl_surface = EGL_NO_SURFACE;
 static EGLContext egl_context = EGL_NO_CONTEXT;
 static EGLConfig egl_config;
-#else
-/*
+#elif !defined(HW_ENABLE_GLES)
+
 PFNGLBINDBUFFERPROC glBindBuffer = 0;
 PFNGLDELETEBUFFERSPROC glDeleteBuffers = 0;
 PFNGLGENBUFFERSPROC glGenBuffers = 0;
 PFNGLBUFFERDATAPROC glBufferData = 0;
 PFNGLBUFFERSUBDATAPROC glBufferSubData = 0;
-*/
+PFNGLTEXSTORAGE2DPROC glTexStorage2D = 0;
+PFNGLGENERATEMIPMAPPROC glGenerateMipmap = 0;
 #endif
 
-//PFNGLDRAWTEXIOESPROC glDrawTexiOES = 0;
+static char const* gl_extensions = 0;
 
-static const char *gl_extensions = 0;
-
-static bool useVBO = FALSE;
+static bool32 useVBO = FALSE;
 static GLuint vboStars;
 
 /* Should remove this stuff after cleaning up rgl functions. */
@@ -180,17 +180,18 @@ real32 rndAspectRatio;                                      //aspect ratio of re
 static sdword rndFillCounter = 0;
 static color rndFillColour = 0;
 
+GLfloat rndClearColor[4];
+
 //callback functions optionally called during rendering a mission sphere
 rendercallback rndPreObjectCallback = NULL, rndPostObjectCallback = NULL;
 
 udword rndTextureEnviron = RTE_Modulate;
 
-bool rndAdditiveBlending   = FALSE;
-bool rndLightingEnabled    = TRUE;
-bool rndNormalization      = FALSE;
-bool rndPerspectiveCorrect = FALSE;
-bool rndScissorEnabled     = FALSE;
-bool rndTextureEnabled     = FALSE;
+bool32 rndAdditiveBlending   = FALSE;
+bool32 rndLightingEnabled    = TRUE;
+bool32 rndNormalization      = FALSE;
+bool32 rndScissorEnabled     = FALSE;
+bool32 rndTextureEnabled     = FALSE;
 
 //data for billboard geometry
 hmatrix rndCameraMatrix;
@@ -262,7 +263,7 @@ sdword rndPolyStatFrameCounter = 0;
 
 #if RND_XYZ
 #define RND_XYZKey                  NUMPAD9
-bool rndXYZPrint = FALSE;
+bool32 rndXYZPrint = FALSE;
 #endif
 
 //scaling minimum cap crap
@@ -293,7 +294,7 @@ typedef struct
 {
     char *name;
     GLenum enumeration;
-    bool bDefault;
+    bool32 bDefault;
 }
 enumentry;
 #define enumEntry(string, n)            {string, n, FALSE}
@@ -454,14 +455,10 @@ glstateentry rndStateSaveTable[] =
     stateEntry("GL_VIEWPORT", GL_VIEWPORT,                                      G_Integer,   1, NULL),
     {NULL, 0, 0, 0, NULL}
 };
-bool rndGLStateSaving = FALSE;
+bool32 rndGLStateSaving = FALSE;
 char rndGLStateLogFileName[128];
 sdword rndGLStateLogIndex = 0;
 #endif //RND_GL_STATE_DEBUG
-
-#if RND_PLUG_DISABLEABLE
-bool8 rndShamelessPlugEnabled = TRUE;
-#endif
 
 /*=============================================================================
     Functions:
@@ -758,11 +755,11 @@ DEFINE_TASK(rndPolyStatsTaskFunction)
                 }
                 else
                 {
-                    lodIndex = ship->currentLOD;
+                    lodIndex = ship->obj.currentLOD;
                 }
-                if (lodIndex < ship->staticinfo->staticheader.LOD->nLevels)
+                if (lodIndex < ship->staticinfo->common.LOD->nLevels)
                 {
-                    lodInfo = &ship->staticinfo->staticheader.LOD->level[lodIndex];
+                    lodInfo = &ship->staticinfo->common.LOD->level[lodIndex];
                     if ((lodInfo->flags & LM_LODType) == LT_Mesh)
                     {                                       //if it's a mesh type lod
                         mesh = (meshdata *)lodInfo->pData;  //get the mesh pointer
@@ -850,17 +847,19 @@ void rndCapScaleCapStatsTaskFunction(void)
     sprintf(rndCapScaleCapStatsString, "\n trailScaleCap %f", scalar);
 }
 
-/*bool setupPixelFormat(HDC hDC)*/
-bool setupPixelFormat()
+/*bool32 setupPixelFormat(HDC hDC)*/
+bool32 setupPixelFormat()
 {
-	Uint32 flags;
+	SDL_WindowFlags flags;
 	static Uint32 lastWidth  = 0;
 	static Uint32 lastHeight = 0;
 	static Uint32 lastDepth  = 0;
-	static bool   lastFull   = FALSE;
-	int FSAA = 8; //os_config_read_uint( NULL, "FSAA", 1 )
-#ifdef HW_ENABLE_GLES
-    SDL_SysWMinfo info;
+	static bool32   lastFull   = FALSE;
+	int MSAA = 0;
+#if defined(HW_ENABLE_GLES) && !defined(__ANDROID__)
+    SDL_PropertiesID window_props;
+    Display *x11_display;
+    Window x11_window;
     EGLint num_config = 1;
     EGLint attribs[] = {
         EGL_RENDERABLE_TYPE, EGL_OPENGL_ES_BIT,
@@ -882,50 +881,81 @@ bool setupPixelFormat()
     }
 
 	/* SDL video initialized? */
-	flags = SDL_WasInit(SDL_INIT_EVERYTHING);
+	flags = SDL_WasInit(0);
 	if (!flags)
 	{
-		if (SDL_Init(SDL_INIT_VIDEO) == -1)
+		if (!SDL_Init(SDL_INIT_VIDEO))
 			return FALSE;
 	}
 	else if (!(flags & SDL_INIT_VIDEO))
 	{
-		if (SDL_InitSubSystem(SDL_INIT_VIDEO) == -1)
+		if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
 			return FALSE;
 	}
 
+    if (SDL_GL_GetCurrentContext()) hwGraphicsShutdown();
+    hwGraphicsReadConfig();
+
     /* Create OpenGL window. */
-    flags = SDL_WINDOW_OPENGL;
-    flags |= SDL_WINDOW_RESIZABLE;
+    flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+
+#ifdef _WIN32
+    HRESULT hr = SetProcessDPIAware();
+#endif
 
 #ifndef HW_ENABLE_GLES
     /* Set attributes. */
     SDL_GL_SetAttribute(SDL_GL_BUFFER_SIZE,  MAIN_WindowDepth);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,   16);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,   24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0);
 #endif
 
-flags |= SDL_WINDOW_FULLSCREEN_DESKTOP; // ATSB: This is put back to allow proper FULLSCREEN!
+    if (/* main */ fullScreen)
+        flags |= SDL_WINDOW_FULLSCREEN;
 
-#ifdef HW_ENABLE_GLES
+#if defined(__ANDROID__)
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 1);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+    sdlwindow = SDL_CreateWindow(HIIGARA_NAME, MAIN_WindowWidth, MAIN_WindowHeight,
+                                flags | SDL_WINDOW_FULLSCREEN);
+    if (!sdlwindow || !(glcontext = SDL_GL_CreateContext(sdlwindow))) {
+        SDL_Log("Could not create Android GLES context: %s", SDL_GetError());
+        return FALSE;
+    }
+#elif defined(HW_ENABLE_GLES)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-    if (!(sdlwindow=SDL_CreateWindow("Homeworld", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-        MAIN_WindowWidth, MAIN_WindowHeight, flags)))
+    if (!(sdlwindow=SDL_CreateWindow(HIIGARA_NAME, MAIN_WindowWidth, MAIN_WindowHeight, flags)))
         return FALSE;
+
+    if (fullScreen) {
+        SDL_DisplayMode mode;
+        if (SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(sdlwindow),
+                MAIN_WindowWidth, MAIN_WindowHeight, 0, true, &mode)) {
+            SDL_SetWindowFullscreenMode(sdlwindow, &mode);
+            SDL_SyncWindow(sdlwindow);
+        }
+    }
 
     if(!(glcontext = SDL_GL_CreateContext(sdlwindow)))
         return FALSE;
 
-    SDL_VERSION(&info.version);
-    if (SDL_GetWMInfo(&info) != 1) {
-        fprintf(stderr, "EGL cannot use this SDL version\n");
+    window_props = SDL_GetWindowProperties(sdlwindow);
+    x11_display = SDL_GetPointerProperty(window_props, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, NULL);
+    x11_window = (Window)SDL_GetNumberProperty(window_props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+    if (!x11_display || !x11_window) {
+        fprintf(stderr, "EGL could not obtain the X11 window from SDL3\n");
         return FALSE;
     }
 
-    egl_display = eglGetDisplay((EGLNativeDisplayType)info.info.x11.gfxdisplay);
+    egl_display = eglGetDisplay((EGLNativeDisplayType)x11_display);
     if (egl_display == EGL_NO_DISPLAY) {
         fprintf(stderr, "EGL found no available displays\n");
         return FALSE;
@@ -946,8 +976,8 @@ flags |= SDL_WINDOW_FULLSCREEN_DESKTOP; // ATSB: This is put back to allow prope
         fprintf(stderr, "EGL failed to create context: code 0x%x\n", eglGetError());
         return FALSE;
     }
-
-    new_surface = eglCreateWindowSurface(egl_display, egl_config, (EGLNativeWindowType)info.info.x11.window, NULL);
+    
+    new_surface = eglCreateWindowSurface(egl_display, egl_config, (EGLNativeWindowType)x11_window, NULL);
     if (new_surface == EGL_NO_SURFACE) {
         fprintf(stderr, "EGL failed to create a window surface: 0x%x\n", eglGetError());
         return FALSE;
@@ -958,6 +988,12 @@ flags |= SDL_WINDOW_FULLSCREEN_DESKTOP; // ATSB: This is put back to allow prope
         return FALSE;
     }
 
+    /* We present this path through EGL, not SDL_GL_SwapWindow. */
+    if (!eglSwapInterval(egl_display, hwGraphicsVSync() ? 1 : 0)) {
+        fprintf(stderr, "Warning: EGL could not apply VSync=%d: 0x%x\n",
+                hwGraphicsVSync(), eglGetError());
+    }
+
     if (egl_context != EGL_NO_CONTEXT) {
         eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         eglDestroyContext(egl_display, egl_context);
@@ -966,99 +1002,141 @@ flags |= SDL_WINDOW_FULLSCREEN_DESKTOP; // ATSB: This is put back to allow prope
     egl_context = new_context;
     egl_surface = new_surface;
 #else
-	if ( FSAA ) {
-	    SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, 1 );
-	    SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, FSAA );
-	}
+    MSAA = hwGraphicsAntiAliasing();
+    if (enableMSAA && MSAA == 0) MSAA = 8;
+    for (;;) {
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, MSAA ? 1 : 0);
+        SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, MSAA);
+        sdlwindow = SDL_CreateWindow(HIIGARA_NAME, MAIN_WindowWidth, MAIN_WindowHeight, flags);
+        if (sdlwindow) break;
+        fprintf(stderr, "Couldn't set %dx MSAA video mode: %s\n", MSAA, SDL_GetError());
+        if (MSAA == 0) return FALSE;
+        MSAA = MSAA > 2 ? MSAA / 2 : 0;
+    }
 
-  /*
-  //Look for additional monitors: https://stackoverflow.com/questions/41745492/sdl2-how-to-position-a-window-on-a-second-monitor
-  //enumerate displays
-  int totalDisplays = SDL_GetNumVideoDisplays();
-  int targetDisplay=0;
-  dbgMessagef("Found %i displays",totalDisplays);
-  if (totalDisplays < displayNum)
-  {
-    dbgMessagef("%i display request but we detect %i displays, defaulting to display 0",displayNum,totalDisplays);
-  } else {
-    targetDisplay = displayNum;
-  }
-*/
-	if (!(sdlwindow=SDL_CreateWindow("Homeworld", SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayNum), SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayNum),
-		MAIN_WindowWidth, MAIN_WindowHeight, flags)))
-	{
-	    fprintf (stderr, "Couldn't set FSAA video mode: %s\n", SDL_GetError ());
-	    SDL_GL_SetAttribute( SDL_GL_MULTISAMPLEBUFFERS, 1 );
-	    SDL_GL_SetAttribute( SDL_GL_MULTISAMPLESAMPLES, 4 );
-
-		if (!(sdlwindow=SDL_CreateWindow("Homeworld", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
-			MAIN_WindowWidth, MAIN_WindowHeight, flags)))
-	    {
-		fprintf (stderr, "Couldn't set video mode: %s\n", SDL_GetError ());
-		//exit (1);
-                return FALSE;
-	    }
-	}
+    /* SDL3 defaults fullscreen windows to the desktop mode. Select the
+       closest exclusive mode explicitly so low-resolution fullscreen uses
+       the requested display mode instead of a small viewport in a desktop
+       sized black window. */
+    if (fullScreen) {
+        SDL_DisplayMode mode;
+        SDL_DisplayID display = SDL_GetDisplayForWindow(sdlwindow);
+        if (SDL_GetClosestFullscreenDisplayMode(display,
+                MAIN_WindowWidth, MAIN_WindowHeight, 0, true, &mode)) {
+            if (!SDL_SetWindowFullscreenMode(sdlwindow, &mode)) {
+                fprintf(stderr, "Couldn't set fullscreen display mode %dx%d: %s\n",
+                        mode.w, mode.h, SDL_GetError());
+            }
+            SDL_SyncWindow(sdlwindow);
+        }
+    }
 
     if(!(glcontext = SDL_GL_CreateContext(sdlwindow)))
+    {
+        fprintf(stderr, "Couldn't create OpenGL context: %s\n", SDL_GetError());
         return FALSE;
+    }
 #endif
 
-    SDL_GL_MakeCurrent(sdlwindow, glcontext);
-    SDL_GL_SetSwapInterval(-1); // ATSB: This is dynamic vsync
-	SDL_ShowCursor(SDL_DISABLE);
+#if !defined(HW_ENABLE_GLES) || defined(__ANDROID__)
+    /* SDL_GL_CreateContext normally makes the context current, but explicitly
+       verify this before any GL calls. Ignoring a failed MakeCurrent can leave
+       later texture uploads running through an invalid WGL dispatch context. */
+    if (!SDL_GL_MakeCurrent(sdlwindow, glcontext))
+    {
+        fprintf(stderr, "Couldn't make OpenGL context current: %s\n", SDL_GetError());
+        return FALSE;
+    }
+    if (SDL_GL_GetCurrentContext() != glcontext || SDL_GL_GetCurrentWindow() != sdlwindow)
+    {
+        fprintf(stderr, "OpenGL context/window mismatch after SDL_GL_MakeCurrent.\n");
+        return FALSE;
+    }
+    /* SDL swap interval belongs to the current context. Reapply whenever
+       a new context is made (including a resolution/mode change). */
+    {
+        int requested = hwGraphicsVSync() ? 1 : 0;
+        int actual = -99;
+        if (!SDL_GL_SetSwapInterval(requested))
+        {
+            fprintf(stderr, "Warning: could not set VSync=%d: %s\n",
+                    requested, SDL_GetError());
+        }
+        if (!SDL_GL_GetSwapInterval(&actual))
+        {
+            fprintf(stderr, "Warning: could not verify OpenGL VSync: %s\n",
+                    SDL_GetError());
+        }
+        else if (actual != requested)
+        {
+            fprintf(stderr, "Warning: OpenGL VSync requested %d, driver reports %d\n",
+                    requested, actual);
+        }
+        else
+        {
+            fprintf(stderr, "OpenGL VSync: %s (swap interval %d)\n",
+                    actual ? "enabled" : "disabled", actual);
+        }
+    }
+#endif
+
+
+	SDL_HideCursor();
+
+    // query actual resolution we render into (e.g. in fullscreen desktop mode it may be different from requested)
+    SDL_GetWindowSizeInPixels(sdlwindow, &MAIN_WindowWidthActual, &MAIN_WindowHeightActual);
+    MAIN_WindowWidth = MAIN_WindowWidthActual;
+    MAIN_WindowHeight = MAIN_WindowHeightActual;
+    glViewport(0, 0, MAIN_WindowWidthActual, MAIN_WindowHeightActual);
+    printf("UI resolution: %dx%d\n", MAIN_WindowWidth, MAIN_WindowHeight);
+    printf("Render resolution: %dx%d\n", MAIN_WindowWidthActual, MAIN_WindowHeightActual);
 
 	lastWidth  = MAIN_WindowWidth;
 	lastHeight = MAIN_WindowHeight;
 	lastDepth  = MAIN_WindowDepth;
 	lastFull   = fullScreen;
 
-#ifdef HW_ENABLE_GLES
-    glDrawTexiOES = eglGetProcAddress("glDrawTexiOES");
-#else
-/*
-    glBindBuffer = SDL_GL_GetProcAddress("glBindBuffer");
-    glDeleteBuffers = SDL_GL_GetProcAddress("glDeleteBuffers");
-    glGenBuffers = SDL_GL_GetProcAddress("glGenBuffers");
-    glBufferData = SDL_GL_GetProcAddress("glBufferData");
-    glBufferSubData = SDL_GL_GetProcAddress("glBufferSubData");
-*/
-#ifndef __APPLE__
-    GLenum err = glewInit();
-#endif
+#ifndef HW_ENABLE_GLES
+    glBindBuffer = (PFNGLBINDBUFFERPROC)SDL_GL_GetProcAddress("glBindBuffer");
+    glDeleteBuffers = (PFNGLDELETEBUFFERSPROC)SDL_GL_GetProcAddress("glDeleteBuffers");
+    glGenBuffers = (PFNGLGENBUFFERSPROC)SDL_GL_GetProcAddress("glGenBuffers");
+    glBufferData = (PFNGLBUFFERDATAPROC)SDL_GL_GetProcAddress("glBufferData");
+    glBufferSubData = (PFNGLBUFFERSUBDATAPROC)SDL_GL_GetProcAddress("glBufferSubData");
+    glTexStorage2D = (PFNGLTEXSTORAGE2DPROC)SDL_GL_GetProcAddress("glTexStorage2D");
+    glGenerateMipmap = (PFNGLGENERATEMIPMAPPROC)SDL_GL_GetProcAddress("glGenerateMipmap");
+    if (!glGenerateMipmap) glGenerateMipmap = (PFNGLGENERATEMIPMAPPROC)SDL_GL_GetProcAddress("glGenerateMipmapEXT");
 
 #endif
-
-    gl_extensions = glGetString(GL_EXTENSIONS);
+    gl_extensions = (const char *)glGetString(GL_EXTENSIONS);
     printf("GL Extensions:\n%s\n", gl_extensions);
 
-    //useVBO = glCheckExtension("GL_ARB_vertex_buffer_object");
+    useVBO = glCheckExtension("GL_ARB_vertex_buffer_object");
 
 	return TRUE;
 }
 
-int glCheckExtension(const char *ext) {
-    bool gotext = gl_extensions && strstr(gl_extensions, ext) != NULL;
-    if (strcmp(ext, "GL_ARB_vertex_buffer_object") == 0) {
+int glCheckExtension(char const* ext) {
+        bool32 gotext = gl_extensions && strstr(gl_extensions, ext) != NULL;
+        if (strcmp(ext, "GL_ARB_vertex_buffer_object") == 0) {
 #ifdef HW_ENABLE_GLES
         /* part of the standard in GLES */
         return 1;
 #else
         return gotext && glBindBuffer && glDeleteBuffers && glGenBuffers && glBufferData && glBufferSubData;
 #endif
-    } else if (strcmp(ext, "GL_OES_draw_texture") == 0) {
-        return gotext;// && glDrawTexiOES;
-    }
+        } else if (strcmp(ext, "GL_OES_draw_texture") == 0) {
+        return gotext;
+        }
     return gotext;
 }
 
-/*bool setupPalette(HDC hDC)*/
-bool setupPalette()
+/*bool32 setupPalette(HDC hDC)*/
+bool32 setupPalette()
 {
 	int pix_size;
 
 #ifndef HW_ENABLE_GLES
-	if (SDL_GL_GetAttribute(SDL_GL_BUFFER_SIZE, &pix_size) == -1)
+	if (!SDL_GL_GetAttribute(SDL_GL_BUFFER_SIZE, &pix_size))
 	{
 #endif
 		/* Hoping it will work... */
@@ -1075,9 +1153,9 @@ bool setupPalette()
 
 typedef int (*AUXINITPOSITIONPROC)(GLuint, GLuint, GLuint, GLuint, GLuint);
 
-sdword rndSmallInit(rndinitdata* initData, bool GL)
+sdword rndSmallInit(rndinitdata* initData, bool32 GL)
 {
-    Uint32 flags;
+    SDL_WindowFlags flags;
 
     /*
     hGLWindow = initData->hWnd;
@@ -1092,8 +1170,8 @@ sdword rndSmallInit(rndinitdata* initData, bool GL)
     if (!setupPalette())
     {
         /* Kill the window we created. */
-        flags = SDL_WasInit(SDL_INIT_EVERYTHING);
-#ifdef HW_ENABLE_GLES
+        flags = SDL_WasInit(0);
+#if defined(HW_ENABLE_GLES) && !defined(__ANDROID__)
         eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         eglDestroyContext(egl_display, egl_context);
         egl_config = EGL_NO_CONTEXT;
@@ -1172,7 +1250,7 @@ sdword rndInit(rndinitdata *initData)
 
     rndPreObjectCallback = rndPostObjectCallback = NULL;    //no render callbacks yet
 
-    rndAspectRatio = (GLfloat)initData->width / (GLfloat)initData->height;
+    rndAspectRatio = (GLfloat)MAIN_WindowWidthActual / (GLfloat)MAIN_WindowHeightActual;
 
     rndFrameCount = 0;
 
@@ -1202,16 +1280,17 @@ sdword rndInit(rndinitdata *initData)
 ----------------------------------------------------------------------------*/
 void rndClose(void)
 {
-    Uint32 flags = SDL_WasInit(SDL_INIT_EVERYTHING);
+    Uint32 flags = SDL_WasInit(0);
     if (!(flags & SDL_INIT_VIDEO))
         return;
+    hwGraphicsShutdown();
     if (stararray) {
         if (useVBO)
             glDeleteBuffers(1, &vboStars);
         else
             memFree(stararray);
     }
-#ifdef HW_ENABLE_GLES
+#if defined(HW_ENABLE_GLES) && !defined(__ANDROID__)
     eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroyContext(egl_display, egl_context);
     egl_config = EGL_NO_CONTEXT;
@@ -1277,7 +1356,7 @@ void rndBillboardDisable(void)
     glLoadMatrixf((GLfloat *)(&rndCameraMatrix));    //restore previous camera matrix
 }
 
-void rndFilter(bool on)
+void rndFilter(bool32 on)
 {
 }
 
@@ -1294,7 +1373,7 @@ static real64 rndNear(real64 in)
     Outputs     : renders each segment as a quadrangle about the mission sphere
     Return      : void
 ----------------------------------------------------------------------------*/
-void rndBackgroundRender(real32 radius, Camera* camera, bool bDrawStars)
+void rndBackgroundRender(real32 radius, Camera* camera, bool32 bDrawStars)
 {
     real32 projection[16];
     sdword index;
@@ -1308,7 +1387,7 @@ void rndBackgroundRender(real32 radius, Camera* camera, bool bDrawStars)
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     rgluPerspective(btgFieldOfView, rndAspectRatio,     //set projection matrix
-                    rndNear(camera->clipPlaneNear), camera->clipPlaneFar);
+                    rndNear(camera->clipPlaneNear), camera->clipPlaneFar * catSDLRenderDistanceMultiplier());
     glMatrixMode(GL_MODELVIEW);
 
     if (showBackgrounds && gameIsRunning)
@@ -1322,7 +1401,7 @@ void rndBackgroundRender(real32 radius, Camera* camera, bool bDrawStars)
     rndTextureEnable(FALSE);
     if (bDrawStars && gameIsRunning)
     {
-        bool blends, pointSize;
+        bool32 blends, pointSize;
 
         blends = TRUE;
         pointSize = TRUE;
@@ -1345,7 +1424,7 @@ void rndBackgroundRender(real32 radius, Camera* camera, bool bDrawStars)
         glMatrixMode(GL_PROJECTION);
         glLoadIdentity();
         rgluPerspective(btgFieldOfView, rndAspectRatio,
-                        rndNear(camera->clipPlaneNear), camera->clipPlaneFar);
+                        rndNear(camera->clipPlaneNear), camera->clipPlaneFar * catSDLRenderDistanceMultiplier());
 
         //draw small stars
         glEnableClientState(GL_COLOR_ARRAY);
@@ -1410,14 +1489,14 @@ void rndBackgroundRender(real32 radius, Camera* camera, bool bDrawStars)
     Outputs     :
     Return      : TRUE if camera is inside, FALSE otherwise
 ----------------------------------------------------------------------------*/
-bool rndCameraInside(SpaceObj* spaceobj, Camera* camera)
+bool32 rndCameraInside(SpaceObj* spaceobj, Camera* camera)
 {
-    if ((spaceobj->flags & SOF_Rotatable) && (spaceobj->flags & SOF_Impactable))
+    if ((spaceobj->header.flags & SOF_Rotatable) && (spaceobj->header.flags & SOF_Impactable))
     {
         vector dist;
         real32 collspheresize;
 
-        collspheresize = spaceobj->staticinfo->staticheader.staticCollInfo.collspheresize;
+        collspheresize = spaceobj->staticinfo->staticCollInfo.collspheresize;
         collspheresize *= collspheresize;
 
         //sphere test
@@ -1445,7 +1524,7 @@ bool rndCameraInside(SpaceObj* spaceobj, Camera* camera)
     Outputs     :
     Return      : TRUE if camera inside, else FALSE
 ----------------------------------------------------------------------------*/
-bool rndInsideShip(SpaceObj* spaceobj, Camera* camera)
+bool32 rndInsideShip(SpaceObj* spaceobj, Camera* camera)
 {
     if (nisIsRunning)
     {
@@ -1467,17 +1546,17 @@ bool rndInsideShip(SpaceObj* spaceobj, Camera* camera)
     Outputs     :
     Return      : TRUE if ship is visible, else FALSE
 ----------------------------------------------------------------------------*/
-bool rndShipVisible(SpaceObj* spaceobj, Camera* camera)
+bool32 rndShipVisible(SpaceObj* spaceobj, Camera* camera)
 {
     vector veye, vobj;
 
     vecSub(veye, camera->eyeposition, camera->lookatpoint);
     vecSub(vobj, camera->eyeposition, spaceobj->posinfo.position);
 
-    if ((spaceobj->flags & SOF_Rotatable) && (spaceobj->flags & SOF_Impactable))
+    if ((spaceobj->header.flags & SOF_Rotatable) && (spaceobj->header.flags & SOF_Impactable))
     {
         //bbox frustum culling
-        StaticCollInfo* sinfo = &((SpaceObjRotImp*)spaceobj)->staticinfo->staticheader.staticCollInfo;
+        StaticCollInfo* sinfo = &spaceobj->staticinfo->staticCollInfo;
 
         return !clipBBoxIsClipped((real32*)&sinfo->collrectoffset,
                                   sinfo->uplength, sinfo->rightlength,
@@ -1487,10 +1566,10 @@ bool rndShipVisible(SpaceObj* spaceobj, Camera* camera)
     {
         //sphere test
 
-        if (spaceobj->objtype == OBJ_ShipType)
+        if (spaceobj->header.objtype == OBJ_ShipType)
         {
             //account for ship's radius
-            real32 radius = ((Ship*)spaceobj)->staticinfo->staticheader.staticCollInfo.approxcollspheresize;
+            real32 radius = spaceobj->staticinfo->staticCollInfo.approxcollspheresize;
             return (vecDotProduct(veye, vobj) > -radius);
         }
         else
@@ -1508,11 +1587,11 @@ bool rndShipVisible(SpaceObj* spaceobj, Camera* camera)
     Outputs     :
     Return      : TRUE if visible, FALSE otherwise
 ----------------------------------------------------------------------------*/
-bool rndShipVisibleUsingCoordSys(SpaceObj* spaceobj, Camera* camera)
+bool32 rndShipVisibleUsingCoordSys(SpaceObj* spaceobj, Camera* camera)
 {
     GLfloat projection[16], modelview[16];
     hmatrix coordMatrixForGL;
-    bool    result;
+    bool32    result;
 
     glGetFloatv(GL_PROJECTION_MATRIX, projection);
     glGetFloatv(GL_MODELVIEW_MATRIX,  modelview);
@@ -1520,7 +1599,7 @@ bool rndShipVisibleUsingCoordSys(SpaceObj* spaceobj, Camera* camera)
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     rgluPerspective(camera->fieldofview, rndAspectRatio,
-                    rndNear(camera->clipPlaneNear), camera->clipPlaneFar);
+                    rndNear(camera->clipPlaneNear), camera->clipPlaneFar * catSDLRenderDistanceMultiplier());
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
@@ -1528,6 +1607,7 @@ bool rndShipVisibleUsingCoordSys(SpaceObj* spaceobj, Camera* camera)
                camera->lookatpoint.x, camera->lookatpoint.y, camera->lookatpoint.z,
                camera->upvector.x, camera->upvector.y, camera->upvector.z);
 
+    //TODO(type safety, 2026-04-24): Take SpaceObjRot* as argument instead of SpaceObj*
     hmatMakeHMatFromMat(&coordMatrixForGL, &((SpaceObjRot*)spaceobj)->rotinfo.coordsys);
     hmatPutVectIntoHMatrixCol4(spaceobj->posinfo.position, coordMatrixForGL);
     glMultMatrixf((GLfloat*)&coordMatrixForGL);
@@ -1552,13 +1632,16 @@ bool rndShipVisibleUsingCoordSys(SpaceObj* spaceobj, Camera* camera)
     Outputs     :
     Return      : TRUE if the ship is not visible (totally faded), FALSE otherwise
 ----------------------------------------------------------------------------*/
-bool rndFade(SpaceObj* spaceobj, Camera* camera)
+bool32 rndFade(SpaceObj* spaceobj, Camera* camera)
 {
     vector distvec;
     real32 distsqr0, distsqr1, distsqr;
     real32 fadedist, maxdist, mindist;
 
-    real32 mult = 1.3f;
+    // Not sure when and why the 1.3 multiplier was introduced
+    // but culling of render objects, based on renderlistLimitSqr, doesn't include this multiplier
+    // and hence some objects won't ever fade and just disappear suddenly.
+    real32 mult = 1.0f; //1.3f;
 
     vecSub(distvec, camera->lookatpoint, spaceobj->posinfo.position);
     distsqr0 = vecMagnitudeSquared(distvec);
@@ -1568,7 +1651,7 @@ bool rndFade(SpaceObj* spaceobj, Camera* camera)
 
     distsqr = (distsqr0 < distsqr1) ? distsqr0 : distsqr1;
 
-    if (spaceobj->objtype == OBJ_ShipType)
+    if (spaceobj->header.objtype == OBJ_ShipType)
     {
         switch (((ShipStaticInfo*)spaceobj->staticinfo)->shipclass)
         {
@@ -1622,14 +1705,14 @@ bool rndFade(SpaceObj* spaceobj, Camera* camera)
         fadedist *= mult;
         maxdist = mult * fsqrt(maxdist);
     }
-    else if (spaceobj->objtype == OBJ_DerelictType)
+    else if (spaceobj->header.objtype == OBJ_DerelictType)
     {
         if (((DerelictStaticInfo*)spaceobj->staticinfo)->renderlistFade != 0.0f)
         {
             fadedist = ((DerelictStaticInfo*)spaceobj->staticinfo)->renderlistFade;
             maxdist  = ((DerelictStaticInfo*)spaceobj->staticinfo)->renderlistLimitSqr;
         }
-        else if (spaceobj->flags & SOF_BigObject)
+        else if (spaceobj->header.flags & SOF_BigObject)
         {
             fadedist = RENDER_MAXVIEWABLE_FADE;
             maxdist  = RENDER_MAXVIEWABLE_DISTANCE_SQR;
@@ -1645,7 +1728,7 @@ bool rndFade(SpaceObj* spaceobj, Camera* camera)
     }
     else
     {
-        if (spaceobj->flags & SOF_BigObject)
+        if (spaceobj->header.flags & SOF_BigObject)
         {
             fadedist = mult * RENDER_MAXVIEWABLE_FADE;
             maxdist  = mult * fsqrt(RENDER_MAXVIEWABLE_DISTANCE_SQR);
@@ -1657,25 +1740,52 @@ bool rndFade(SpaceObj* spaceobj, Camera* camera)
         }
     }
 
+    fadedist *= catSDLRenderDistanceMultiplier();
+    maxdist *= catSDLRenderDistanceMultiplier();
     mindist = maxdist - fadedist;
     fadedist *= fadedist;
     mindist *= mindist;
 
+    real32 fadeAmount = 0.0f;
+
     if (distsqr < mindist || g_ReplaceHack)
     {
-        meshSetFade(0.0f);
+        fadeAmount = 0.0f;
     }
     else if (distsqr < mindist+fadedist)
     {
-        real32 amount = (distsqr - mindist) / fadedist;
-        meshSetFade(amount);
-        rndAdditiveBlends(FALSE);
+        fadeAmount = (distsqr - mindist) / fadedist;
     }
     else
+    {
+        fadeAmount = 1.0f;
+    }
+
+    // When the camera eye is far from an object it can happen
+    // that the object is rendered further away then the camera far clip plane and
+    // gets only partially rendered (if at all). Lets fade out the object gracefully before that happens.
+    real32 cameraDistFade = 0.1f * CAMERA_CLIP_FAR;
+    real32 cameraDist = fsqrt(distsqr1);
+    if (cameraDist > (CAMERA_CLIP_FAR - cameraDistFade))
+    {
+        fadeAmount = min(1.0f, max(fadeAmount, (cameraDist - (CAMERA_CLIP_FAR - cameraDistFade))/cameraDistFade));
+    }
+
+    if (fadeAmount >= 1.0f)
     {
         meshSetFade(1.0f);
         return TRUE;
     }
+    else if (fadeAmount > 0.0f)
+    {
+        meshSetFade(fadeAmount);
+        rndAdditiveBlends(FALSE);
+    }
+    else
+    {
+        meshSetFade(0.0f);
+    }
+
 
     return FALSE;
 }
@@ -1693,6 +1803,7 @@ void rndUnFade()
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
+//TODO(type safety, 2026-04-24): Get rid of these
 #define camera ((Camera *)voidCamera)
 #define world  ((Derelict *)voidWorld)
 void rndRenderAHomeworld(void* voidCamera, void *voidWorld)
@@ -1704,15 +1815,15 @@ void rndRenderAHomeworld(void* voidCamera, void *voidWorld)
     sdword colorScheme = world->colorScheme;
 
     planetScale = world->staticinfo->scaleFactor;
-    position = &world->posinfo.position;
-    worldMesh = (meshdata *)world->staticinfo->staticheader.LOD->level[0].pData;
+    position = &world->obj.posinfo.position;
+    worldMesh = (meshdata *)world->staticinfo->common.LOD->level[0].pData;
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     rgluPerspective(btgFieldOfView, rndAspectRatio, rndNear(camera->clipPlaneNear), CAMERA_CLIP_FAR_PLANET);
 
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
-    hmatMakeHMatFromMat(&coordMatrixForGL,&world->rotinfo.coordsys);
+    hmatMakeHMatFromMat(&coordMatrixForGL,&world->rotatable.rotinfo.coordsys);
     hmatPutVectIntoHMatrixCol4(*position, coordMatrixForGL);
     glMultMatrixf((float *)&coordMatrixForGL);//ship's rotation matrix
     glScalef(planetScale, planetScale, planetScale);
@@ -1852,7 +1963,7 @@ real32 rndDockScalar(Ship* ship, Ship* dockship, real32 nearVal, real32 farVal)
     vector veclen;
     real32 dist;
 
-    vecSub(veclen, dockship->posinfo.position, ship->posinfo.position);
+    vecSub(veclen, dockship->obj.posinfo.position, ship->obj.posinfo.position);
     dist = fsqrt(vecMagnitudeSquared(veclen));
     if (dist < nearVal) dist = nearVal;
     if (dist > farVal)  dist = farVal;
@@ -1936,9 +2047,9 @@ void rndPreRenderDebugStuff(Camera *camera)
         {
             vector length;
 
-            length.x = camera->eyeposition.x - selSelected.ShipPtr[0]->posinfo.position.x;
-            length.y = camera->eyeposition.y - selSelected.ShipPtr[0]->posinfo.position.y;
-            length.z = camera->eyeposition.z - selSelected.ShipPtr[0]->posinfo.position.z;
+            length.x = camera->eyeposition.x - selSelected.ShipPtr[0]->obj.posinfo.position.x;
+            length.y = camera->eyeposition.y - selSelected.ShipPtr[0]->obj.posinfo.position.y;
+            length.z = camera->eyeposition.z - selSelected.ShipPtr[0]->obj.posinfo.position.z;
             dbgMessagef("Camera distance = %f", vecMagnitudeSquared(length));
         }
         else
@@ -1977,7 +2088,7 @@ void rndPostRenderDebug3DStuff(Camera *camera)
     {                                                       //if we should draw the NIS camera
         vector upVector = nisCamera->eyeposition;
         vector cameraVector;
-        static bool flashFlag;
+        static bool32 flashFlag;
 
         rndLightingEnable(FALSE);
         vecSub(cameraVector, nisCamera->lookatpoint, nisCamera->eyeposition);
@@ -1991,7 +2102,7 @@ void rndPostRenderDebug3DStuff(Camera *camera)
         primLine3(&nisCamera->eyeposition, &upVector, colWhite);
 //      if (selSelected.numShips > 0)
 //      {
-//          primLine3(&nisCamera->eyeposition, &selSelected.ShipPtr[0]->posinfo.position, flashFlag ? colWhite : colFuscia);
+//          primLine3(&nisCamera->eyeposition, &selSelected.ShipPtr[0]->obj.posinfo.position, flashFlag ? colWhite : colFuscia);
 //      }
         flashFlag ^= TRUE;
     }
@@ -2017,12 +2128,12 @@ void rndPostRenderDebug2DStuff(Camera *camera)
     if (lodDrawingMode && selSelected.numShips == 1)
     {
         vector length;
-        vector shippos = selSelected.ShipPtr[0]->collInfo.collPosition;
+        vector shippos = selSelected.ShipPtr[0]->impactable.collInfo.collPosition;
         sdword nCurrentLOD;
 
         if (!lodTuningMode)
         {
-            nCurrentLOD = selSelected.ShipPtr[0]->currentLOD;
+            nCurrentLOD = selSelected.ShipPtr[0]->obj.currentLOD;
         }
         else
         {
@@ -2155,7 +2266,7 @@ void rndPostRenderDebug2DStuff(Camera *camera)
             char string[64];
 
             dockship = ship->dockvars.dockship;
-            vecSub(veclen, ship->posinfo.position, dockship->posinfo.position);
+            vecSub(veclen, ship->obj.posinfo.position, dockship->obj.posinfo.position);
             dist = fsqrt(vecMagnitudeSquared(veclen));
             sprintf(string, "%0.2f m", dist);
             fontPrint(0, 0, colWhite, string);
@@ -2206,8 +2317,8 @@ void rndPostRenderDebug2DStuff(Camera *camera)
             vector veclen;
             real32 dist;
 
-//            vecSub(veclen, ship->posinfo.position, camera->eyeposition);
-            vecSub(veclen, ship->collInfo.collPosition, camera->eyeposition);
+//            vecSub(veclen, ship->obj.posinfo.position, camera->eyeposition);
+            vecSub(veclen, ship->impactable.collInfo.collPosition, camera->eyeposition);
             dist = fsqrt(vecMagnitudeSquared(veclen));
             sprintf(string, "dist %0.2f m", dist);
             fontPrint((MAIN_WindowWidth - fontWidth(string)) / 2,
@@ -2304,6 +2415,44 @@ void rndMainViewAllButRenderFunction(Camera *camera)
     ;
 }
 
+enum WhetherToDraw {
+    Draw = 1,
+    DontDraw = 0,
+};
+
+static enum WhetherToDraw onRenderEffect(Effect* effect) {
+    SpaceObj* effectowner = (SpaceObj*)effect->owner;
+    if (effectowner == NULL) return Draw;
+    if (effectowner->header.objtype != OBJ_BulletType) return Draw;
+
+    // effect is owned by a bullet
+    Bullet* bullet = (Bullet*)effectowner;
+    if (bullet->bulletType == BULLET_Beam && bullet->timelived <= UNIVERSE_UPDATE_PERIOD) {
+        return DontDraw;
+    }
+
+    if (bullet->bulletType != BULLET_Laser) return Draw;
+
+    /** Effect is owned by a defense fighter laser beam
+     *
+     * If we are rendering the nozzle flash effect, we can't know if the owner is still valid, so just skip to drawing
+     * and let the beam effect do the dereferencing for length adjustments (plus, we wouldn't want to do that twice).
+     *
+     * Gitlab #30 "Segfault on defense fighter laser" - Thibault Lemaire - 2024-04-10 - 3 of 3
+     */
+    if (bullet->effect != effect) return Draw;
+
+    // Effect is the laser beam
+    // bullet update 'feature' to draw laser to bullet
+    defenseFighterAdjustLaser(bullet);
+
+    // TODO: What length problem?
+    // Comment from 1997: "luke suggested fix to laser length problem"
+    etgEffectUpdate(effect, 0.0f);
+
+    return Draw;
+}
+
 /*-----------------------------------------------------------------------------
     Name        : rndMainViewRenderFunction
     Description : Render a mission sphere as referenced by a specific camera.
@@ -2316,6 +2465,8 @@ void rndMainViewAllButRenderFunction(Camera *camera)
                     rndMainViewRenderFunction will have to be made to
                     rndMainViewAllButRenderFunction.
 ----------------------------------------------------------------------------*/
+#include "render_enhancements.inc"
+
 void rndMainViewRenderFunction(Camera *camera)
 {
     Node *objnode;
@@ -2328,23 +2479,23 @@ void rndMainViewRenderFunction(Camera *camera)
     ShipStaticInfo *shipStaticInfo;
     sdword playerIndex;
     hmatrix coordMatrixForGL;
-//    matrix scaledMatrix;
-//    real32 scaleFactor;
-//    meshdata *worldMesh;
-    Effect *effect;
+    // matrix scaledMatrix;
+    // real32 scaleFactor;
+    // meshdata *worldMesh;
     static sdword shipTrails;
 #if SHOW_TRAIL_STATS
     extern sdword trailsUpdated, trailsNotUpdated;
 #endif
     extern sdword trailsRendered;
     sdword colorScheme;
-    bool displayEffect = FALSE;
+    bool32 displayEffect = FALSE;
 
     sdword asteroid0Count;
+    sdword scenePass;
 
     real32 scaledOffset[3];
     static real32 cameraOffset[3] = {0.0f, 0.0f, 0.0f};
-    static bool   cameraFloating = FALSE;
+    static bool32   cameraFloating = FALSE;
 
     mouseCursorObjPtr  = NULL;               //Falko: got an obscure crash where mouseCursorObjPtr was mangled, will this work?
 
@@ -2362,7 +2513,7 @@ void rndMainViewRenderFunction(Camera *camera)
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
     rgluPerspective(camera->fieldofview, rndAspectRatio,    //set projection matrix
-                    rndNear(camera->clipPlaneNear), camera->clipPlaneFar);
+                    rndNear(camera->clipPlaneNear), camera->clipPlaneFar * catSDLRenderDistanceMultiplier());
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
@@ -2390,7 +2541,7 @@ void rndMainViewRenderFunction(Camera *camera)
         cameraOffset[0] = cameraOffset[1] = cameraOffset[2] = 0.0f;
     }
 
-    if (cameraFloating)
+    if (cameraFloating && !debugScreenshots)
     {
         cameraOffset[0] = CAMERA_FLOAT_OFFSET_SCALAR0 * rndCameraOffset0();
         cameraOffset[1] = CAMERA_FLOAT_OFFSET_SCALAR1 * rndCameraOffset1();
@@ -2405,6 +2556,11 @@ void rndMainViewRenderFunction(Camera *camera)
     //get local copy of matrices
     glGetFloatv(GL_MODELVIEW_MATRIX, (GLfloat *)(&rndCameraMatrix));
     glGetFloatv(GL_PROJECTION_MATRIX, (GLfloat *)(&rndProjectionMatrix));
+
+    catSDLSceneEffectsBegin(rndNear(camera->clipPlaneNear), camera->clipPlaneFar * catSDLRenderDistanceMultiplier());
+    catSDLSceneHDRBegin();
+    cataVisualLightsCollect(camera);
+    cataDeferredEngineTrailCount = 0;
 
     //position light(s) in world
     lightPositionSet();
@@ -2482,18 +2638,20 @@ void rndMainViewRenderFunction(Camera *camera)
     lightSetLighting();
 #endif
 
+    cataEnvironmentCollect();
+
     //render all worlds in the universe
     for (i = 0; i < UNIV_NUMBER_WORLDS; i++)
     {
         if (universe.world[i] != NULL)
         {                                                   //if this one defined
-            if (universe.world[i]->objtype == OBJ_DerelictType)
+            if (universe.world[i]->header.objtype == OBJ_DerelictType)
             {                                               //if it's a derelict
                 rndRenderAHomeworld(camera, universe.world[i]);
             }
             else
             {                                               //else it must be a world effect
-                dbgAssertOrIgnore(universe.world[i]->objtype == OBJ_EffectType);
+                dbgAssertOrIgnore(universe.world[i]->header.objtype == OBJ_EffectType);
                 rndRenderAWorldEffect(camera, (Effect *)universe.world[i]);
             }
         }
@@ -2518,16 +2676,25 @@ void rndMainViewRenderFunction(Camera *camera)
     trailsRendered = shipTrails = 0;
     alodSetPolys(0);
 
+    /* Capture solid depth before drawing sorted billboards/weapon effects. */
+    for (scenePass = 0; scenePass < 2; ++scenePass) {
+    if (scenePass == 1) catSDLSceneDepthCapture();
     objnode = universe.RenderList.head;
 
     while (objnode != NULL)
     {
         spaceobj = (SpaceObj *)listGetStructOfNode(objnode);
+        dbgAssertOrIgnore(spaceobj->renderlink.belongto != NULL);
 
+        if (((spaceobj->header.objtype == OBJ_EffectType ||
+              spaceobj->header.objtype == OBJ_BulletType) ? 1 : 0) != scenePass) {
+            objnode = objnode->next;
+            continue;
+        }
+        cataVisualBeginSpaceObj(spaceobj);
         g_WireframeHack = FALSE;
-        rndPerspectiveCorrection(FALSE);
 
-        switch (spaceobj->objtype)
+        switch (spaceobj->header.objtype)
         {
             case OBJ_BulletType:                            //type bullet
                 if (((Bullet *)spaceobj)->effect == NULL)
@@ -2551,45 +2718,26 @@ dontdraw:
                     rndLightingEnable(TRUE);
                 }
                 break;
-            case OBJ_EffectType:                            //if type effect
-                effect = (Effect *)spaceobj;                    //get effect pointer
-                if(effect->owner != NULL)
-                {
-                    SpaceObj *effectowner = (SpaceObj *)effect->owner;
-                    if(effectowner->objtype == OBJ_BulletType)
-                    {
-                        //effect is owned by a bullet
-                        if(((Bullet *) effectowner)->bulletType == BULLET_Laser)
-                        {
-                        //effect is owned by a defense fighter laser beam
-                        defenseFighterAdjustLaser(((Bullet *) effectowner));
-                        etgEffectUpdate(effect, 0.0f);                        //luke suggested fix to laser length problem
-                        }
-                        else if(((Bullet *) effectowner)->bulletType == BULLET_Beam)
-                        {
-                            if(((Bullet *)effectowner)->timelived <= UNIVERSE_UPDATE_PERIOD)
-                            {
-                            goto dontdraw2;
-                            }
-                        }
-                    }
+            case OBJ_EffectType: { // if type effect
+                Effect* effect = (Effect*)spaceobj;
+                if (onRenderEffect(effect) == Draw) {
+                    etgEffectDraw(effect);
                 }
-                etgEffectDraw(effect);
-dontdraw2:;
-                break;
-            case OBJ_ShipType:
-                if (spaceobj->staticinfo->staticheader.LOD != NULL)
+            } break;
+            case OBJ_ShipType: {
+                Ship* ship = (Ship*)spaceobj;
+                if (ship->staticinfo->common.LOD != NULL)
                 {
-                    if(!bitTest(spaceobj->flags,SOF_Cloaked) ||
-                       ((Ship *)spaceobj)->playerowner == universe.curPlayerPtr ||
-                       (proximityCanPlayerSeeShip(universe.curPlayerPtr,((Ship *)spaceobj))))       //if ship isn't cloaked or it is the players
+                    if(!bitTest(ship->header.flags,SOF_Cloaked) ||
+                       ship->playerowner == universe.curPlayerPtr ||
+                       (proximityCanPlayerSeeShip(universe.curPlayerPtr,ship)))       //if ship isn't cloaked or it is the players
                     {
                         //put the ship into the mission map array
 //                        mmAddShipToMapArray((ShipPtr)spaceobj);
                         shipStaticInfo = (ShipStaticInfo *)spaceobj->staticinfo;
-                        playerIndex = (sdword)((Ship *)spaceobj)->playerowner->playerIndex;
-                        dbgAssertOrIgnore((spaceobj->flags & SOF_Rotatable) != 0);
-                        selCircleCompute(&rndCameraMatrix, &rndProjectionMatrix, (SpaceObjRotImpTarg *)spaceobj);//compute selection circle
+                        playerIndex = (sdword)ship->playerowner->playerIndex;
+                        dbgAssertOrIgnore((spaceobj->header.flags & SOF_Rotatable) != 0);
+                        selCircleCompute(&rndCameraMatrix, &rndProjectionMatrix, &ship->targetable);//compute selection circle
 
 #if RND_VISUALIZATION
     #if DEBUG_COLLISIONS
@@ -2603,9 +2751,9 @@ dontdraw2:;
 #endif
 
                         glPushMatrix();
-                        level = lodLevelGet((void *)spaceobj, &camera->eyeposition, &((SpaceObjRotImp *)spaceobj)->collInfo.collPosition);
+                        level = lodLevelGet((void *)spaceobj, &camera->eyeposition, &ship->impactable.collInfo.collPosition);
 
-                        if (taskTimeElapsed-((Ship *)spaceobj)->flashtimer < FLASH_TIMER)
+                        if (taskTimeElapsed-ship->targetable.flashtimer < FLASH_TIMER)
                         {
                             g_ReplaceHack = TRUE;
                         }
@@ -2615,17 +2763,17 @@ dontdraw2:;
                             case LT_Invalid:
                                 break;
                             case LT_Mesh:
-                                displayEffect = hsShouldDisplayEffect((Ship*)spaceobj);
+                                displayEffect = hsShouldDisplayEffect(ship);
 #if LIGHT_PLAYER_COLORS
                                 lightPlayerColorLightSet(playerIndex);
 #endif //LIGHT_PLAYER_COLORS
-                                hmatMakeHMatFromMat(&coordMatrixForGL,&((SpaceObjRot *)spaceobj)->rotinfo.coordsys);
+                                hmatMakeHMatFromMat(&coordMatrixForGL,&ship->rotatable.rotinfo.coordsys);
                                 hmatPutVectIntoHMatrixCol4(spaceobj->posinfo.position,coordMatrixForGL);
                                 glMultMatrixf((float *)&coordMatrixForGL);//ship's rotation matrix
                                 shPushLightMatrix(&coordMatrixForGL);
                                 if (selCameraSpace.z < 0.0f)
                                 {
-                                    //((Ship *)spaceobj)->magnitudeSquared = 1.0f - selCameraSpace.z * shipStaticInfo->NLIPS;
+                                    //ship->magnitudeSquared = 1.0f - selCameraSpace.z * shipStaticInfo->NLIPS;
 #if RND_SCALECAP_TWEAK
                                     if (selSelected.numShips == 1 &&
                                         selSelected.ShipPtr[0]->staticinfo == shipStaticInfo)
@@ -2650,25 +2798,25 @@ dontdraw2:;
                                         real32 scaleFactor;
                                         glEnable(GL_RESCALE_NORMAL);
                                         rndNormalization = TRUE;
-                                        scaleFactor = 1.0f - 0.5 * selCameraSpace.z * shipStaticInfo->scaleCap;
+                                        scaleFactor = 1.0f - selCameraSpace.z * shipStaticInfo->scaleCap;
 #if RND_VERBOSE_LEVEL >= 1
                                         if (isnan((double)scaleFactor))
                                         {
                                             dbgMessage("-- scaleFactor is NaN --");
                                         }
 #endif
-                                        ((Ship *)spaceobj)->magnitudeSquared = scaleFactor;
+                                        ship->magnitudeSquared = scaleFactor;
                                         glScalef(scaleFactor, scaleFactor, scaleFactor);
-                                        ((Ship *)spaceobj)->collInfo.selCircleRadius *= scaleFactor;
+                                        ship->impactable.collInfo.selCircleRadius *= scaleFactor;
                                     }
                                     else
                                     {
-                                        ((Ship *)spaceobj)->magnitudeSquared = 1.0f;
+                                        ship->magnitudeSquared = 1.0f;
                                     }
                                 }
                                 else                        //don't even bother rendering if behind camera
                                 {
-                                    ((Ship *)spaceobj)->magnitudeSquared = 1.0f;
+                                    ship->magnitudeSquared = 1.0f;
 //!!!                                    break;
                                 }
 #if SO_CLOOGE_SCALE
@@ -2680,9 +2828,9 @@ dontdraw2:;
                                 }
 #endif
 #if RND_VISUALIZATION
-                                if (dockLines) dockDrawDockInfo((Ship *)spaceobj);
-                                if (gunLines) gunDrawGunInfo((Ship *)spaceobj);
-                                if (dockLines) dockDrawSalvageInfo((SpaceObjRotImpTargGuidanceShipDerelict *)spaceobj);
+                                if (dockLines) dockDrawDockInfo(ship);
+                                if (gunLines) gunDrawGunInfo(ship);
+                                if (dockLines) dockDrawSalvageInfo(&ship->shipOrDerelict);
 #endif
 
  /*
@@ -2690,7 +2838,7 @@ dontdraw2:;
                                 {
                                     case R1:
                                     case R2:
-                                        i = ((Ship *)spaceobj)->playerowner->playerIndex;
+                                        i = ship->playerowner->playerIndex;
                                         dbgAssertOrIgnore(i >= 0 && i < 8);//!!!
                                         break;
                                     default:
@@ -2698,17 +2846,16 @@ dontdraw2:;
                                         break;
                                 }
 */
-                                i = ((Ship *)spaceobj)->colorScheme;
+                                i = ship->colorScheme;
                                 dbgAssertOrIgnore(i >= 0 && i < MAX_MULTIPLAYER_PLAYERS);
-                                if (bitTest(spaceobj->flags,SOF_Cloaked))
+                                if (bitTest(spaceobj->header.flags,SOF_Cloaked))
                                 {
-                                    g_WireframeHack = (bool8)((((Ship *)spaceobj)->playerowner == universe.curPlayerPtr) || proximityCanPlayerSeeShip(universe.curPlayerPtr,((Ship *)spaceobj)));
+                                    g_WireframeHack = (bool8)((ship->playerowner == universe.curPlayerPtr) || proximityCanPlayerSeeShip(universe.curPlayerPtr,ship));
                                 }
 
                                 if (rndShipVisible(spaceobj, camera))
                                 {
-                                    bool result = rndFade(spaceobj, camera);
-                                    Ship* ship = (Ship*)spaceobj;
+                                    bool32 result = rndFade(spaceobj, camera);
                                     ShipSinglePlayerGameInfo* ssinfo = ship->shipSinglePlayerGameInfo;
 
                                     if (ssinfo != NULL)
@@ -2721,11 +2868,6 @@ dontdraw2:;
 
                                     if (!result)
                                     {
-                                        if (spaceobj->currentLOD == 0)
-                                        {
-                                            rndPerspectiveCorrection(TRUE);
-                                        }
-
                                         meshRenders++;
 
                                         if (rndInsideShip(spaceobj, camera))
@@ -2742,7 +2884,7 @@ dontdraw2:;
                                             {
                                                 hsNoGate(TRUE);
                                             }
-                                            hsContinue((Ship*)spaceobj, displayEffect);
+                                            hsContinue(ship, displayEffect);
                                             if (ssinfo->staticHyperspaceGate)
                                             {
                                                 hsNoGate(FALSE);
@@ -2752,17 +2894,17 @@ dontdraw2:;
                                         //
                                         // lighting while docking
                                         //
-                                        if (((Ship*)spaceobj)->dockvars.reserveddocking != -1 &&
-                                            ((Ship*)spaceobj)->dockvars.dockship != NULL)
+                                        if (ship->dockvars.reserveddocking != -1 &&
+                                            ship->dockvars.dockship != NULL)
                                         {
                                             Ship* dockship;
                                             real32 t, nearVal, farVal;
 
-                                            dockship = ((Ship*)spaceobj)->dockvars.dockship;
+                                            dockship = ship->dockvars.dockship;
                                             nearVal = dockship->staticinfo->dockLightNear;
                                             farVal  = dockship->staticinfo->dockLightFar;
-                                            t = rndDockScalar((Ship*)spaceobj,
-                                                              ((Ship*)spaceobj)->dockvars.dockship,
+                                            t = rndDockScalar(ship,
+                                                              ship->dockvars.dockship,
                                                               nearVal, farVal);
                                             shDockLightColor(dockship->staticinfo->dockLightColor);
                                             shDockLight(t);
@@ -2774,13 +2916,13 @@ dontdraw2:;
                                         {
 #if DEBUG_VISIBLE_POLYS
                                             extern sdword visiblePoly;
-                                            extern bool g_Points;
-                                            extern bool g_SpecificPoly;
+                                            extern bool32 g_Points;
+                                            extern bool32 g_SpecificPoly;
 #endif
-                                            if (((Ship *)spaceobj)->bindings != NULL)
+                                            if (ship->bindings != NULL)
                                             {
-                                                meshRenderShipHierarchy(((Ship *)spaceobj)->bindings,
-                                                        ((Ship *)spaceobj)->currentLOD,
+                                                meshRenderShipHierarchy(ship->bindings,
+                                                        ship->obj.currentLOD,
                                                         (meshdata *)level->pData, i);
 #if DEBUG_VISIBLE_POLYS
                                                 if (visiblePoly >= 0)
@@ -2788,14 +2930,14 @@ dontdraw2:;
                                                     g_SpecificPoly = TRUE;
                                                     g_WireframeHack = TRUE;
                                                     glScalef(1.02f, 1.02f, 1.02f);
-                                                    meshRenderShipHierarchy(((Ship*)spaceobj)->bindings,
-                                                                            ((Ship*)spaceobj)->currentLOD,
+                                                    meshRenderShipHierarchy(ship->bindings,
+                                                                            ship->obj.currentLOD,
                                                                             (meshdata*)level->pData, i);
                                                     g_WireframeHack = FALSE;
                                                     glScalef(1.01f, 1.01f, 1.01f);
                                                     g_Points = TRUE;
-                                                    meshRenderShipHierarchy(((Ship*)spaceobj)->bindings,
-                                                                            ((Ship*)spaceobj)->currentLOD,
+                                                    meshRenderShipHierarchy(ship->bindings,
+                                                                            ship->obj.currentLOD,
                                                                             (meshdata*)level->pData, i);
                                                     g_Points = FALSE;
                                                     g_SpecificPoly = FALSE;
@@ -2823,12 +2965,10 @@ dontdraw2:;
                                             }
                                             spaceobj->renderedLODs |= (1 << spaceobj->currentLOD);
 
-                                            rndPerspectiveCorrection(FALSE);
-
                                             //navlights
-                                            if (!bitTest(spaceobj->flags, SOF_Cloaked))
+                                            if (!bitTest(ship->header.flags, SOF_Cloaked))
                                             {
-                                                RenderNAVLights((Ship*)spaceobj);
+                                                RenderNAVLights(ship);
                                             }
                                         }
 
@@ -2863,7 +3003,7 @@ dontdraw2:;
                                 rndTextureEnable(FALSE);
                                 rndLightingEnable(FALSE);
                                 primPointSize3(&spaceobj->posinfo.position,
-                                    ((Ship *)spaceobj)->collInfo.selCircleRadius,
+                                    ship->impactable.collInfo.selCircleRadius,
                                     toPlayerColor[playerIndex]);
                                 rndLightingEnable(TRUE);
                                 break;
@@ -2885,16 +3025,16 @@ dontdraw2:;
                             udword index;
                             for (index = 0; index < 2; index++)
                             {
-                                if (((Ship*)spaceobj)->lightning[index] != NULL)
+                                if (ship->lightning[index] != NULL)
                                 {
-                                    lightning* l = (lightning*)((Ship*)spaceobj)->lightning[index];
+                                    lightning* l = (lightning*)ship->lightning[index];
                                     cloudRenderAndUpdateLightning(l, spaceobj->currentLOD);
 
                                     l->countdown--;
                                     if (l->countdown == 0)
                                     {
                                         cloudKillLightning(l);
-                                        ((Ship*)spaceobj)->lightning[index] = NULL;
+                                        ship->lightning[index] = NULL;
                                     }
                                 }
                             }
@@ -2903,7 +3043,6 @@ dontdraw2:;
                         glPopMatrix();
 
                         {
-                            Ship* ship = (Ship*)spaceobj;
                             ShipSinglePlayerGameInfo* ssinfo = ship->shipSinglePlayerGameInfo;
 
                             if (ssinfo != NULL &&
@@ -2914,7 +3053,7 @@ dontdraw2:;
                                 {
                                     hsNoGate(TRUE);
                                 }
-                                hsEnd((Ship*)spaceobj, displayEffect);
+                                hsEnd(ship, displayEffect);
                                 if (ssinfo->staticHyperspaceGate)
                                 {
                                     hsNoGate(FALSE);
@@ -2922,21 +3061,16 @@ dontdraw2:;
                             }
                         }
 
-                        rndPerspectiveCorrection(FALSE);
-
                         rndFade(spaceobj, camera);
-                        if (!bitTest(spaceobj->flags, SOF_Cloaked) || (((Ship*)spaceobj)->playerowner == universe.curPlayerPtr) || proximityCanPlayerSeeShip(universe.curPlayerPtr,(Ship*)spaceobj))
+                        if (!bitTest(spaceobj->header.flags, SOF_Cloaked) || (ship->playerowner == universe.curPlayerPtr) || proximityCanPlayerSeeShip(universe.curPlayerPtr,ship))
 
                         {
                             udword idx;
                             for (idx = 0; idx < MAX_NUM_TRAILS; idx++)
                             {
-                                if (((Ship*)spaceobj)->trail[idx] != NULL)
+                                if (ship->trail[idx] != NULL)
                                 {
-                                    trailDraw(&((Ship*)spaceobj)->enginePosition,
-                                              ((Ship*)spaceobj)->trail[idx],
-                                              spaceobj->currentLOD,
-                                              ((Ship *)spaceobj)->colorScheme);
+                                    cataQueueEngineTrail(ship, ship->trail[idx], spaceobj->currentLOD);
                                 }
                             }
                         }
@@ -2945,45 +3079,46 @@ dontdraw2:;
                 }
                 else
                 {                                           //else behind camera
-                    ((Ship *)spaceobj)->collInfo.selCircleRadius = -1.0f;
+                    ship->impactable.collInfo.selCircleRadius = -1.0f;
                 }
-                break;
-            case OBJ_DerelictType:
-                if (((Derelict *)spaceobj)->staticinfo->worldRender)
+            } break;
+            case OBJ_DerelictType: {
+                Derelict* derelict = (Derelict*)spaceobj;
+                if (derelict->staticinfo->worldRender)
                 {                                           //if it's a world derelict
                     break;                                  //render as normal
                 }
 
-                if (((Derelict *)spaceobj)->derelicttype == HyperspaceGate)
+                if (derelict->derelicttype == HyperspaceGate)
                 {
-                    selCircleCompute(&rndCameraMatrix, &rndProjectionMatrix, (SpaceObjRotImpTarg *)spaceobj);//compute selection circle
+                    selCircleCompute(&rndCameraMatrix, &rndProjectionMatrix, &derelict->targetable);//compute selection circle
 
 #if RND_VISUALIZATION
                     if (RENDER_BOXES)
                     {
-                        collDrawCollisionInfo((SpaceObjRotImp *)spaceobj);
+                        collDrawCollisionInfo(&derelict->impactable);
                     }
 #endif
                     break;
                 }
-
-                //else fall through
+            } //else fall through
             case OBJ_AsteroidType:
             case OBJ_DustType:
             case OBJ_GasType:
             case OBJ_MissileType:
                 //cloaked effect hack...change later when implement 'stages maybe'
-                if(bitTest(spaceobj->flags,SOF_Cloaked))
+                if(bitTest(spaceobj->header.flags,SOF_Cloaked))
                     break;   //if it isn't cloaked, or it is and it is the local players field draw it
 
-                if (spaceobj->staticinfo->staticheader.LOD != NULL)
+                if (spaceobj->staticinfo->LOD != NULL)
                 {
-                    dbgAssertOrIgnore((spaceobj->flags & (SOF_Rotatable+SOF_Impactable+SOF_Targetable)) != 0);
+                    dbgAssertOrIgnore((spaceobj->header.flags & (SOF_Rotatable+SOF_Impactable+SOF_Targetable)) != 0);
+                    SpaceObjRotImpTarg* targetable = (SpaceObjRotImpTarg*)spaceobj;
 
                     //add this space object to the mission map array
 //                    mmAddObjToMapArray(spaceobj);
 
-                    selCircleCompute(&rndCameraMatrix, &rndProjectionMatrix, (SpaceObjRotImpTarg *)spaceobj);//compute selection circle
+                    selCircleCompute(&rndCameraMatrix, &rndProjectionMatrix, targetable);//compute selection circle
 
 #if RND_VISUALIZATION
 #if DEBUG_COLLISIONS
@@ -2991,15 +3126,15 @@ dontdraw2:;
 #else
                     if (RENDER_BOXES)
                     {
-                        collDrawCollisionInfo((SpaceObjRotImp *)spaceobj);
+                        collDrawCollisionInfo(&targetable->impactable);
                     }
 #endif
 #endif
 
                     glPushMatrix();
-                    level = lodLevelGet((void *)spaceobj, &camera->eyeposition, &((SpaceObjRotImp *)spaceobj)->collInfo.collPosition);
+                    level = lodLevelGet((void *)spaceobj, &camera->eyeposition, &targetable->impactable.collInfo.collPosition);
 
-                    if (taskTimeElapsed-((Ship *)spaceobj)->flashtimer < FLASH_TIMER)
+                    if (taskTimeElapsed- targetable->flashtimer < FLASH_TIMER)
                     {
                         g_ReplaceHack = TRUE;
                     }
@@ -3014,12 +3149,12 @@ dontdraw2:;
 //!!!                            lightSetLighting();
 #endif
                             g_RndPosition = spaceobj->posinfo.position;
-                            hmatMakeHMatFromMat(&coordMatrixForGL,&((SpaceObjRot *)spaceobj)->rotinfo.coordsys);
+                            hmatMakeHMatFromMat(&coordMatrixForGL, &targetable->rotatable.rotinfo.coordsys);
                             hmatPutVectIntoHMatrixCol4(spaceobj->posinfo.position,coordMatrixForGL);
                             glMultMatrixf((float *)&coordMatrixForGL);//ship's rotation matrix
                             shPushLightMatrix(&coordMatrixForGL);
 
-                            if (spaceobj->objtype == OBJ_AsteroidType)
+                            if (spaceobj->header.objtype == OBJ_AsteroidType)
                             {
                                 real32 scaling = ((Asteroid *)spaceobj)->scaling;
                                 if (scaling != 1.0f)
@@ -3029,18 +3164,18 @@ dontdraw2:;
                             }
 
 #ifdef HW_BUILD_FOR_DEBUGGING
-                            if(spaceobj->objtype == OBJ_DerelictType)
-                            if(((Derelict *)spaceobj)->derelicttype < NUM_DERELICTTYPES)
-                            if (dockLines) dockDrawSalvageInfo((SpaceObjRotImpTargGuidanceShipDerelict *)spaceobj);
+                            if (spaceobj->header.objtype == OBJ_DerelictType &&
+                                ((Derelict*)spaceobj)->derelicttype < NUM_DERELICTTYPES && dockLines)
+                                dockDrawSalvageInfo((ShipOrDerelict*)spaceobj);
 #endif
                             colorScheme = 0;
-                            switch (spaceobj->objtype)
+                            switch (spaceobj->header.objtype)
                             {
                             case OBJ_GasType:
                             case OBJ_DustType:
                                 rndFade(spaceobj, camera);
                                 meshRenders++;
-                                cloudRenderSystem(((DustCloud*)spaceobj)->stub, spaceobj->currentLOD);
+                                cloudRenderSystem((void*)level->pData, ((DustCloud*)spaceobj)->stub, spaceobj->currentLOD);
 //                                shipsAtLOD[spaceobj->currentLOD]++;
                                 rndUnFade();
                                 break;
@@ -3056,22 +3191,17 @@ renderDefault:
                                 {
                                     rndFade(spaceobj, camera);
 
-                                    if (spaceobj->currentLOD == 0)
-                                    {
-                                        rndPerspectiveCorrection(TRUE);
-                                    }
                                     rndGLStateLog("Before Derelict");
                                     meshRenders++;
                                     meshRender((meshdata *)level->pData,colorScheme);
                                     spaceobj->renderedLODs |= (1 << spaceobj->currentLOD);
                                     rndGLStateLog("After Derelict");
                                     //navlights
-                                    if (spaceobj->objtype == OBJ_DerelictType && !bitTest(spaceobj->flags, SOF_Cloaked))
+                                    if (spaceobj->header.objtype == OBJ_DerelictType && !bitTest(spaceobj->header.flags, SOF_Cloaked))
                                     {
                                         RenderNAVLights((Ship*)spaceobj);
                                     }
 
-                                    rndPerspectiveCorrection(FALSE);
 #if DEBUG_VERBOSE_SHIP_STATS
                                     if (rndDisplayFrameRate)
                                     {
@@ -3095,8 +3225,8 @@ renderDefault:
                             rndTextureEnable(FALSE);
                             rndLightingEnable(FALSE);
                             primPointSize3(&spaceobj->posinfo.position,
-                                           ((Ship *)spaceobj)->collInfo.selCircleRadius,
-                                           spaceobj->staticinfo->staticheader.LOD->pointColor);
+                                           targetable->impactable.collInfo.selCircleRadius,
+                                           spaceobj->staticinfo->LOD->pointColor);
                             rndLightingEnable(TRUE);
                             break;
                         case LT_Function:
@@ -3115,7 +3245,7 @@ renderDefault:
 
                     glPopMatrix();
 
-                    if (spaceobj->objtype == OBJ_MissileType)
+                    if (spaceobj->header.objtype == OBJ_MissileType)
                     {
                         Missile* mis = (Missile*)spaceobj;
 
@@ -3132,9 +3262,11 @@ renderDefault:
                 //do nothing
                 break;
             default:
-                dbgFatalf(DBG_Loc, "Undefined object type %d", spaceobj->objtype);
+                dbgFatalf(DBG_Loc, "Undefined object type %d", spaceobj->header.objtype);
         }
+        cataVisualEndSpaceObj();
         objnode = objnode->next;
+    }
     }
 
     //
@@ -3152,10 +3284,10 @@ renderDefault:
     {
         spaceobj = (SpaceObj*)listGetStructOfNode(objnode);
 
-        switch (spaceobj->objtype)
+        switch (spaceobj->header.objtype)
         {
         case OBJ_AsteroidType:
-            asteroid0Data[asteroid0Count].c = spaceobj->staticinfo->staticheader.LOD->pointColor;
+            asteroid0Data[asteroid0Count].c = spaceobj->staticinfo->LOD->pointColor;
             asteroid0Data[asteroid0Count].position = &spaceobj->posinfo.position;
             asteroid0Count++;
             if (asteroid0Count == ASTEROID0DATA_SIZE)
@@ -3166,7 +3298,7 @@ renderDefault:
             break;
 
         default:
-            dbgFatalf(DBG_Loc, "MinorRenderList contains invalid object type %d", spaceobj->objtype);
+            dbgFatalf(DBG_Loc, "MinorRenderList contains invalid object type %d", spaceobj->header.objtype);
         }
 
         objnode = objnode->next;
@@ -3182,9 +3314,11 @@ renderDefault:
 
     alodAdjustScaleFactor();
 
-    rndPerspectiveCorrection(FALSE);
-
     nebRender();
+    cataDrawDeferredEngineTrails();
+    catSDLSceneHDRPromote();
+    cataVisualLightsDrawEmissive();
+    catSDLSceneBloom();
 
     if (rndPostObjectCallback != NULL)
     {                                                       //render the post-object callback if needed
@@ -3298,8 +3432,8 @@ udword rndLoadTarga(char* filename, sdword* width, sdword* height)
     glGenTextures(1, &handle);
     trClearCurrent();
     glBindTexture(GL_TEXTURE_2D, handle);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, *width, *height,
@@ -3308,101 +3442,6 @@ udword rndLoadTarga(char* filename, sdword* width, sdword* height)
     memFree(data);
 
     return handle;
-}
-
-/*-----------------------------------------------------------------------------
-    Name        : rndLoadShamelessPlug
-    Description : loads or frees the Relic shameless plug texture
-    Inputs      : on - TRUE or FALSE (load or free)
-    Outputs     : plug_handle is either valid or invalid
-    Return      :
-----------------------------------------------------------------------------*/
-void rndLoadShamelessPlug(bool on)
-{
-    // Plug removed - adam 2023
-}
-
-/*-----------------------------------------------------------------------------
-    Name        : rndShamelessPlug
-    Description : displays the Relic shameless plug in bottom right corner of screen
-    Inputs      :
-    Outputs     :
-    Return      :
-----------------------------------------------------------------------------*/
-void rndShamelessPlug()
-{
-    GLboolean blendOn, depthOn;
-    GLfloat   fwidth, fheight;
-    GLint     matrixMode;
-    sdword    lightOn;
-
-    GLfloat   projection[16];
-    GLfloat   winWidth, winHeight;
-
-#if RND_PLUG_DISABLEABLE
-    if (!rndShamelessPlugEnabled)
-    {
-        return;
-    }
-#endif
-
-    if (plug_handle == 0)
-    {
-        rndLoadShamelessPlug(TRUE);
-    }
-
-    fwidth  = (GLfloat)plug_width;
-    fheight = (GLfloat)plug_height;
-    winWidth  = (GLfloat)MAIN_WindowWidth;
-    winHeight = (GLfloat)MAIN_WindowHeight;
-
-    glGetIntegerv(GL_MATRIX_MODE, &matrixMode);
-    glGetFloatv(GL_PROJECTION_MATRIX, projection);
-
-    glMatrixMode(GL_PROJECTION);
-    glLoadIdentity();
-    rgluOrtho2D(0.0f, winWidth, 0.0f, winHeight);
-    glMatrixMode(GL_MODELVIEW);
-    glPushMatrix();
-    glLoadIdentity();
-
-    blendOn = glIsEnabled(GL_BLEND);
-    lightOn = rndLightingEnable(FALSE);
-    depthOn = glIsEnabled(GL_DEPTH_TEST);
-    if (!blendOn) glEnable(GL_BLEND);
-    if (depthOn)  glDisable(GL_DEPTH_TEST);
-
-    winWidth  -= 1.0f;
-    winHeight -= 1.0f;
-
-    rndTextureEnable(TRUE);
-    rndAdditiveBlends(FALSE);
-    trClearCurrent();
-    glBindTexture(GL_TEXTURE_2D, plug_handle);
-
-    glColor4ub(255,255,255,255);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0.0f, 1.0f);
-    glVertex2f(winWidth - fwidth, fheight);
-    glTexCoord2f(0.0f, 0.0f);
-    glVertex2f(winWidth - fwidth, 0);
-    glTexCoord2f(1.0f, 0.0f);
-    glVertex2f(winWidth, 0);
-    glTexCoord2f(1.0f, 1.0f);
-    glVertex2f(winWidth, fheight);
-    glEnd();
-
-    glPopMatrix();
-    glMatrixMode(GL_PROJECTION);
-    glLoadMatrixf(projection);
-    if (matrixMode == GL_MODELVIEW)
-    {
-        glMatrixMode(GL_MODELVIEW);
-    }
-
-    rndLightingEnable(lightOn);
-    if (!blendOn) glDisable(GL_BLEND);
-    if (depthOn)  glEnable(GL_DEPTH_TEST);
 }
 
 extern udword receivedPacketNumber;
@@ -3512,7 +3551,7 @@ void rndDrawOnScreenDebugInfo(void)
             fontPrintf(MAIN_WindowWidth - width, fontHeight(" ") + 1, colWhite, "P:  %.2f", mrPitch * 180.0f / PI);
             fontPrintf(MAIN_WindowWidth - width, (fontHeight(" ") + 1) * 2, colWhite, "B:  %.2f", mrBank * 180.0f / PI);
             fontPrintf(MAIN_WindowWidth - width, (fontHeight(" ") + 1) * 3, colWhite, "I: %d", madTestHPBIndex);
-            if (keyIsHit(ALTKEY))
+            if (keyIsHit(ALTKEY) || keyIsHit(RALTKEY))
             {
                 mrHeading = mrPitch = mrBank = 0.0f;
             }
@@ -3524,7 +3563,7 @@ void rndDrawOnScreenDebugInfo(void)
 #if PIE_VISUALIZE_VERTICAL
     if (pieOnScreen)
     {
-        static bool pieFlashFlag = FALSE;
+        static bool32 pieFlashFlag = FALSE;
         pieFlashFlag ^= TRUE;
         if (pieFlashFlag)
         {
@@ -3608,7 +3647,7 @@ void rndDrawOnScreenDebugInfo(void)
             }
             else if (keyIsHit(SEVENKEY))
             {
-                extern bool g_Output;
+                extern bool32 g_Output;
                 g_Output = TRUE;
             }
         }
@@ -3694,11 +3733,11 @@ void rndDrawOnScreenDebugInfo(void)
         static char string[256];
         if (selSelecting.numTargets == 1)
         {
-            sprintf(string, "deltaXYZ = (%.2f, %.2f, %.2f)", selSelecting.TargetPtr[0]->posinfo.position.x - selSelected.ShipPtr[0]->posinfo.position.x, selSelecting.TargetPtr[0]->posinfo.position.y - selSelected.ShipPtr[0]->posinfo.position.y, selSelecting.TargetPtr[0]->posinfo.position.z - selSelected.ShipPtr[0]->posinfo.position.z);
+            sprintf(string, "deltaXYZ = (%.2f, %.2f, %.2f)", selSelecting.TargetPtr[0]->obj.posinfo.position.x - selSelected.ShipPtr[0]->obj.posinfo.position.x, selSelecting.TargetPtr[0]->obj.posinfo.position.y - selSelected.ShipPtr[0]->obj.posinfo.position.y, selSelecting.TargetPtr[0]->obj.posinfo.position.z - selSelected.ShipPtr[0]->obj.posinfo.position.z);
         }
         else
         {
-            sprintf(string, "XYZ = (%.2f, %.2f, %.2f)", selSelected.ShipPtr[0]->posinfo.position.x, selSelected.ShipPtr[0]->posinfo.position.y, selSelected.ShipPtr[0]->posinfo.position.z);
+            sprintf(string, "XYZ = (%.2f, %.2f, %.2f)", selSelected.ShipPtr[0]->obj.posinfo.position.x, selSelected.ShipPtr[0]->obj.posinfo.position.y, selSelected.ShipPtr[0]->obj.posinfo.position.z);
         }
         fontPrint(MAIN_WindowWidth - fontWidth(string), 0, colWhite, string);
     }
@@ -3764,7 +3803,7 @@ void rndDrawOnScreenDebugInfo(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void rndDrawScissorBars(bool scissorEnabled)
+void rndDrawScissorBars(bool32 scissorEnabled)
 {
     sdword y;
     real32 GLy, oneGLy;
@@ -3784,15 +3823,22 @@ void rndDrawScissorBars(bool scissorEnabled)
         dbgAssertOrIgnore(!nisFullyScissored || !scissorEnabled);
         dbgAssertOrIgnore((nisScissorFade > 0.0f && nisScissorFade <= 1.0f) || !scissorEnabled);
         glColor3f(MR_LetterboxGrey);
-        glBegin(GL_QUADS);
+        glBegin(GL_TRIANGLES);
         //top grey part
         glVertex2f(primScreenToGLX(MAIN_WindowWidth), primScreenToGLY(0));
         glVertex2f(primScreenToGLX(-1), primScreenToGLY(0));
         glVertex2f(primScreenToGLX(-1), GLy);
+        
+        glVertex2f(primScreenToGLX(MAIN_WindowWidth), primScreenToGLY(0));
+        glVertex2f(primScreenToGLX(-1), GLy);
         glVertex2f(primScreenToGLX(MAIN_WindowWidth), GLy);
+        
         //bottom scissor part
         glVertex2f(primScreenToGLX(-1), oneGLy);
         glVertex2f(primScreenToGLX(-1), primScreenToGLY(MAIN_WindowHeight));
+        glVertex2f(primScreenToGLX(MAIN_WindowWidth), primScreenToGLY(MAIN_WindowHeight));
+        
+        glVertex2f(primScreenToGLX(-1), oneGLy);
         glVertex2f(primScreenToGLX(MAIN_WindowWidth), primScreenToGLY(MAIN_WindowHeight));
         glVertex2f(primScreenToGLX(MAIN_WindowWidth), oneGLy);
         glEnd();
@@ -3800,15 +3846,22 @@ void rndDrawScissorBars(bool scissorEnabled)
         glEnable(GL_BLEND);
         glColor4f(0.0f, 0.0f, 0.0f, nisScissorFade);
     }
-    glBegin(GL_QUADS);
+    glBegin(GL_TRIANGLES);
     //top scissor part
     glVertex2f(primScreenToGLX(-1), primScreenToGLY(0));
     glVertex2f(primScreenToGLX(-1), GLy);
     glVertex2f(primScreenToGLX(MAIN_WindowWidth), GLy);
+    
+    glVertex2f(primScreenToGLX(-1), primScreenToGLY(0));
+    glVertex2f(primScreenToGLX(MAIN_WindowWidth), GLy);
     glVertex2f(primScreenToGLX(MAIN_WindowWidth), primScreenToGLY(0));
+    
     //bottom scissor part
     glVertex2f(primScreenToGLX(-1), oneGLy);
     glVertex2f(primScreenToGLX(-1), primScreenToGLY(MAIN_WindowHeight));
+    glVertex2f(primScreenToGLX(MAIN_WindowWidth), primScreenToGLY(MAIN_WindowHeight));
+    
+    glVertex2f(primScreenToGLX(-1), oneGLy);
     glVertex2f(primScreenToGLX(MAIN_WindowWidth), primScreenToGLY(MAIN_WindowHeight));
     glVertex2f(primScreenToGLX(MAIN_WindowWidth), oneGLy);
     glEnd();
@@ -3928,39 +3981,94 @@ DEFINE_TASK(rndRenderTask)
         y = 300;
         if (rndDisplayCollStats) profTimerStatsPrint(&y);        // compiled out automatically if PROFILE_TIMERS not defined
 #endif
+
+        // Automatic screenshot generation for render debugging
+        if (debugScreenshots) {
+            mouseCursorHide();
+            
+            char screenshotName[64];
+            static MissionEnum screenshotMission = 0;
+            static sdword screenshotTimer = 0;
+
+            // Reset the screenshot timer if we've changed missions
+            if (screenshotMission != spGetCurrentMission()) {
+                screenshotTimer = 128 * UNIVERSE_UPDATE_RATE_FACTOR;
+                screenshotMission = spGetCurrentMission();
+            }
+
+            // Take a screenshot every 112 universe ticks
+            if (universe.univUpdateCounter >= screenshotTimer) {
+                printf("debugScreenshots univUpdateCounter: %d\n", universe.univUpdateCounter);
+                screenshotTimer += 112 * UNIVERSE_UPDATE_RATE_FACTOR;
+                sprintf(screenshotName, "golden-%02d-%05d.jpg", spGetCurrentMission(),
+                        universe.univUpdateCounter / UNIVERSE_UPDATE_RATE_FACTOR);
+                ssTakeScreenshot(screenshotName);
+            }
+
+            // We can't hyperspace early while a NIS is playing - abort any playing NIS
+            if (universe.univUpdateCounter > 800 * UNIVERSE_UPDATE_RATE_FACTOR) {
+                if (thisNisPlaying) {
+                    printf("debugScreenshots nisGoToEnd()\n");
+                    nisGoToEnd(thisNisPlaying);
+                }
+            }
+            
+            // Enough screenshots taken for current mission
+            if (universe.univUpdateCounter > 816 * UNIVERSE_UPDATE_RATE_FACTOR) {
+                // Exit game if this is last mission
+                if (spGetCurrentMission() == MISSION_16_HIIGARA) {
+                    utyGameQuit(NULL, NULL);    
+                }
+
+                // Engage docking and hyperspace routine to jump to next mission
+                if (singlePlayerGameInfo.hyperspaceState == NO_HYPERSPACE) {
+                    printf("debugScreenshots singlePlayerNextLevel()\n");
+                    hyperspaceOverride = TRUE;
+                    singlePlayerNextLevel();
+                }
+            }
+            
+            // Keep pressing spacebar to press the quick dock button
+            // Sometimes needs multiple presses to work
+            if (universe.univUpdateCounter > 832 * UNIVERSE_UPDATE_RATE_FACTOR) {
+                if ((universe.univUpdateCounter % (16 * UNIVERSE_UPDATE_RATE_FACTOR) == 0) &&
+                    (singlePlayerGameInfo.hyperspaceState == HYPERSPACE_WAITINGROLLCALL)) {
+                    printf("debugScreenshots keyPressDown()\n");
+                    keyPressDown(SDL_SCANCODE_SPACE);
+                }
+            }
+        }
+
         // set the cursor type, reset the variables then draw the mouse cursor
         mouseSelectCursorSetting();
         mouseSetCursorSetting();
-
+        
         mouseDraw();                                        //draw mouse atop everything
 
-        if (universePause)
-        {
-            rndShamelessPlug();
-        }
-
-#ifdef GIT_VERSION
-        if (universePause || !gameIsRunning)
-        {
+        if (universePause || !gameIsRunning) {
             fontMakeCurrent(selGroupFont2);
-        	  fontPrint(MAIN_WindowWidth - fontWidth(GIT_VERSION) - 32, MAIN_WindowHeight - fontHeight(" ") - 2, colWhite, GIT_VERSION);
+            char buildVersion[] = HOMEWORLD_BUILD_VERSION;
+            sdword x = MAIN_WindowWidth - fontWidthN(buildVersion, sizeof(buildVersion)) - 2;
+            sdword y = MAIN_WindowHeight - fontHeight(" ") - 2;
+            fontPrint(x, y, colWhite, buildVersion);
+            x -= fontWidthN(networkVersion, MAX_NETWORKVERSION_STRING_LEN) + 6;
+            fontPrint(x, y, colWhite, networkVersion);
         }
-#endif
 
         //take a screenshot or sequence thereof
         if (keyIsStuck(SS_SCREENSHOT_KEY)
-#ifdef _MACOSX
+#ifdef HW_PLATFORM_MACOS
         ||  keyIsStuck(SS_SCREENSHOT_KEY_2)
-        //||  keyIsStuck(SS_SCREENSHOT_KEY_3)
+        ||  keyIsStuck(SS_SCREENSHOT_KEY_3)
 #endif
             )
         {
             rndTakeScreenshot = TRUE;
 
             keyClearSticky(SS_SCREENSHOT_KEY);
-#ifdef _MACOSX
+#ifdef HW_PLATFORM_MACOS
             keyClearSticky(SS_SCREENSHOT_KEY_2);
-            //keyClearSticky(SS_SCREENSHOT_KEY_3);
+            keyClearSticky(SS_SCREENSHOT_KEY_3);
 #endif
         }
         else if (keyIsStuck(PAUSEKEY))
@@ -3971,7 +4079,7 @@ DEFINE_TASK(rndRenderTask)
         if (rndTakeScreenshot)
         {
             rndTakeScreenshot = FALSE;
-            ssTakeScreenshot();
+            ssTakeScreenshot(NULL);
         }
 
         if (rndFillCounter)
@@ -3989,7 +4097,7 @@ DEFINE_TASK(rndRenderTask)
         ;
 #else
         {
-            extern bool mainPlayAVIs;
+            extern bool32 mainPlayAVIs;
 
             if (mainPlayAVIs)
             {
@@ -4125,63 +4233,14 @@ sdword rndTextureEnable(sdword bEnable)
 udword rndTextureEnvironment(udword textureMode)
 {
     udword oldMode = rndTextureEnviron;
-
+    
     if (rndTextureEnviron != textureMode)
     {
         rndTextureEnviron = textureMode;
         glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, rndTextureEnviron);
     }
-
+    
     return oldMode;
-}
-
-/*-----------------------------------------------------------------------------
-    Name        : rndPerspectiveCorrection
-    Description : provides a hint to the GL as to whether to perspectively correct textures
-    Inputs      : bEnable - TRUE enables (NICEST), FALSE disables (FASTEST)
-    Outputs     : may toggle rndPerspectiveCorrect
-    Return      : previous status
-----------------------------------------------------------------------------*/
-sdword rndPerspectiveCorrection(sdword bEnable)
-{
-    sdword oldStatus = rndPerspectiveCorrect;
-#if USE_RND_HINT
-    if (rndHint > 0)
-    {
-        if (rndHint == 1)
-        {
-            //glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
-            rndPerspectiveCorrect = TRUE;
-        }
-        else
-        {
-            //glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_FASTEST);
-            rndPerspectiveCorrect = FALSE;
-        }
-        return(oldStatus);
-    }
-#endif
-    if (mainNoPerspective)
-    {
-        return(oldStatus);
-    }
-    if (bEnable)
-    {
-        if (!rndPerspectiveCorrect)
-        {
-            //glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
-            rndPerspectiveCorrect = TRUE;
-        }
-    }
-    else
-    {
-        if (rndPerspectiveCorrect)
-        {
-            //glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_FASTEST);
-            rndPerspectiveCorrect = FALSE;
-        }
-    }
-    return(oldStatus);
 }
 
 /*-----------------------------------------------------------------------------
@@ -4232,7 +4291,6 @@ void rndHintInc()
 sdword rndAdditiveBlends(sdword bAdditive)
 {
     sdword oldStatus;
-    extern udword gDevcaps2;
 
     oldStatus = rndAdditiveBlending;
     if (bAdditive != rndAdditiveBlending)
@@ -4240,14 +4298,7 @@ sdword rndAdditiveBlends(sdword bAdditive)
         rndAdditiveBlending = bAdditive;
         if (bAdditive)
         {
-            if (bitTest(gDevcaps2, DEVSTAT2_NO_ADDITIVE))
-            {
-                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            }
-            else
-            {
-                glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-            }
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
         }
         else
         {
@@ -4434,10 +4485,23 @@ void rndSetScreenFill(sdword count, color c)
 ----------------------------------------------------------------------------*/
 void rndSetClearColor(color c)
 {
+    rndClearColor[0] = colReal32(colRed(c));
+    rndClearColor[1] = colReal32(colGreen(c));
+    rndClearColor[2] = colReal32(colBlue(c));
+    rndClearColor[3] = 1.0f;
+
     glClearColor(colReal32(colRed(c)),
                     colReal32(colGreen(c)),
                     colReal32(colBlue(c)),
                     1.0f);
+}
+
+void rndGetClearColor(GLfloat c[4])
+{
+    c[0] = rndClearColor[0];
+    c[1] = rndClearColor[1];
+    c[2] = rndClearColor[2];
+    c[3] = rndClearColor[3];
 }
 
 /*-----------------------------------------------------------------------------
@@ -4470,19 +4534,7 @@ void rndResetGLState(void)
         glDisable(GL_NORMALIZE);
     }
     rndNormalizeEnable(rndNormalization);
-
-		/*
-    if (rndPerspectiveCorrect)
-    {
-        glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
-    }
-    else
-    {
-        glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_FASTEST);
-    }
-		*/
-    rndPerspectiveCorrection(rndPerspectiveCorrect);
-
+    
     rndTextureEnvironment(RTE_Modulate);
 
     if (rndTextureEnabled)
@@ -4556,7 +4608,7 @@ real32 rndComputeOverlap(Ship* ship, real32 scalar)
     objnode = objnode->next;
     overlap = 0.0f;
     //make screenspace rectangle
-    acoll = &ship->collInfo;
+    acoll = &ship->impactable.collInfo;
     radius = scalar * acoll->selCircleRadius;
     arect.x0 = primGLToScreenX(acoll->selCircleX - radius);
     arect.x1 = primGLToScreenX(acoll->selCircleX + radius);
@@ -4567,7 +4619,7 @@ real32 rndComputeOverlap(Ship* ship, real32 scalar)
     while (objnode != NULL)
     {
         spaceobj = (SpaceObj*)listGetStructOfNode(objnode);
-        if (spaceobj->objtype == OBJ_ShipType)
+        if (spaceobj->header.objtype == OBJ_ShipType)
         {
             //useful stuff
             testship = (Ship*)spaceobj;
@@ -4586,7 +4638,7 @@ real32 rndComputeOverlap(Ship* ship, real32 scalar)
             vecSub(vobj, mrCamera->eyeposition, spaceobj->posinfo.position);
 
             //make screenspace rectangle
-            bcoll = &testship->collInfo;
+            bcoll = &testship->impactable.collInfo;
             radius = scalar * bcoll->selCircleRadius;
             brect.x0 = primGLToScreenX(bcoll->selCircleX - radius);
             brect.x1 = primGLToScreenX(bcoll->selCircleX + radius);
@@ -4694,7 +4746,7 @@ void rndFlush(void)
 {
     glFlush();
     primErrorMessagePrint();
-#ifdef HW_ENABLE_GLES
+#if defined(HW_ENABLE_GLES) && !defined(__ANDROID__)
     eglSwapBuffers(egl_display, egl_surface);
 #else
     SDL_GL_SwapWindow(sdlwindow);

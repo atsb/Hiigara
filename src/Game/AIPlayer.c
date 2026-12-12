@@ -6,6 +6,7 @@
 //  Created 5/31/1998 by gshaw
 // =============================================================================
 
+#include <stdio.h>
 #include "AIPlayer.h"
 
 #include "AIAttackMan.h"
@@ -23,7 +24,7 @@
 
 #define AIPLAYER_LOG_FILE_NAME "aiplayerlog.txt"
 
-bool aiplayerLogEnable = FALSE;
+bool32 aiplayerLogEnable = FALSE;
 AIPlayer *aiCurrentAIPlayer;
 uword aiIndex;
 
@@ -514,7 +515,7 @@ void aiplayerChooseEnemies(udword num_players, udword num_human, udword num_comp
     {
         //choose a random player as enemy
         udword enemy = randyrandombetween(RANDOM_AI_PLAYER, 0, (num_players-1));
-        bool done    = FALSE;
+        bool32 done    = FALSE;
         giveup = 0;
 
         while (!done)
@@ -574,7 +575,7 @@ void aiplayerChooseEnemies(udword num_players, udword num_human, udword num_comp
     for (i=0;i<numloops;i++)
     {
         udword enemy = randyrandombetween(RANDOM_AI_PLAYER, 0, (num_human-1));
-        bool done = FALSE;
+        bool32 done = FALSE;
         giveup = 0;
 
         slot  = 0;
@@ -612,7 +613,7 @@ void aiplayerChooseEnemies(udword num_players, udword num_human, udword num_comp
     {
         udword enemy = randyrandombetween(RANDOM_AI_PLAYER, 0, (num_human-1));
         udword slot = 0;
-        bool done = FALSE;
+        bool32 done = FALSE;
         giveup = 0;
 
         while (!done)
@@ -673,7 +674,7 @@ void aiplayerStartup(udword num_players, udword num_human_players, udword num_co
 {
     if (aiplayerLogEnable)
     {
-        logfileClear(AIPLAYER_LOG_FILE_NAME);
+        logfileClear(filePathPrepend(AIPLAYER_LOG_FILE_NAME,FF_UserSettingsPath));
     }
     aivarStartup();
 
@@ -685,7 +686,7 @@ void aiplayerStartup(udword num_players, udword num_human_players, udword num_co
     aiplayerChooseEnemies(num_players, num_human_players, num_comp_players);
 }
 
-void aiplayerShutdown()
+void aiplayerShutdown(void)
 {
     // ONLY close global module stuff such as log files here
     aivarShutdown();
@@ -705,8 +706,8 @@ void aiplayerDebugLog(uword playerIndex, char *format, ...)
         //find a way to put playernum in as well
         sprintf(buffer2,"\nAI%i: %0.1f %s", playerIndex, universe.totaltimeelapsed, buffer);
 
-        logfileLog(AIPLAYER_LOG_FILE_NAME,buffer2);
-        dbgMessage(buffer2);
+        logfileLog(filePathPrepend(AIPLAYER_LOG_FILE_NAME,FF_UserSettingsPath),buffer2);
+        //dbgMessage(buffer2);
     }
 }
 
@@ -823,7 +824,7 @@ void aiplayerPlay(AIPlayer *aiplayer)
     universe.aiplayerProcessing = FALSE;
 }
 
-extern bool mrNoAI;
+extern bool32 mrNoAI;
 
 void aiplayerUpdateAll(void)
 {
@@ -843,7 +844,7 @@ void aiplayerUpdateAll(void)
             {
                 aiCurrentAIPlayer = universe.players[1].aiPlayer;
                 dbgAssertOrIgnore(aiCurrentAIPlayer);
-                if ((universe.univUpdateCounter % (aiCurrentAIPlayer->aiplayerUpdateRate * UNIVERSE_UPDATE_RATE_FACTOR)) == (SP_KAS_UPDATE_FRAME & aiCurrentAIPlayer->aiplayerUpdateRate))
+                if (UNIVERSE_WOODPECKER(aiCurrentAIPlayer->aiplayerUpdateRate, SP_KAS_UPDATE_FRAME & aiCurrentAIPlayer->aiplayerUpdateRate))
                 {
                     universe.aiplayerProcessing = TRUE;
                     kasExecute();
@@ -858,7 +859,7 @@ void aiplayerUpdateAll(void)
             {
                 if ((aiplayer = universe.players[i].aiPlayer) != NULL)
                 {
-                    if (((universe.univUpdateCounter % (aiplayer->aiplayerUpdateRate * UNIVERSE_UPDATE_RATE_FACTOR)) == (i & aiplayer->aiplayerUpdateRate)) &&
+                    if (UNIVERSE_WOODPECKER(aiplayer->aiplayerUpdateRate, i & aiplayer->aiplayerUpdateRate) &&
                         (aiplayer->player->playerState != PLAYER_DEAD) &&
                         (!mrNoAI))
                     {
@@ -871,7 +872,7 @@ void aiplayerUpdateAll(void)
         if(tutorial==TUTORIAL_ONLY)
         {
             // In the tutorial, execute Kas script every other frame - we want REALTIME Kas.
-            if( (universe.univUpdateCounter % (TUTORIAL_KAS_UPDATE_MASK * UNIVERSE_UPDATE_RATE_FACTOR)) == TUTORIAL_KAS_UPDATE_FRAME)
+            if(UNIVERSE_WOODPECKER(TUTORIAL_KAS_UPDATE_MASK, TUTORIAL_KAS_UPDATE_FRAME))
                 kasExecute();
         }
     }
@@ -923,9 +924,9 @@ void aiplayerShipLaunchedCallback(Ship *ship)
         aiplayer = ship->playerowner->aiPlayer;
         if (aiplayer != NULL)
         {
-            if (bitTest(ship->specialFlags, SPECIAL_LaunchedFromKas))
+            if (bitTest(ship->shipOrDerelict.specialFlags, SPECIAL_LaunchedFromKas))
             {
-                bitClear(ship->specialFlags, SPECIAL_LaunchedFromKas);
+                bitClear(ship->shipOrDerelict.specialFlags, SPECIAL_LaunchedFromKas);
             }
             else
             {
@@ -956,7 +957,7 @@ void aiplayerPlayerDied(Player *player)
     Ship *ship;
     udword DeadPlayerIndex = player->playerIndex, num_living_humans=0, num_humans=0, maxopponents=0, tempcnt=0, num_remaining_players=0;
     udword slot, newslot, i, j;
-    bool done;
+    bool32 done;
     sdword giveup;
 
     if (DeadPlayerIndex == MAX_MULTIPLAYER_PLAYERS)
@@ -996,7 +997,7 @@ void aiplayerPlayerDied(Player *player)
         {
             if (universe.players[i].playerState == PLAYER_ALIVE)
             {
-                bool done = FALSE;
+                bool32 done = FALSE;
                 giveup = 0;
                 slot = 0;
 
@@ -1101,7 +1102,7 @@ void aiplayerPlayerDied(Player *player)
         {
             //find the enemy for a non-bigot
             udword enemy = randyrandombetween(RANDOM_AI_PLAYER, 0, (universe.numPlayers-1));
-            bool done    = FALSE, loop = FALSE;
+            bool32 done    = FALSE, loop = FALSE;
             giveup = 0;
 
             while (!done)
@@ -1263,7 +1264,7 @@ void BuildShipList(AIPlayer *aiplayer)
     {
         ship = (Ship *)listGetStructOfNode(shipnode);
 
-        if (((ship->flags & SOF_NISShip) == 0) &&
+        if (((ship->header.flags & SOF_NISShip) == 0) &&
             (ship->playerowner == aiplayer->player) && ShipNotOnTeam(aiplayer, ship))
         {
             growSelectAddShip(&aiplayer->newships, ship);
@@ -1366,12 +1367,12 @@ void aiplayerShipDied(ShipPtr ship)
 
     kasShipDied(ship);      // kas runs even when NIS running, so always report ship deaths.
 
-    if (ship->flags & SOF_NISShip)
+    if (ship->header.flags & SOF_NISShip)
     {
         return;
     }
 
-    aiplayerLog((ship->playerowner->playerIndex,"%s Ship died, ", ShipTypeToStr(ship->shiptype)));
+    aiplayerLog((ship->playerowner->playerIndex,"%s Ship died, %d ships left", ShipTypeToStr(ship->shiptype),ship->playerowner->totalships));
 
     for (i = 0; i < universe.numPlayers;i++)
     {
@@ -1380,13 +1381,13 @@ void aiplayerShipDied(ShipPtr ship)
             aiCurrentAIPlayer = aiplayer;
             playerIndex = aiplayer->player->playerIndex;
 
-            if ((ship->playerowner == aiplayer->player) || (ship->attributes & ATTRIBUTES_Defector)) // do all checks for defector
+            if ((ship->playerowner == aiplayer->player) || (ship->obj.attributes & ATTRIBUTES_Defector)) // do all checks for defector
             {
                 if (ship->playerowner == aiplayer->player) ThisAIPlayerShipDiedCB(aiplayer,ship);
 
                 if (growSelectRemoveShip(&aiplayer->newships, ship))
                 {
-                    if ((aiplayer->numLeaders) && (bitTest(ship->attributes, ATTRIBUTES_TeamLeader)))
+                    if ((aiplayer->numLeaders) && (bitTest(ship->obj.attributes, ATTRIBUTES_TeamLeader)))
                     {
                         aiplayer->numLeaders--;
                     }
@@ -1488,7 +1489,7 @@ void aiplayerChangeBigotry(udword newvalue)
 void aiplayerAddLeader(AIPlayer *aiplayer, ShipPtr ship)
 {
     aiplayer->numLeaders++;
-    bitSet(ship->attributes, ATTRIBUTES_TeamLeader);
+    bitSet(ship->obj.attributes, ATTRIBUTES_TeamLeader);
     aiplayerLog((aiplayer->player->playerIndex, "Added Leader to aiplayer"));
 }
 
@@ -1498,10 +1499,6 @@ void aiplayerAddLeader(AIPlayer *aiplayer, ShipPtr ship)
 /*=============================================================================
     Save Game Stuff
 =============================================================================*/
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
 
 AIPlayer *fixingThisAIPlayer;
 
@@ -1868,6 +1865,3 @@ void aiplayerLoad(void)
     aiCurrentAIPlayer = NumberToAIPlayer(number);
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif

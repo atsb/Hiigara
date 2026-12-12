@@ -20,8 +20,8 @@
 
 #define MEM_MODULE_TEST         0               //test the module
 #define MEM_ERROR_CHECKING      1               //basic error checking
-#define MEM_CLEAR_MEM           1               //clear newly allocated blocks to all clear code
-#define MEM_CLEAR_MEM_ON_FREE   1               //clear newly freed blocks to all clear code
+#define MEM_CLEAR_MEM           0               // don't clear any blocks to zeros
+#define MEM_CLEAR_MEM_ON_FREE   0               // clear newly freed blocks to all clear code
 #define MEM_VERBOSE_LEVEL       1               //control verbose printing
 #define MEM_USE_NAMES           1               //use names in allocated blocks
 #define MEM_DEFRAGMENT_FREE     1               //attempt to join with adjacent free block(s) when freeing
@@ -41,8 +41,8 @@
 
 #define MEM_MODULE_TEST         0               //don't test the module
 #define MEM_ERROR_CHECKING      0               //no error ckecking in retail
-#define MEM_CLEAR_MEM           0               //don't clear any blocks to zeros
-#define MEM_CLEAR_MEM_ON_FREE   0               //clear newly freed blocks to all clear code
+#define MEM_CLEAR_MEM           0               // clear newly allocated blocks to all clear code
+#define MEM_CLEAR_MEM_ON_FREE   0               // clear newly freed blocks to all clear code
 #define MEM_VERBOSE_LEVEL       0               //don't print any verbose strings in retail
 #define MEM_USE_NAMES           0               //no names please ma'am
 #define MEM_DEFRAGMENT_FREE     1               //attempt to join with adjacent free block(s) when freeing
@@ -83,7 +83,7 @@
 #define MBF_VerifyValue         (0xfa7babe5 & MBF_VerifyMask)
 
 //max length for cookie name strings
-#ifdef _X86_64
+#ifdef HW_PTR_64
  #if MEM_DETECT_VOLATILE
   #define MEM_NameLength          48
  #else
@@ -112,9 +112,9 @@
 #define MEM_BlocksPerCookie     1
 
 //default memory heap size
-#define MEM_HeapSizeDefault     (18 * 1024 * 1024)
+#define MEM_HeapSizeDefault     (64 * 1024 * 1024)
 #define MEM_HeapDefaultScalar   0.40f
-#define MEM_HeapDefaultMax      (64 * 1024 * 1024)
+#define MEM_HeapDefaultMax      (128 * 1024 * 1024)
 
 //default name strings
 #define MEM_NameHeap            "HeapLow(free)"
@@ -133,11 +133,11 @@
 //small block allocation defines
 //the smallest small allocation block must be smaller than the smallest allocation
 #define MSB_SizeMin             MEM_BlockSize
-#define MSB_SizeMax             8192
+#define MSB_SizeMax             2048
 #define MSB_NumberSizes         ((MSB_SizeMax - MSB_SizeMin) / MEM_BlockSize)
 #define MEM_OptCounterFreqSmall 2048
 #define MEM_OptCounterFreqBig   8192
-#define MEM_GrowFactor          96 / 1024
+#define MEM_GrowFactor          96 / 256        //grow by 37.5% when a SBH pool runs out
 
 //for printing memory statistics
 #define MEM_TaskStatsPeriod     1.0             //once per second
@@ -161,7 +161,7 @@
 
 //definitions for growing the memory heaps
 #define MGH_NumberGrowthHeaps   16              //maximum number of extra heaps we can grow to
-#define MGH_MinGrowthSize       (4 * 1024 * 1024 - sizeof(memcookie) * 2)//grow in 4MB increments.  That's 64MB extra heap size.  Should be sufficient.
+#define MGH_MinGrowthSize       (8 * 1024 * 1024 - sizeof(memcookie) * 2)//grow in 8MB increments.  That's 64MB extra heap size.  Should be sufficient.
 
 /*=============================================================================
     Type definitions:
@@ -287,7 +287,7 @@ typedef void (memgrowthfreecallback)(void *heap);//callback for freeing growth h
 extern sdword memNumberWalks;
 extern sdword memNumberAllocs;
 extern char memStatString[256];
-extern bool memStatsLogging;
+extern bool32 memStatsLogging;
 extern taskhandle memStatsTaskHandle;
 DECLARE_TASK(memStatsTaskFunction);
 extern memcookiename memStatsCookieNames[MS_NumberCookieNames];

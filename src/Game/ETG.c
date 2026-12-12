@@ -7,6 +7,7 @@
     Copyright Relic Entertainment, Inc.  All rights reserved.
 =============================================================================*/
 
+#include <stdio.h>
 #include "ETG.h"
 
 #include <math.h>
@@ -42,12 +43,7 @@
 #include "utility.h"
 
 #ifdef GENERIC_ETGCALLFUNCTION
-#ifdef _MACOSX_FIX_MISC
 #include "functions.h"
-#else
-//#include "wrapped_functions.h"
-#include "functions.h"
-#endif
 #include "wrapped_unlisted_functions.h"
 #endif
 
@@ -72,8 +68,8 @@ sdword etgEventLoadCount = 0;
 //sdword etgEventIndex = 0;
 
 //data for error recovery during ETG parsing
-bool etgErrorRecoverable = FALSE;
-bool etgErrorEncountered = FALSE;
+bool32 etgErrorRecoverable = FALSE;
+bool32 etgErrorEncountered = FALSE;
 #define PARSEERROR      (etgErrorRecoverable && etgErrorEncountered)
 
 /*-----------------------------------------------------------------------------
@@ -372,7 +368,7 @@ void etgEffOffsetSpin(real32 newVal);
 void etgEffOffsetTime(real32 newVal);
 void etgEffOffsetDrag(Effect *effect, real32 newVal);
 void etgEffDrag(real32 newDrag);
-void etgEffAttachParent(bool attach);
+void etgEffAttachParent(bool32 attach);
 void etgEffSpin(real32 spin);
 void etgEffDeltaSpin(real32 deltaSpin);
 void etgEffDefaults(void);
@@ -416,6 +412,17 @@ void etgDepthWriteResolve(struct etgeffectstatic *stat, etgfunctioncall *call);
 
 
 #ifdef GENERIC_ETGCALLFUNCTION
+#undef funcEntryn
+#undef funcEntry0
+#undef funcEntry1
+#undef funcEntry2
+#undef funcEntry3
+#undef funcEntry4
+#undef funcEntry5
+#undef funcEntry6
+#undef funcEntry7
+#undef funcEntry8
+
 #define funcEntryn(name, ret, function)                                      {name, function, wrap_##function, ret, (ubyte)FALSE, ETG_VariableParams}
 #define funcEntry0(name, ret, function)                                      {name, function, wrap_##function, ret, (ubyte)FALSE, NULL, 0, {0,0,0,0,0,0,0,0,0}}
 #define funcEntry1(name, ret, function, p0)                                  {name, function, wrap_##function, ret, (ubyte)FALSE, NULL, 1, {p0}}
@@ -426,6 +433,17 @@ void etgDepthWriteResolve(struct etgeffectstatic *stat, etgfunctioncall *call);
 #define funcEntry6(name, ret, function, p0, p1, p2, p3, p4, p5)              {name, function, wrap_##function, ret, (ubyte)FALSE, NULL, 6, {p0, p1, p2, p3, p4, p5}}
 #define funcEntry7(name, ret, function, p0, p1, p2, p3, p4, p5, p6)          {name, function, wrap_##function, ret, (ubyte)FALSE, NULL, 7, {p0, p1, p2, p3, p4, p5, p6}}
 #define funcEntry8(name, ret, function, p0, p1, p2, p3, p4, p5, p6, p7)      {name, function, wrap_##function, ret, (ubyte)FALSE, NULL, 7, {p0, p1, p2, p3, p4, p5, p6, p7}}
+
+#undef funcEntryThisn
+#undef funcEntryThis0
+#undef funcEntryThis1
+#undef funcEntryThis2
+#undef funcEntryThis3
+#undef funcEntryThis4
+#undef funcEntryThis5
+#undef funcEntryThis6
+#undef funcEntryThis7
+#undef funcEntryThis8
 
 #define funcEntryThisn(name, ret, function)                                  {name, function, wrap_##function, ret, (ubyte)TRUE,  ETG_VariableParams}
 #define funcEntryThis0(name, ret, function)                                  {name, function, wrap_##function, ret, (ubyte)TRUE,  NULL, 0, {0,0,0,0,0,0,0,0,0}}
@@ -438,8 +456,14 @@ void etgDepthWriteResolve(struct etgeffectstatic *stat, etgfunctioncall *call);
 #define funcEntryThis7(name, ret, function, p0, p1, p2, p3, p4, p5, p6)      {name, function, wrap_##function, ret, (ubyte)TRUE,  NULL, 7, {p0, p1, p2, p3, p4, p5, p6}}
 #define funcEntryThis8(name, ret, function, p0, p1, p2, p3, p4, p5, p6, p7)  {name, function, wrap_##function, ret, (ubyte)TRUE,  NULL, 7, {p0, p1, p2, p3, p4, p5, p6, p7}}
 
+#undef funcEntryR1
+#undef funcEntryR2
+
 #define funcEntryR1(name, ret, function, p0, resolve)                        {name, function, wrap_##function, ret, (ubyte)FALSE, resolve, 1, {p0}}
 #define funcEntryR2(name, ret, function, p0, p1, resolve)                    {name, function, wrap_##function, ret, (ubyte)FALSE, resolve, 2, {p0, p1}}
+
+#undef funcEntryThisR1
+#undef funcEntryThisR2
 
 #define funcEntryThisR1(name, ret, function, p0, resolve)                    {name, function, wrap_##function, ret, (ubyte)TRUE,  resolve, 1, {p0}}
 #define funcEntryThisR2(name, ret, function, p0, p1, resolve)                {name, function, wrap_##function, ret, (ubyte)TRUE,  resolve, 2, {p0, p1}}
@@ -706,7 +730,6 @@ void etgNumberEffectsParse(char *directory,char *field,void *dataToFillIn);
 void etgSoftwareEffect(char *directory,char *field,void *dataToFillIn);
 scriptEntry etgScriptParseTable[] =
 {
-    //{"LoadEffect",                  (setVarCback)etgEffectLoad, NULL},
     {"LoadEffect",                  etgEffectLoadVoid, NULL},
     {"SoftwareVersion",             etgSoftwareEffect, NULL},
     {"setDeathEvent",               etgDeathEventSet, NULL},
@@ -812,7 +835,7 @@ struct
     real32 offsetSpin;
     real32 offsetTime;
     real32 drag;
-    bool   attachParent;
+    bool32   attachParent;
     real32 spin;
     real32 deltaSpin;
 }
@@ -857,10 +880,10 @@ real32 etgSoftwareScalarHit = ETG_SoftwareScalarHit;//scale down hits, deflectio
 real32 etgSoftwareScalarFire = ETG_SoftwareScalarFire;//scale down muzzle flash effects
 sdword etgHistoryScalar = 256;                  //scale down the number of effects at the user's command
 sdword etgHistoryScalarMin = ETG_HistoryScalarMin;//minimum frequency scale-down
-bool   etgDamageEffectsEnabled = TRUE;          //damage effects on
-bool   etgHitEffectsEnabled = TRUE;             //hit effects on
-bool   etgFireEffectsEnabled = TRUE;            //muzzle flash effects on
-bool   etgBulletEffectsEnabled = TRUE;          //bullet effects on
+bool32   etgDamageEffectsEnabled = TRUE;          //damage effects on
+bool32   etgHitEffectsEnabled = TRUE;             //hit effects on
+bool32   etgFireEffectsEnabled = TRUE;            //muzzle flash effects on
+bool32   etgBulletEffectsEnabled = TRUE;          //bullet effects on
 
 /*=============================================================================
     Functions:
@@ -1398,7 +1421,7 @@ udword etgEffectTest(regionhandle reg, sdword ID, udword event, udword data)
     shipStatic = (ShipStaticInfo *)ship->staticinfo;
 
     //find the light
-    mexChunk = mexGetChunk(shipStatic->staticheader.pMexData, etgTestKey[ID].type, etgTestKey[ID].lightName);
+    mexChunk = mexGetChunk(shipStatic->common.pMexData, etgTestKey[ID].type, etgTestKey[ID].lightName);
     if (mexChunk == NULL)
     {
 #if ETG_VERBOSE_LEVEL >= 1
@@ -1434,44 +1457,44 @@ udword etgEffectTest(regionhandle reg, sdword ID, udword event, udword data)
 
     //now we've found everything we need, let's make a matrix
     mexVecToVec(&LOFTemp, LOFChunk);
-    matMultiplyMatByVec(&LOF, &ship->rotinfo.coordsys, &LOFTemp);//LOF in world coords
+    matMultiplyMatByVec(&LOF, &ship->rotatable.rotinfo.coordsys, &LOFTemp);//LOF in world coords
     matCreateCoordSysFromHeading(&coordSystem, &LOF);
     //now we have a coordinate system, let's create an effect
 //    size = etgEffectSize(stat->nParticleBlocks);            //compute size of effect
     size = stat->effectSize;
     newEffect = memAlloc(size, "TestingEffect", 0);         //allocate the new effect
-    newEffect->objtype = OBJ_EffectType;
-    newEffect->flags = SOF_Rotatable | SOF_AttachPosition | SOF_AttachVelocity | SOF_AttachCoordsys;
-    newEffect->staticinfo = (StaticInfo *)stat;
-    ClearNode(newEffect->renderlink);
-    newEffect->currentLOD = ship->currentLOD;
-    newEffect->cameraDistanceSquared = ship->cameraDistanceSquared;
+    newEffect->header.objtype = OBJ_EffectType;
+    newEffect->header.flags = SOF_Rotatable | SOF_AttachPosition | SOF_AttachVelocity | SOF_AttachCoordsys;
+    newEffect->staticinfo = stat;
+    ClearNode(newEffect->obj.renderlink);
+    newEffect->obj.currentLOD = ship->obj.currentLOD;
+    newEffect->obj.cameraDistanceSquared = ship->obj.cameraDistanceSquared;
     newEffect->timeElapsed = 0.0f;                          //brand new !!! how about time-offsets?
 
-//    vecAdd(newEffect->posinfo.position, position, ship->posinfo.position);
-    newEffect->posinfo.position = ship->posinfo.position;
-    vecAddToScalarMultiply(newEffect->posinfo.position, ship->posinfo.velocity, universe.phystimeelapsed);
+//    vecAdd(newEffect->obj.posinfo.position, position, ship->obj.posinfo.position);
+    newEffect->obj.posinfo.position = ship->obj.posinfo.position;
+    vecAddToScalarMultiply(newEffect->obj.posinfo.position, ship->obj.posinfo.velocity, universe.phystimeelapsed);
     etgEffectCodeStart(stat, newEffect, 0);                 //get the code a-runnin'
     if (bitTest(stat->specialOps, ESO_SortForward))
     {                                                       //make it sort forward, if applicable
-        bitSet(newEffect->flags, SOF_AlwaysSortFront);
+        bitSet(newEffect->header.flags, SOF_AlwaysSortFront);
     }
-    SET_MOVING_IMMOBILE(newEffect->posinfo.isMoving);
-    newEffect->posinfo.haventCalculatedDist = TRUE;
-    newEffect->rotinfo.coordsys = coordSystem;
+    SET_MOVING_IMMOBILE(newEffect->obj.posinfo.isMoving);
+    newEffect->obj.posinfo.haventCalculatedDist = TRUE;
+    newEffect->rotatable.rotinfo.coordsys = coordSystem;
     univUpdateObjRotInfo((SpaceObjRot *)newEffect);
 
-    newEffect->posinfo.velocity = ship->posinfo.velocity;
+    newEffect->obj.posinfo.velocity = ship->obj.posinfo.velocity;
     newEffect->drag = 1.0f;                                 //default is no drag at all
 //    newEffect->owner = ship;                                // ship that hosts this effect
     newEffect->owner = NULL;
     newEffect->nSpawnedAttachedToOwner = 0;
     newEffect->magnitudeSquared = 1.0f;
-    listAddNode(&universe.SpaceObjList,&(newEffect->objlink),newEffect);
+    listAddNode(&universe.SpaceObjList,&(newEffect->header.objlink),newEffect);
     listAddNode(&universe.effectList,&(newEffect->effectLink),newEffect);
     if (bitTest(stat->specialOps, ESO_WorldRender))
     {
-        bitSet(newEffect->flags, SOF_Hide);
+        bitSet(newEffect->header.flags, SOF_Hide);
         univAddToWorldList((Derelict *)newEffect);
     }
     else
@@ -1490,7 +1513,7 @@ udword etgEffectTest(regionhandle reg, sdword ID, udword event, udword data)
     Outputs     :
     Return      : TRUE if we've profiled enough already
 ----------------------------------------------------------------------------*/
-bool etgEffectProfileBaby(udword ID, void *data, struct BabyCallBack *baby)
+bool32 etgEffectProfileBaby(udword ID, void *data, struct BabyCallBack *baby)
 {
     if (etgTestKey[ID].iTime <= 0)
     {
@@ -1653,7 +1676,7 @@ void etgStartup(void)
 {
     sdword index = 0;
     sdword bigDeathInitialiser = -10;
-
+    
 #if ETG_VERBOSE_LEVEL >= 1
     dbgMessagef("Starting effects");
 #endif
@@ -1947,7 +1970,7 @@ typedef struct
     //udword etgCodeOffset;
     //udword etgCodeLength;
     ubyte *etgVariables;
-    bool etgDeleteFlag;
+    bool32 etgDeleteFlag;
 }
 etgeffectstack;
 etgeffectstack etgExecStack;//[ETG_ExecStackDepth];
@@ -1958,73 +1981,16 @@ void etgEffectCodeExecute(etgeffectstatic *stat, Effect *effect, udword codeBloc
     sdword size;
     ubyte *pOpcode;
 
-
-	//this function does not interface well with optimized code which assumes
+	//this function does not interface well with optimized code which assumes 
 	//certain variables will not get stomped, hence the pushes
-#ifndef GENERIC_ETGCALLFUNCTION
-#if defined (_MSC_VER)
-	_asm
-	{
-		push eax
-		push ebx
-		push ecx
-		push edx
-		push esi
-		push edi
-	}
-#elif defined (__GNUC__) && defined (__i386__) && !defined (_MACOSX_86)
-	/* Using an array should guarantee it's in memory, right? */
-	Uint32 savedreg[6];
- 	__asm__ __volatile__ (
-		"movl %%eax, %0\n\t"
-		"movl %%ebx, %1\n\t"
-		"movl %%ecx, %2\n\t"
-		"movl %%edx, %3\n\t"
-		"movl %%esi, %4\n\t"
-		"movl %%edi, %5\n\t" : :
-		"m" (savedreg[0]), "m" (savedreg[1]), "m" (savedreg[2]),
-		"m" (savedreg[3]), "m" (savedreg[4]), "m" (savedreg[5]));
-#elif defined (__GNUC__) && defined (__x86_64__)
-	Uint64 savedreg[8];
- 	__asm__ __volatile__ (
-		"movq %%rax, %0\n\t"
-		"movq %%rbx, %1\n\t"
-		"movq %%rcx, %2\n\t"
-		"movq %%rdx, %3\n\t"
-		"movq %%rsi, %4\n\t"
-		"movq %%rdi, %5\n\t"
-		"movq %%r8,  %6\n\t"
-		"movq %%r9,  %7\n\t" : :
-		"m" (savedreg[0]), "m" (savedreg[1]), "m" (savedreg[2]),
-		"m" (savedreg[3]), "m" (savedreg[4]), "m" (savedreg[5]),
-		"m" (savedreg[6]), "m" (savedreg[7]));
-#elif !defined(_MACOSX)
-    // We know x86 instructions won't work on a PowerPC, thanks. We've coded around it.
-	#error Opcode-handler functions currently only supported on x86 platforms.
-#endif
-#endif
-/*
-#if ETG_ERROR_CHECKING
-    if (etgExecStackIndex >= ETG_ExecStackDepth - 1)
-    {
-        dbgFatalf(ETG, "Overflowed exec stack of depth %d", ETG_ExecStackDepth);
-    }
-#endif
-    etgExecStackIndex++;
-*/
-
     etgExecStack.etgCodeBlockIndex = codeBlock;
-    //set the proper code block and code length
-    //start at beginning of code.  !!!We may want to implement the yield() function.
-//    etgCodeOffset = 0;
-    //!!! this does not support the yield function
     etgExecStack.etgCodeBlock[EPM_Startup].offset = etgExecStack.etgCodeBlock[EPM_EachFrame].offset = etgExecStack.etgCodeBlock[EPM_TimeIndex].offset = 0;
     etgExecStack.etgVariables = effect->variable;
 
     while (etgExecStack.etgCodeBlock[etgExecStack.etgCodeBlockIndex].offset <
            etgExecStack.etgCodeBlock[etgExecStack.etgCodeBlockIndex].length)
     {
-
+		
         pOpcode = etgExecStack.etgCodeBlock[etgExecStack.etgCodeBlockIndex].code + etgExecStack.etgCodeBlock[etgExecStack.etgCodeBlockIndex].offset;
         opcode = *((udword *)pOpcode);                      //get an opcode
 #if ETG_ERROR_CHECKING
@@ -2040,50 +2006,8 @@ void etgEffectCodeExecute(etgeffectstatic *stat, Effect *effect, udword codeBloc
         //execute the opcode
         size = etgHandleTable[opcode].function(effect, stat, pOpcode);
         etgExecStack.etgCodeBlock[etgExecStack.etgCodeBlockIndex].offset += size;
-
+		
     }
-//    etgExecStackIndex--;
-	//this function does not interface well with optimized code which assumes
-	//certain variables will not get stomped, hence the pushes
-#ifndef GENERIC_ETGCALLFUNCTION
-#if defined (_MSC_VER)
-	_asm
-	{
-		pop edi
-		pop esi
-		pop edx
-		pop ecx
-		pop ebx
-		pop eax
-	}
-#elif defined (__GNUC__) && defined (__i386__) && !defined (_MACOSX_86)
-	/* This is a problem on x86 macs, because OSX requires PIC compliant asm, and this clobbers ebx */
-	__asm__ __volatile__ (
-		"movl %0, %%eax\n\t"
-		"movl %1, %%ebx\n\t"
-		"movl %2, %%ecx\n\t"
-		"movl %3, %%edx\n\t"
-		"movl %4, %%esi\n\t"
-		"movl %5, %%edi\n\t" : :
-		"m" (savedreg[0]), "m" (savedreg[1]), "m" (savedreg[2]),
-		"m" (savedreg[3]), "m" (savedreg[4]), "m" (savedreg[5]));
-
-#elif defined (__GNUC__) && defined (__x86_64__)
- 	__asm__ __volatile__ (
-		"movq %0, %%rax\n\t"
-		"movq %1, %%rbx\n\t"
-		"movq %2, %%rcx\n\t"
-		"movq %3, %%rdx\n\t"
-		"movq %4, %%rsi\n\t"
-		"movq %5, %%rdi\n\t"
-		"movq %6, %%r8\n\t"
-		"movq %7, %%r9\n\t" : :
-		"m" (savedreg[0]), "m" (savedreg[1]), "m" (savedreg[2]),
-		"m" (savedreg[3]), "m" (savedreg[4]), "m" (savedreg[5]),
-		"m" (savedreg[6]), "m" (savedreg[7]));
-
-#endif
-#endif
 }
 
 /*-----------------------------------------------------------------------------
@@ -2176,7 +2100,7 @@ void etgEffectDelete(Effect *effect)
             memFree(effect->particleBlock[index]);
         }
     }
-    if (bitTest(((etgeffectstatic *)effect->staticinfo)->specialOps, ESO_WorldRender))
+    if (bitTest(effect->staticinfo->specialOps, ESO_WorldRender))
     {
         univRemoveFromWorldList((Derelict *)effect);
     }
@@ -2192,7 +2116,7 @@ void etgEffectDelete(Effect *effect)
                     the effect static structure itself.
     Return      : void
 ----------------------------------------------------------------------------*/
-void etgEffectCodeDelete(etgeffectstatic *stat, bool bFullDelete)
+void etgEffectCodeDelete(etgeffectstatic *stat, bool32 bFullDelete)
 {
     if (bFullDelete)
     {
@@ -2266,9 +2190,9 @@ void etgEffectCodeDelete(etgeffectstatic *stat, bool bFullDelete)
 ----------------------------------------------------------------------------*/
 real32 etgTimeElapsed;
 real32 etgTotalTimeElapsed;
-bool etgEffectUpdate(Effect *effect, real32 timeElapsed)
+bool32 etgEffectUpdate(Effect *effect, real32 timeElapsed)
 {
-    etgeffectstatic *stat = (etgeffectstatic *)effect->staticinfo;
+    etgeffectstatic *stat = effect->staticinfo;
     matrix tempMatrix, rotMatrix;
     real32 spin;
 
@@ -2295,41 +2219,41 @@ bool etgEffectUpdate(Effect *effect, real32 timeElapsed)
     //update the physics of the effect
     if (effect->owner)
     {
-        if (bitTest(effect->flags, SOF_AttachCoordsys))
+        if (bitTest(effect->header.flags, SOF_AttachCoordsys))
         {
-            effect->rotinfo.coordsys = effect->owner->rotinfo.coordsys;
+            effect->rotatable.rotinfo.coordsys = effect->owner->rotatable.rotinfo.coordsys;
         }
-        if (bitTest(effect->flags, SOF_AttachPosition))
+        if (bitTest(effect->header.flags, SOF_AttachPosition))
         {
-            effect->posinfo.position = effect->owner->posinfo.position;
+            effect->obj.posinfo.position = effect->owner->obj.posinfo.position;
         }
-        if (bitTest(effect->flags, SOF_AttachVelocity))
+        if (bitTest(effect->header.flags, SOF_AttachVelocity))
         {
-            effect->posinfo.velocity = effect->owner->posinfo.velocity;
+            effect->obj.posinfo.velocity = effect->owner->obj.posinfo.velocity;
         }
         else
         {
-            vecMultiplyByScalar(effect->posinfo.velocity, effect->drag);
+            vecMultiplyByScalar(effect->obj.posinfo.velocity, effect->drag);
         }
-        if (bitTest(effect->flags, SOF_AttachNLips))
+        if (bitTest(effect->header.flags, SOF_AttachNLips))
         {
             effect->magnitudeSquared = effect->owner->magnitudeSquared;
         }
     }
     else
     {
-        vecMultiplyByScalar(effect->posinfo.velocity, effect->drag);
+        vecMultiplyByScalar(effect->obj.posinfo.velocity, effect->drag);
     }
-    vecAddToScalarMultiply(effect->posinfo.position, effect->posinfo.velocity, timeElapsed);
+    vecAddToScalarMultiply(effect->obj.posinfo.position, effect->obj.posinfo.velocity, timeElapsed);
     effect->spin += effect->deltaSpin;
     if (effect->spin != 0.0f)
     {
         //build a rotation matrix
         spin = effect->spin * etgTimeElapsed;
         matMakeRotAboutZ(&rotMatrix, (real32)sin((double)spin), (real32)cos((double)spin));
-        tempMatrix = effect->rotinfo.coordsys;
+        tempMatrix = effect->rotatable.rotinfo.coordsys;
         //rotate the effect
-        matMultiplyMatByMat(&effect->rotinfo.coordsys, &rotMatrix, &tempMatrix);
+        matMultiplyMatByMat(&effect->rotatable.rotinfo.coordsys, &rotMatrix, &tempMatrix);
         //rotate all particle systems
     }
     //return the proper flag to ensure the effect was rendered at least once
@@ -2374,19 +2298,19 @@ void etgEffectDraw(Effect *effect)
     //make sure the effect's N-Lips is up-to-date
     if (effect->owner)
     {
-        if (bitTest(effect->flags, SOF_AttachNLips))
+        if (bitTest(effect->header.flags, SOF_AttachNLips))
         {
             effect->magnitudeSquared = effect->owner->magnitudeSquared;
         }
     }
     //compute a N-Lipped effect coord sys
     partNLips = effect->magnitudeSquared;
-    matCopyAndScale(&scaledEffectSys, &effect->rotinfo.coordsys, partNLips);
+    matCopyAndScale(&scaledEffectSys, &effect->rotatable.rotinfo.coordsys, partNLips);
     //compute inverse of that coord sys
-    //matMultiplyVecByMat(&velInverse, &effect->posinfo.velocity, &effect->rotinfo.coordsys);
-    matMultiplyVecByMat(&velInverse, &effect->posinfo.velocity, &scaledEffectSys);
+    //matMultiplyVecByMat(&velInverse, &effect->obj.posinfo.velocity, &effect->rotatable.rotinfo.coordsys);
+    matMultiplyVecByMat(&velInverse, &effect->obj.posinfo.velocity, &scaledEffectSys);
     hmatMakeHMatFromMat(&coordMatrixX,&scaledEffectSys);
-    hmatPutVectIntoHMatrixCol4(effect->posinfo.position,coordMatrixX);
+    hmatPutVectIntoHMatrixCol4(effect->obj.posinfo.position,coordMatrixX);
     for (index = 0; index < effect->iParticleBlock; index++)
     {
         if (effect->particleBlock[index] != NULL)
@@ -2402,26 +2326,26 @@ void etgEffectDraw(Effect *effect)
             if (bitTest(part->flags, PART_WORLDSPACE))
             {
                 if ((effect->owner != NULL) &&
-                    (effect->owner->objtype == OBJ_ShipType))
+                    (effect->owner->header.objtype == OBJ_ShipType))
                 {
                     //this is for the benefit of the hyperspace effect
                     partEffectOwnerSystem   = scaledEffectSys;
-                    partEffectOwnerPosition = effect->posinfo.position;
+                    partEffectOwnerPosition = effect->obj.posinfo.position;
                     partEffectColor         = effect->owner->staticinfo->hyperspaceColor;
                 }
                 partRenderSystem((psysPtr)effect->particleBlock[index]);
             }
-            else if (bitTest(effect->flags, EAF_OwnerCoordSys))
+            else if (bitTest(effect->header.flags, EAF_OwnerCoordSys))
             {
                 hmatrix ownerCoordMatrix;
                 matrix tempMatrix;
 
                 dbgAssertOrIgnore(effect->owner != NULL);
 
-                matCopyAndScale(&tempMatrix, &effect->owner->rotinfo.coordsys, effect->owner->magnitudeSquared);
-                //hmatMakeHMatFromMat(&ownerCoordMatrix, &effect->owner->rotinfo.coordsys);
+                matCopyAndScale(&tempMatrix, &effect->owner->rotatable.rotinfo.coordsys, effect->owner->magnitudeSquared);
+                //hmatMakeHMatFromMat(&ownerCoordMatrix, &effect->owner->rotatable.rotinfo.coordsys);
                 hmatMakeHMatFromMat(&ownerCoordMatrix, &tempMatrix);
-                hmatPutVectIntoHMatrixCol4(effect->owner->posinfo.position, ownerCoordMatrix);
+                hmatPutVectIntoHMatrixCol4(effect->owner->obj.posinfo.position, ownerCoordMatrix);
 
                 glPushMatrix();
                 glMultMatrixf((GLfloat*)&ownerCoordMatrix);
@@ -2436,7 +2360,7 @@ void etgEffectDraw(Effect *effect)
                 if (partTypeof(effect->particleBlock[index]) == PART_BILLBOARD)
                 {
                     partModifyBillPosition((psysPtr)effect->particleBlock[index],
-                                       &effect->posinfo.position);
+                                       &effect->obj.posinfo.position);
                 }
                 glPushMatrix();
                 glMultMatrixf((float *)&coordMatrixX);      //effect's rotation matrix
@@ -2698,7 +2622,7 @@ char *etgParametersIsolate(char *string, sdword offset)
                     with a given name to be loaded in later.
     Return      : pointer to effect, or NULL if not already registered
 ----------------------------------------------------------------------------*/
-etgeffectstatic *etgEffectStaticFind(char *name, bool bRegister)
+etgeffectstatic *etgEffectStaticFind(char *name, bool32 bRegister)
 {
     sdword index;
     etgeffectstatic *newStatic;
@@ -2771,13 +2695,13 @@ etgeffectstatic *etgEffectStaticFind(char *name, bool bRegister)
                     it in length.
     Return      : TRUE if a processor function found
 ----------------------------------------------------------------------------*/
-bool etgOpcodeScan(struct etgeffectstatic *stat, char *string, ubyte *dest, sdword *destLength)
+bool32 etgOpcodeScan(struct etgeffectstatic *stat, char *string, ubyte *dest, sdword *destLength)
 {
     sdword index;
     sdword strLength;
     char *start, *params;
     char returnValue[STRING_LENGTH];
-    bool bReturnValue;
+    bool32 bReturnValue;
 
     //find return value name, if any
     if ((start = strstr(string, "<-")) != NULL)             //if found an assignment sign
@@ -2853,7 +2777,7 @@ bool etgOpcodeScan(struct etgeffectstatic *stat, char *string, ubyte *dest, sdwo
     Outputs     :
     Return      : TRUE if a number, false otherwise
 ----------------------------------------------------------------------------*/
-bool etgIsNumber(char *number)
+bool32 etgIsNumber(char *number)
 {
     while (*number)
     {
@@ -2926,7 +2850,7 @@ color etgColorScan(char *string)
     Outputs     : Creates an opcode if one found and stores the length in *destLength
     Return      : TRUE if a scanned properly, FALSE if found
 ----------------------------------------------------------------------------*/
-bool etgVarCopyScan(struct etgeffectstatic *stat, char *string, ubyte *dest, sdword *destLength)
+bool32 etgVarCopyScan(struct etgeffectstatic *stat, char *string, ubyte *dest, sdword *destLength)
 {
     char *rValue, *lValue, *parser;
     etgvariablecopy *opcode = (etgvariablecopy *)dest;
@@ -3037,14 +2961,14 @@ bool etgVarCopyScan(struct etgeffectstatic *stat, char *string, ubyte *dest, sdw
     Outputs     : Creates an opcode if one found and stores the length in *destLength
     Return      : TRUE if a function found, FALSE if not found
 ----------------------------------------------------------------------------*/
-bool etgFunctionCallScan(struct etgeffectstatic *stat, char *string, ubyte *dest, sdword *destLength)
+bool32 etgFunctionCallScan(struct etgeffectstatic *stat, char *string, ubyte *dest, sdword *destLength)
 {
     sdword index, varIndex;
     sdword strLength, nScanned;
     udword constant, offset;
     char *start, *params, *param, *parser;
     char returnValue[STRING_LENGTH];
-    bool bReturnValue;
+    bool32 bReturnValue;
     etgfunctioncall *opcode = (etgfunctioncall *)dest;
     etgvarentry *variable;
 
@@ -3074,7 +2998,7 @@ bool etgFunctionCallScan(struct etgeffectstatic *stat, char *string, ubyte *dest
         {
             opcode->opcode = EOP_Function;
             opcode->function = etgFunctionTable[index].function;
-            opcode->passThis = (bool)etgFunctionTable[index].passThis;
+            opcode->passThis = (bool32)etgFunctionTable[index].passThis;
             opcode->returnValue = MINUS1;
             opcode->nParameters = 0;
             //isolate and set the parameter template
@@ -3325,7 +3249,7 @@ void etgNestPop(sdword newOffset)
     Outputs     : fills in the next entry in the variable name table
     Return      : length of name table
 ----------------------------------------------------------------------------*/
-sdword etgNewVariableCreate(char *name, etgeffectstatic *stat, sdword type, bool bInitial, memsize initial, sdword size)
+sdword etgNewVariableCreate(char *name, etgeffectstatic *stat, sdword type, bool32 bInitial, memsize initial, sdword size)
 {
 #if ETG_ERROR_CHECKING
     sdword index;
@@ -3876,7 +3800,7 @@ sdword etgForceVisibleSet(struct etgeffectstatic *stat, ubyte *dest, char *opcod
     Return      : pointer to assignment value (35 in above example), or NULL
                     if no initial value.
 ----------------------------------------------------------------------------*/
-char *etgParseVariable(char *params, bool *bSetInitial)
+char *etgParseVariable(char *params, bool32 *bSetInitial)
 {
     char *start, *end;
     if ((start = end = strchr(params, '=')) == NULL)
@@ -3911,19 +3835,17 @@ char *etgParseVariable(char *params, bool *bSetInitial)
 //create a new integer
 sdword etgNewInteger(struct etgeffectstatic *stat, ubyte *dest, char *opcode, char *params, char *ret)
 {
-    memsize initial;
+    memsize initial = 0;
+    sdword parsedInitial = 0;
     sdword nScanned;
-    bool bSetInitial;
+    bool32 bSetInitial;
     char *start;
 
     if (etgParseMode == EPM_Constant)
     {                                                       //if we're creating a constant
         start = strtok(params, " =\t");
-#ifdef _X86_64
-        nScanned = sscanf(start, "%ld", &initial);
-#else
-        nScanned = sscanf(start, "%d", &initial);
-#endif
+        nScanned = sscanf(start, "%d", &parsedInitial);
+        initial = (memsize)(smemsize)parsedInitial;
 #if ETG_ERROR_CHECKING
         if (stat->constLength + 4 > ETG_ConstDataPool)
         {
@@ -3936,7 +3858,7 @@ sdword etgNewInteger(struct etgeffectstatic *stat, ubyte *dest, char *opcode, ch
             return(0);
         }
 #endif
-        *((udword *)(etgConstData + stat->constLength)) = initial;
+        *((memsize *)(etgConstData + stat->constLength)) = initial;
         stat->constLength += sizeof(memsize);
         return(0);
     }
@@ -3950,11 +3872,8 @@ sdword etgNewInteger(struct etgeffectstatic *stat, ubyte *dest, char *opcode, ch
     start = etgParseVariable(params, &bSetInitial);         //prepare string
     if (bSetInitial)
     {
-#ifdef _X86_64
-        nScanned = sscanf(start, "%ld", &initial);           //scan the initial value
-#else
-        nScanned = sscanf(start, "%d", &initial);           //scan the initial value
-#endif
+        nScanned = sscanf(start, "%d", &parsedInitial);
+        initial = (memsize)(smemsize)parsedInitial;
 #if ETG_ERROR_CHECKING
         if (nScanned != 1)
         {
@@ -3970,8 +3889,8 @@ sdword etgNewInteger(struct etgeffectstatic *stat, ubyte *dest, char *opcode, ch
 //create a new RGB variable
 sdword etgNewRGB(struct etgeffectstatic *stat, ubyte *dest, char *opcode, char *params, char *ret)
 {
-    udword initial;
-    bool bSetInitial;
+    udword initial = 0;
+    bool32 bSetInitial;
     char *start;
 
 #if ETG_ERROR_CHECKING
@@ -3993,8 +3912,8 @@ sdword etgNewRGB(struct etgeffectstatic *stat, ubyte *dest, char *opcode, char *
 //create a new RGBA variable
 sdword etgNewRGBA(struct etgeffectstatic *stat, ubyte *dest, char *opcode, char *params, char *ret)
 {
-    udword initial;
-    bool bSetInitial;
+    udword initial = 0;
+    bool32 bSetInitial;
     char *start;
 
 #if ETG_ERROR_CHECKING
@@ -4199,7 +4118,7 @@ sdword etgSetTextureParse(struct etgeffectstatic *stat, ubyte *dest, char *opcod
         }
 #endif
         function->parameter[function->nParameters].type = EVT_Constant;
-#ifdef _X86_64
+#ifdef HW_PTR_64
         nScanned = sscanf(param, "%ld", &function->parameter[function->nParameters].param);
 #else
         nScanned = sscanf(param, "%d", &function->parameter[function->nParameters].param);
@@ -4329,9 +4248,9 @@ sdword etgSetMeshParse(struct etgeffectstatic *stat, ubyte *dest, char *opcode, 
 //create a new float
 sdword etgNewFloat(struct etgeffectstatic *stat, ubyte *dest, char *opcode, char *params, char *ret)
 {
-    udword initial;
+    udword initial = 0;
     sdword nScanned;
-    bool bSetInitial;
+    bool32 bSetInitial;
     char *start;
 
     if (etgParseMode == EPM_Constant)
@@ -5439,7 +5358,7 @@ sdword etgSpawnParse(struct etgeffectstatic *stat, ubyte *dest, char *opcodeStri
             }
             else
             {                                               //else it's an integer
-#ifdef _X86_64
+#ifdef HW_PTR_64
                 nScanned = sscanf(param, "%ld", &call->parameter[nParams].param);
 #else
                 nScanned = sscanf(param, "%d", &call->parameter[nParams].param);
@@ -5503,8 +5422,9 @@ void etgCreationCallback(sdword userValue, ubyte *userData)
     udword opcode;
     sdword size;
     ubyte *pOpcode;
-#define effect          ((Effect *)userData)
-    etgeffectstatic *stat = (etgeffectstatic *)effect->staticinfo;
+    //TODO(type safety, 2026-04-24): Take an Effect* as argument instead of a ubyte*
+    Effect* effect = (Effect*)userData;
+    etgeffectstatic* stat = effect->staticinfo;
 
     //save the code block info for later restoration
     codeBlock = etgExecStack.etgCodeBlockIndex;
@@ -5535,7 +5455,6 @@ void etgCreationCallback(sdword userValue, ubyte *userData)
     etgExecStack.etgCodeBlockIndex = codeBlock;
     etgExecStack.etgCodeBlock[codeBlock].offset = offset;
     //p-code back to normal, keep creating particles
-#undef effect
 }
 
 /*-----------------------------------------------------------------------------
@@ -5730,7 +5649,7 @@ sdword etgCreateEffectsParse(struct etgeffectstatic *stat, ubyte *dest, char *op
             }
             else
             {                                               //else it's an integer
-#ifdef _X86_64
+#ifdef HW_PTR_64
                 nScanned = sscanf(param, "%ld", &call->parameter[nParams].param);
 #else
                 nScanned = sscanf(param, "%d", &call->parameter[nParams].param);
@@ -5851,155 +5770,18 @@ sdword etgFunctionCall(Effect *effect, struct etgeffectstatic *stat, ubyte *opco
     return(etgFunctionSize(nParams));
 }
 
-#elif defined __ppc__
-/* handle function calls
-
- This function causes error during compilation of ETG.c with optimization on, and still
- needs to be fixed. It works (or seems to work) in debug mode, though. It simply calls other
- functions, but in relly messed way. (etgfunctioncall *)opcode contains a table of paramaters
- and a pointer to function to call. Number of params can vary from function to function, so
- on x86 they simply push every parameter to the stack and then call function without any params.
- On PowerPC however, parameters are passed using registers (starting from r3 or f1 for floats),
- that's why I have to iterate trough etgFunctionTable to check types of each param - thanks for
- that I know what register to use. I'm still not sure if all functions called here are in this
- table... Second thing is that I have to use this ugly if-else block to put params in right
- registers (and I assumed there are max. 8 params, which also may not be true). Anyway, when
- using optimizatons, compiling stops because of float-handling part of function.
-*/
-sdword etgFunctionCall(Effect *effect, struct etgeffectstatic *stat, ubyte *opcode)
-{
-    udword index       = 0,
-           currEntry   = 0,
-           currParam   = 0,
-           currParamF  = 0,
-           param       = 0,
-           nParams     = ((etgfunctioncall *)opcode)->nParameters,
-           returnValue = ((etgfunctioncall *)opcode)->returnValue;
-
-	opfunctionentry *entry;
-
-	while ((entry = &etgFunctionTable[currEntry++])->name != NULL)
-	{
-		if (entry->function == ((etgfunctioncall *)opcode)->function)
-        {
-			break;
-        }
-	}
-
-	if (entry->name == NULL)
-	{
-		entry = NULL;
-	}
-
-    if (((etgfunctioncall *)opcode)->passThis)
-	{                                                       //pass a 'this' pointer
-		__asm__ (
-			"lwz r3, %0\n"
-			:
-			: "m" (effect)
-			: "r3"
-		);
-
-		currParam++;
-	}
-
-	for (index = 0; index < nParams; index++)
-    {                                                       //for each parameter
-        param = ((etgfunctioncall *)opcode)->parameter[index].param;
-        switch (((etgfunctioncall *)opcode)->parameter[index].type)
-        {
-            case EVT_Constant:
-                break;
-            case EVT_Label:
-                dbgAssertOrIgnore(FALSE);
-                break;
-            case EVT_ConstLabel:
-                param = (udword)stat->constData + param;
-                break;
-            case EVT_VarLabel:
-                param = (udword)effect->variable + param;
-                break;
-            default:
-                param = *((udword *)(effect->variable + param));
-                break;
-        }
-
-        // floats are treated differently due to the way registers work on PPC
-        // (see main comment before function declaration)
-		if (entry != NULL
-        &&  entry->type[index] == EVT_Float)
-        {
-            // now it *really* shouldn't be necessary to do this but for some reason
-            // gcc 4.0 simply will not allow direct references to 'param' with the
-            // address operator (&), or indeed whatever the variable is called in the
-            // 'else' clause's assembly (sic). To get around this we copy the value to a
-            // temporary variable and do the float conversion on that.
-            udword param_copy = param;
-            float paramf = *((float *)&param_copy);
-
-			if( currParamF == 0 )
-				__asm__ ( "lfs f1, %0\n" : : "g" (paramf) : "f1" );
-			else if( currParamF == 1 )
-				__asm__ ( "lfs f2, %0\n" : : "g" (paramf) : "f2" );
-			else if( currParamF == 2 )
-				__asm__ ( "lfs f3, %0\n" : : "g" (paramf) : "f3" );
-			else if( currParamF == 3 )
-				__asm__ ( "lfs f4, %0\n" : : "g" (paramf) : "f4" );
-			else if( currParamF == 4 )
-				__asm__ ( "lfs f5, %0\n" : : "g" (paramf) : "f5" );
-			else if( currParamF == 5 )
-				__asm__ ( "lfs f6, %0\n" : : "g" (paramf) : "f6" );
-			else if( currParamF == 6 )
-				__asm__ ( "lfs f7, %0\n" : : "g" (paramf) : "f7" );
-			else if( currParamF == 7 )
-				__asm__ ( "lfs f8, %0\n" : : "g" (paramf) : "f8" );
-
-            currParamF++;
-        }
-		else
-		{
-            if( currParam == 0 )
-                __asm__ ( "lwz r3, %0\n" : : "g" (param) : "r3" );
-            else if( currParam == 1 )
-                __asm__ ( "lwz r4, %0\n" : : "g" (param) : "r4" );
-            else if( currParam == 2 )
-                __asm__ ( "lwz r5, %0\n" : : "g" (param) : "r5" );
-            else if( currParam == 3 )
-                __asm__ ( "lwz r6, %0\n" : : "g" (param) : "r6" );
-            else if( currParam == 4 )
-                __asm__ ( "lwz r7, %0\n" : : "g" (param) : "r7" );
-            else if( currParam == 5 )
-                __asm__ ( "lwz r8, %0\n" : : "g" (param) : "r8" );
-            else if( currParam == 6 )
-                __asm__ ( "lwz r9, %0\n" : : "g" (param) : "r9" );
-            else if( currParam == 7 )
-                __asm__ ( "lwz r10, %0\n" : : "g" (param) : "r10" );
-
-            currParam++;
-        }
-	}
-
-	param = ((etgfunctioncall *)opcode)->function();            // call the function
-    if (returnValue != 0xffffffff)                              // if a return value is desired
-    {
-        *((udword *)(effect->variable + returnValue)) = param;  // set the return parameter
-    }
-
-    return (etgFunctionSize(nParams));
-}
-
-#elif defined _X86_64
+#elif defined HW_PTR_64
 /* handle function calls
 
 This function causes error during compilation of ETG.c with optimization on, and still
 needs to be fixed. It works (or seems to work) in debug mode, though. It simply calls other
 functions, but in relly messed way. (etgfunctioncall *)opcode contains a table of paramaters
-and a pointer to function to call. Number of params can vary from function to function, so
+and a pointer to function to call. Number of params can vary from function to function, so 
 on x86 they simply push every parameter to the stack and then call function without any params.
 On x86_64 however, parameters are passed using registers (starting from rdi or xmm0 for floats),
 that's why I have to iterate trough etgFunctionTable to check types of each param - thanks for
 that I know what register to use. I'm still not sure if all functions called here are in this
-table... Second thing is that I have to use^H^H^Hsteal this ugly if-else block to put params in right
+table... Second thing is that I have to use^H^H^Hsteal this ugly if-else block to put params in right 
 registers (and I assumed there are max. 8 params, which also may not be true). Anyway, when
 using optimizatons, compiling stops because of float-handling part of function.
 */
@@ -6015,7 +5797,7 @@ sdword etgFunctionCall(Effect *effect, struct etgeffectstatic *stat, ubyte *opco
    memsize param       = 0;
    memsize intParam[8] = {0,0,0,0,0,0,0,0};
    memsize returnValue = ((etgfunctioncall *)opcode)->returnValue;
-
+           
 	opfunctionentry *entry;
 
 	while ((entry = &etgFunctionTable[currEntry++])->name != NULL)
@@ -6072,28 +5854,14 @@ sdword etgFunctionCall(Effect *effect, struct etgeffectstatic *stat, ubyte *opco
             // gcc 4.0 simply will not allow direct references to 'param' with the
             // address operator (&), or indeed whatever the variable is called in the
             // 'else' clause's assembly (sic). To get around this we copy the value to a
-            // temporary variable and do the float conversion on that.
+            // temporary variable and do the float conversion on that.  
             memsize param_copy = param;
             float paramf = *((float *)&param_copy);
-
-			if( currParamF == 0 )
-				__asm__ ( "movss %0, %%xmm0\n" : : "g" (paramf) : "xmm0" );
-			else if( currParamF == 1 )
-				__asm__ ( "movss %0, %%xmm1\n" : : "g" (paramf) : "xmm1" );
-			else if( currParamF == 2 )
-				__asm__ ( "movss %0, %%xmm2\n" : : "g" (paramf) : "xmm2" );
-			else if( currParamF == 3 )
-				__asm__ ( "movss %0, %%xmm3\n" : : "g" (paramf) : "xmm3" );
-			else if( currParamF == 4 )
-				__asm__ ( "movss %0, %%xmm4\n" : : "g" (paramf) : "xmm4" );
-			else if( currParamF == 5 )
-				__asm__ ( "movss %0, %%xmm5\n" : : "g" (paramf) : "xmm5" );
-			else if( currParamF == 6 )
-				__asm__ ( "movss %0, %%xmm6\n" : : "g" (paramf) : "xmm6" );
-			else if( currParamF == 7 )
-				__asm__ ( "movss %0, %%xmm7\n" : : "g" (paramf) : "xmm7" );
-
-            currParamF++;
+            #define XMM_COUNT 8
+            float xmm_registers[XMM_COUNT];
+            if (currParamF >= 0 && currParamF < XMM_COUNT) {
+                    xmm_registers[currParamF] = paramf;
+                    currParamF++;
         }
 		else
 		{
@@ -6105,15 +5873,15 @@ sdword etgFunctionCall(Effect *effect, struct etgeffectstatic *stat, ubyte *opco
     if ((memsize)((etgfunctioncall *)opcode)->function == (memsize) etgSpawnNewEffect){
 
         switch  (nParams+((etgfunctioncall *)opcode)->passThis){
-            case 4:
+            case 4: 
                 etgSpawnNewEffect(effect, (etgeffectstatic *) intParam[1],1,intParam[3]);
                 return (etgFunctionSize(nParams));
                 break;
-            case 5:
+            case 5: 
                 etgSpawnNewEffect(effect, (etgeffectstatic *) intParam[1],2,intParam[3],intParam[4]);
                 return (etgFunctionSize(nParams));
                 break;
-            case 6:
+            case 6: 
                 etgSpawnNewEffect(effect, (etgeffectstatic *) intParam[1],3,intParam[3],intParam[4],intParam[5]);
                 return (etgFunctionSize(nParams));
                 break;
@@ -6124,21 +5892,21 @@ sdword etgFunctionCall(Effect *effect, struct etgeffectstatic *stat, ubyte *opco
                 return (etgFunctionSize(nParams));
                 break;
 
-            default:
+            default: 
                 break;
         }
-    }
+    } 
     if ((memsize)((etgfunctioncall *)opcode)->function == (memsize) etgCreateEffects){
         switch  (nParams+((etgfunctioncall *)opcode)->passThis){
-            case 6:
+            case 6: 
                 etgCreateEffects(effect, (etgeffectstatic *) intParam[1],intParam[2],intParam[3],1, intParam[5]);
                 return (etgFunctionSize(nParams));
                 break;
-            case 7:
+            case 7: 
                 etgCreateEffects(effect, (etgeffectstatic *) intParam[1],intParam[2],intParam[3],2, intParam[5], intParam[6]);
                 return (etgFunctionSize(nParams));
                 break;
-            case 8:
+            case 8: 
                 etgCreateEffects(effect, (etgeffectstatic *) intParam[1],intParam[2],intParam[3],3, intParam[5], intParam[6],intParam[7]);
                 return (etgFunctionSize(nParams));
                 break;
@@ -6149,36 +5917,35 @@ sdword etgFunctionCall(Effect *effect, struct etgeffectstatic *stat, ubyte *opco
                 return (etgFunctionSize(nParams));
                 break;
 
-            default:
+            default: 
                 break;
         }
-    }
-    switch (currParam){
+    } 
+    switch (currParam) {
         case 8:
-           __asm__ ("movq %0, (24)(%%rbp)\n"
-                   : : "g" (intParam[7]) );
+            *(intParam + 7) = *(intParam + 7);
+            break;
         case 7:
-            __asm__ ("movq %0, (16)(%%rbp)\n"
-                    : : "g" (intParam[6]) );
+            *(intParam + 6) = *(intParam + 6);
+            break;
         case 6:
-            __asm__ ("movq %0, %%r9\n"
-                    : : "g" (intParam[5]) : "r9" );
+            r9 = *(intParam + 5);
+            break;
         case 5:
-            __asm__ ("movq %0, %%r8\n"
-                    : : "g" (intParam[4]) : "r8" );
+            r8 = *(intParam + 4);
+            break;
         case 4:
-            __asm__ ("movq %0, %%rcx\n"
-                    : : "g" (intParam[3]) : "rcx" );
+            rcx = *(intParam + 3);
+            break;
         case 3:
-            __asm__ ("movq %0, %%rdx\n"
-                    : : "g" (intParam[2]) : "rdx" );
+            rdx = *(intParam + 2);
+            break;
         case 2:
-            __asm__ ("movq %0, %%rsi\n"
-                    : : "g" (intParam[1]) : "rsi" );
+            rsi = *(intParam + 1);
+            break;
         case 1:
-            __asm__ ("movq %0, %%rdi\n"
-                    : : "g" (intParam[0]) : "rdi" );
-
+            rdi = *intParam;
+            break;
         default:
             break;
     }
@@ -6188,7 +5955,7 @@ sdword etgFunctionCall(Effect *effect, struct etgeffectstatic *stat, ubyte *opco
     {
             *((memsize*)(effect->variable + returnValue)) = param;  // set the return parameter
     }
-
+    
     return (etgFunctionSize(nParams));
 }
 
@@ -6201,20 +5968,12 @@ sdword etgFunctionCall(Effect *effect, struct etgeffectstatic *stat, ubyte *opco
     sdword index;
 	etgfunctioncall *opptr = (etgfunctioncall *)opcode; //opcode pointer
 
-
+	
     nParams = opptr->nParameters;
     returnType = opptr->returnValue;
     for (index = (sdword)nParams - 1; index >= 0; index--) {		//for each parameter
-#ifdef _MACOSX_86
-		if (opptr->passThis) {					// check to see if more offset is needed becasue a 'this' pointer will also be passed.
-			offset = index*4 + 4; // compute the offset for parameter plus extra offset for a 'this' pointer.
-		}
-		else {
-			offset = index*4; // compute the offset for paramenter.
-		}
-#endif
 		param = opptr->parameter[index].param;
-        switch (opptr->parameter[index].type)
+        switch (opptr->parameter[index].type)	
         {
             case EVT_Constant:
                 break;
@@ -6231,73 +5990,24 @@ sdword etgFunctionCall(Effect *effect, struct etgeffectstatic *stat, ubyte *opco
                 param = *((udword *)(effect->variable + param));
                 break;
         }
-//      if (((etgfunctioncall *)opcode)->parameter[index].type != EVT_Constant)
-//      {
-//          param = *((udword *)(effect->variable + param));
-//      }
-#if defined (_MSC_VER)
-        _asm                                                //push it onto the stack
-        {
-            mov eax, param
-            push eax
-        }
-#elif defined (__GNUC__) && defined (__i386__) && !defined (_MACOSX_86)
-        __asm__ __volatile__ (                              /* push it onto the stack */
-            "pushl %0\n\t"
-            :
-            : "a" (param) );
-#elif defined (_MACOSX_86)
 
-//		__asm__ __volatile__ (								/* store parameters above the stack pointer */
-//			"movl %0, (%%esp,%1)\n\t"
-//			:
-//			: "a" (param), "r" (offset) );
-		void *stackPointer;
-		__asm__ __volatile__ (
-			"movl %%esp, %0\n\t"
-			: "=r"(stackPointer)
-			:);
-		stackPointer += offset;
-		*stackPointer = param;
-#endif
+        (void)param;
     }// end of above for loop
-
-
-    if (opptr->passThis) {
-#if defined (_MSC_VER)										//pass a 'this' pointer
-        _asm
-        {
-            mov eax, effect
-            push eax
-        }
-#elif defined (__GNUC__) && defined (__i386__) && !defined (_MACOSX_86)
-        __asm__ __volatile__ (                              /* pass a 'this' pointer */
-            "pushl %0\n\t"
-            :
-            : "a" (effect) );
-#elif defined (_MACOSX_86)
-//		__asm__ __volatile__ (								/* pass a 'this' pointer */
-//			"movl %0, (%%esp)\n\t"
-//			:
-//			: "a" (effect) );
-		void *stackPointer;
-		__asm__ __volatile__ (
-			"movl %%esp, %0\n\t"
-			: "=r"(stackPointer)
-			:);
-		*stackPointer = effect;
-#endif
+	
+	
+    if (opptr->passThis) {                                  
+        (void)effect;
     }
     param = opptr->function();								//call the function
     if (returnType != 0xffffffff)                           //if a return value is desired
     {
         *((udword *)(effect->variable + returnType)) = param;//set the return parameter
     }
-
+	
     return(etgFunctionSize(nParams));
 }
 
-#endif // __ppc__, _X86_64, Other x86
+#endif // __ppc__, HW_PTR_64, Other x86
 
 //handle 'end'
 sdword etgEnd(Effect *effect, struct etgeffectstatic *stat, ubyte *opcode)
@@ -7271,7 +6981,7 @@ sdword etgDetatchThisOwner(Effect *effect, Ship *owner, sdword nToFind)
             nWalks++;
 #endif
             thisEffect = listGetStructOfNode(fNode);
-            if (thisEffect->objtype == OBJ_EffectType && thisEffect->owner == owner)
+            if (thisEffect->header.objtype == OBJ_EffectType && thisEffect->owner == owner)
             {
 #if ETG_DETATCH_STATS
                 nTotalDetached++;
@@ -7291,7 +7001,7 @@ sdword etgDetatchThisOwner(Effect *effect, Ship *owner, sdword nToFind)
             nWalks++;
 #endif
             thisEffect = listGetStructOfNode(bNode);
-            if (thisEffect->objtype == OBJ_EffectType && thisEffect->owner == owner)
+            if (thisEffect->header.objtype == OBJ_EffectType && thisEffect->owner == owner)
             {
 #if ETG_DETATCH_STATS
                 nTotalDetached++;
@@ -7323,7 +7033,7 @@ void etgParentShipDelete(Effect *effect)
 {
     if (effect->owner != NULL)
     {                                                       //if properly attached
-        if (effect->owner->objtype == OBJ_ShipType)
+        if (effect->owner->header.objtype == OBJ_ShipType)
         {                                                   //to a ship (could be attached to another effect)
             if (bitTest(effect->effectFlags, EAF_PlayingSpeech))
             {                                                   //if the ship is screaming out in pain
@@ -7332,7 +7042,7 @@ void etgParentShipDelete(Effect *effect)
             }
             univWipeShipOutOfExistence(effect->owner);
         }
-        else if (effect->owner->objtype == OBJ_DerelictType)
+        else if (effect->owner->header.objtype == OBJ_DerelictType)
         {
             univWipeDerelictOutOfExistance((Derelict *)effect->owner);
         }
@@ -7345,7 +7055,7 @@ void etgParentShipDelete(Effect *effect)
     else
     {
 #if ETG_VERBOSE_LEVEL >= 1
-        dbgMessagef("Effect '%s' tried to delete ship more than once.", ((etgeffectstatic *)effect->staticinfo)->name);
+        dbgMessagef("Effect '%s' tried to delete ship more than once.", effect->staticinfo->name);
 #endif
     }
 }
@@ -7394,7 +7104,7 @@ sdword etgDeleteEffectsOwnedBy(Ship *owner)
         {
             etgEffectDelete(effect);                        //delete the effect
             univRemoveObjFromRenderList((SpaceObj *)effect);//remove from render list
-            listDeleteNode(&effect->objlink);               //remove from object list
+            listDeleteNode(&effect->header.objlink);               //remove from object list
             nFreed++;
         }
     }
@@ -7412,7 +7122,7 @@ void etgDamageDone(Effect *effect)
     else
     {
 #if ETG_VERBOSE_LEVEL >= 1
-        dbgMessagef("Effect '%s' tried to call a damage callback with no owner.", ((etgeffectstatic*)effect->staticinfo)->name);
+        dbgMessagef("Effect '%s' tried to call a damage callback with no owner.", effect->staticinfo->name);
 #endif
     }
     etgExecStack.etgDeleteFlag = TRUE;
@@ -7437,11 +7147,11 @@ udword etgEffectVelocityGet(Effect *effect)
 
     if (effect->owner != NULL)
     {
-        velVector = &effect->owner->posinfo.velocity;
+        velVector = &effect->owner->obj.posinfo.velocity;
     }
     else
     {
-        velVector = &effect->posinfo.velocity;
+        velVector = &effect->obj.posinfo.velocity;
     }
     velocity = vecMagnitudeSquared(*velVector);
     velocity = fsqrt(velocity);
@@ -7459,7 +7169,7 @@ void etgParentShipHide(Effect *effect)
     else
     {
 #if ETG_VERBOSE_LEVEL >= 1
-        dbgMessagef("Effect '%s' at 0x%x tried to hide ship which was deleted.", ((etgeffectstatic *)effect->staticinfo)->name, effect);
+        dbgMessagef("Effect '%s' at 0x%x tried to hide ship which was deleted.", effect->staticinfo->name, effect);
 #endif
     }
 }
@@ -7515,9 +7225,9 @@ ubyte *etgCreateSprites(Effect *effect, sdword number, sdword dist)
         dbgFatalf(DBG_Loc, "etgCreateCircles: exceeded %d particle blocks", effect->iParticleBlock);
     }
 #endif
-    partSetPosition(&effect->posinfo.position);
-    partSetCoordSys(&effect->rotinfo.coordsys);
-    partSetWorldVel(&effect->posinfo.velocity);
+    partSetPosition(&effect->obj.posinfo.position);
+    partSetCoordSys(&effect->rotatable.rotinfo.coordsys);
+    partSetWorldVel(&effect->obj.posinfo.velocity);
     effect->particleBlock[effect->iParticleBlock] =
         (ubyte *)partCreateSystemWithDelta(PART_BILLBOARD, number, dist);
     effect->iParticleBlock++;
@@ -7537,9 +7247,9 @@ ubyte *etgCreateCircles(Effect *effect, sdword number, sdword dist)
     }
 #endif
     partSetTrHandle(TR_Invalid, 0, 0, 0, 0);
-    partSetPosition(&effect->posinfo.position);
-    partSetCoordSys(&effect->rotinfo.coordsys);
-    partSetWorldVel(&effect->posinfo.velocity);
+    partSetPosition(&effect->obj.posinfo.position);
+    partSetCoordSys(&effect->rotatable.rotinfo.coordsys);
+    partSetWorldVel(&effect->obj.posinfo.velocity);
     effect->particleBlock[effect->iParticleBlock] =
         (ubyte *)partCreateSystemWithDelta(PART_BILLBOARD, number, dist);
     effect->iParticleBlock++;
@@ -7558,9 +7268,9 @@ ubyte *etgCreatePoints(Effect *effect, sdword number, sdword dist)
         dbgFatalf(DBG_Loc, "etgCreateCircles: exceeded %d particle blocks", effect->iParticleBlock);
     }
 #endif
-    partSetPosition(&effect->posinfo.position);
-    partSetCoordSys(&effect->rotinfo.coordsys);
-    partSetWorldVel(&effect->posinfo.velocity);
+    partSetPosition(&effect->obj.posinfo.position);
+    partSetCoordSys(&effect->rotatable.rotinfo.coordsys);
+    partSetWorldVel(&effect->obj.posinfo.velocity);
     effect->particleBlock[effect->iParticleBlock] =
         (ubyte *)partCreateSystemWithDelta(PART_POINTS, number, dist);
     effect->iParticleBlock++;
@@ -7579,9 +7289,9 @@ ubyte *etgCreateMeshes(Effect *effect, sdword number, sdword dist)
         dbgFatalf(DBG_Loc, "etgCreateCircles: exceeded %d particle blocks", effect->iParticleBlock);
     }
 #endif
-    partSetPosition(&effect->posinfo.position);
-    partSetCoordSys(&effect->rotinfo.coordsys);
-    partSetWorldVel(&effect->posinfo.velocity);
+    partSetPosition(&effect->obj.posinfo.position);
+    partSetCoordSys(&effect->rotatable.rotinfo.coordsys);
+    partSetWorldVel(&effect->obj.posinfo.velocity);
     effect->particleBlock[effect->iParticleBlock] =
         (ubyte*)partCreateSystemWithDelta(PART_MESH, number, dist);
     effect->iParticleBlock++;
@@ -7600,9 +7310,9 @@ ubyte *etgCreateLines(Effect *effect, sdword number, sdword dist)
         dbgFatalf(DBG_Loc, "etgCreateCircles: exceeded %d particle blocks", effect->iParticleBlock);
     }
 #endif
-    partSetPosition(&effect->posinfo.position);
-    partSetCoordSys(&effect->rotinfo.coordsys);
-    partSetWorldVel(&effect->posinfo.velocity);
+    partSetPosition(&effect->obj.posinfo.position);
+    partSetCoordSys(&effect->rotatable.rotinfo.coordsys);
+    partSetWorldVel(&effect->obj.posinfo.velocity);
     effect->particleBlock[effect->iParticleBlock] =
         (ubyte *)partCreateSystemWithDelta(PART_LINES, number, dist);
     effect->iParticleBlock++;
@@ -7620,7 +7330,7 @@ void etgCreateEffects(Effect *effect, etgeffectstatic *stat, sdword number, sdwo
     smemsize arg[ETG_NumberParameters];
     va_list argList;
 
-    matGetVectFromMatrixCol1(up, effect->rotinfo.coordsys);
+    matGetVectFromMatrixCol1(up, effect->rotatable.rotinfo.coordsys);
 
 #if ETG_VERBOSE_LEVEL >= 2
     dbgMessagef("Creating %d +- %d effect-particles for 0x%x", number, dist, effect);
@@ -7629,9 +7339,9 @@ void etgCreateEffects(Effect *effect, etgeffectstatic *stat, sdword number, sdwo
     {
         number = ranRandom(RANDOM_ETG) % (dist * 2) + number - dist;
     }
-    partSetPosition(&effect->posinfo.position);
-    partSetCoordSys(&effect->rotinfo.coordsys);
-    partSetWorldVel(&effect->posinfo.velocity);
+    partSetPosition(&effect->obj.posinfo.position);
+    partSetCoordSys(&effect->rotatable.rotinfo.coordsys);
+    partSetWorldVel(&effect->obj.posinfo.velocity);
     system = partCreateSystem(PART_POINTS, number);
     for (index = 0, part = (particle*)(system + partHeaderSize(system));
          index < partNumberof(system); index++, part++)
@@ -7642,16 +7352,16 @@ void etgCreateEffects(Effect *effect, etgeffectstatic *stat, sdword number, sdwo
         }
         size = stat->effectSize;
         newEffect = memAlloc(size, "Ef(Effect)", Pyrophoric);   //allocate the new effect
-        newEffect->objtype = OBJ_EffectType;
-        newEffect->flags = SOF_Rotatable;
-        newEffect->staticinfo = (StaticInfo *)stat;
-        ClearNode(newEffect->renderlink);
-        newEffect->currentLOD = effect->currentLOD;
-        newEffect->cameraDistanceSquared = effect->cameraDistanceSquared;
+        newEffect->header.objtype = OBJ_EffectType;
+        newEffect->header.flags = SOF_Rotatable;
+        newEffect->staticinfo = stat;
+        ClearNode(newEffect->obj.renderlink);
+        newEffect->obj.currentLOD = effect->obj.currentLOD;
+        newEffect->obj.cameraDistanceSquared = effect->obj.cameraDistanceSquared;
         newEffect->timeElapsed = -part->waitspan;           //use delay from the particle
 
-        SET_MOVING_IMMOBILE(newEffect->posinfo.isMoving);
-        newEffect->posinfo.haventCalculatedDist = TRUE;
+        SET_MOVING_IMMOBILE(newEffect->obj.posinfo.isMoving);
+        newEffect->obj.posinfo.haventCalculatedDist = TRUE;
         newEffect->drag = ((pointSystem*)system)->drag;
         //compute new velocity vector
         if (part->velR != 0.0f)
@@ -7661,30 +7371,30 @@ void etgCreateEffects(Effect *effect, etgeffectstatic *stat, sdword number, sdwo
         part->rvec.z = part->velLOF;
         if (bitTest(((pointSystem *)system)->flags, PART_WORLDSPACE))
         {
-            newEffect->posinfo.velocity = part->wVel;
-            newEffect->posinfo.position = part->position;
+            newEffect->obj.posinfo.velocity = part->wVel;
+            newEffect->obj.posinfo.position = part->position;
         }
         else
         {
             //!!! this is inconsistent with the velocity vector stuff in particle.c !!!
-            matMultiplyMatByVec(&newEffect->posinfo.velocity,   //convert to world space
-                                &effect->rotinfo.coordsys, &part->rvec);
-            matMultiplyMatByVec(&newEffect->posinfo.position,   //position in world coords
-                                &effect->rotinfo.coordsys, &part->position);
-            vecAdd(newEffect->posinfo.position,                 //position not relative to parent effect
-                   newEffect->posinfo.position, effect->posinfo.position);
+            matMultiplyMatByVec(&newEffect->obj.posinfo.velocity,   //convert to world space
+                                &effect->rotatable.rotinfo.coordsys, &part->rvec);
+            matMultiplyMatByVec(&newEffect->obj.posinfo.position,   //position in world coords
+                                &effect->rotatable.rotinfo.coordsys, &part->position);
+            vecAdd(newEffect->obj.posinfo.position,                 //position not relative to parent effect
+                   newEffect->obj.posinfo.position, effect->obj.posinfo.position);
         }
         //velocity vector is new LOF, create a coordinate system for it
-        matMultiplyMatByVec(&LOF, &effect->rotinfo.coordsys, &part->rvec);
+        matMultiplyMatByVec(&LOF, &effect->rotatable.rotinfo.coordsys, &part->rvec);
         vecCrossProduct(right, LOF, up);
         vecCrossProduct(tempVector, LOF, right);
         vecNormalize(&LOF);
         vecNormalize(&right);
         vecNormalize(&tempVector);
 
-        matPutVectIntoMatrixCol1(tempVector, newEffect->rotinfo.coordsys);
-        matPutVectIntoMatrixCol2(right, newEffect->rotinfo.coordsys);
-        matPutVectIntoMatrixCol3(LOF, newEffect->rotinfo.coordsys);
+        matPutVectIntoMatrixCol1(tempVector, newEffect->rotatable.rotinfo.coordsys);
+        matPutVectIntoMatrixCol2(right, newEffect->rotatable.rotinfo.coordsys);
+        matPutVectIntoMatrixCol3(LOF, newEffect->rotatable.rotinfo.coordsys);
 
         if (!bitTest(((pointSystem *)system)->flags, PART_WORLDSPACE))
         {
@@ -7705,18 +7415,18 @@ void etgCreateEffects(Effect *effect, etgeffectstatic *stat, sdword number, sdwo
 
         if (bitTest(stat->specialOps, ESO_SortForward))
         {                                                   //make it sort forward, if applicable
-            bitSet(newEffect->flags, SOF_AlwaysSortFront);
+            bitSet(newEffect->header.flags, SOF_AlwaysSortFront);
         }
         newEffect->owner = NULL;                            // no host for this effect
         newEffect->nSpawnedAttachedToOwner = 0;
         newEffect->magnitudeSquared = effect->magnitudeSquared;
         newEffect->spin = etgEffOffset.spin;
         newEffect->deltaSpin = etgEffOffset.deltaSpin;
-        listAddNode(&universe.SpaceObjList,&(newEffect->objlink),newEffect);
+        listAddNode(&universe.SpaceObjList,&(newEffect->header.objlink),newEffect);
         listAddNode(&universe.effectList,&(newEffect->effectLink),newEffect);
         if (bitTest(stat->specialOps, ESO_WorldRender))
         {
-            bitSet(newEffect->flags, SOF_Hide);
+            bitSet(newEffect->header.flags, SOF_Hide);
             univAddToWorldList((Derelict *)newEffect);
         }
         else
@@ -7742,8 +7452,8 @@ void etgCreateEffects(Effect *effect, etgeffectstatic *stat, sdword number, sdwo
     Outputs     :
     Return      : Newly allocated and started effect.
 ----------------------------------------------------------------------------*/
-void *etgEffectCreate(etgeffectstatic *stat, void *owner, vector *pos, vector *vel, matrix *coordsys, real32 nLips, udword flags, sdword nParams, ...)
-{
+Effect* etgEffectCreate(etgeffectstatic* stat, Ship* owner, vector* pos, vector* vel, matrix* coordsys, real32 nLips,
+                        udword flags, sdword nParams, ...) {
     sdword index;
     va_list argList;
     smemsize arg[ETG_NumberParameters];
@@ -7751,57 +7461,57 @@ void *etgEffectCreate(etgeffectstatic *stat, void *owner, vector *pos, vector *v
 
     newEffect = memAlloc(stat->effectSize, "GE(GenEffect)", Pyrophoric);//allocate the new effect
 
-    newEffect->objtype = OBJ_EffectType;                    //type of spaceobj
-    newEffect->flags = SOF_Rotatable | flags;               //basic flags
-    newEffect->staticinfo = (StaticInfo *)stat;             //save static info
-    ClearNode(newEffect->renderlink);                       //no in render list
-    newEffect->currentLOD = 0;//owner ? ((Ship *)owner)->currentLOD : 0;
-    newEffect->cameraDistanceSquared = owner ? ((Ship *)owner)->cameraDistanceSquared : REALlyBig;
+    newEffect->header.objtype = OBJ_EffectType;                    //type of spaceobj
+    newEffect->header.flags = SOF_Rotatable | flags;               //basic flags
+    newEffect->staticinfo = stat;             //save static info
+    ClearNode(newEffect->obj.renderlink);                       //no in render list
+    newEffect->obj.currentLOD = 0;//owner ? ((Ship *)owner)->obj.currentLOD : 0;
+    newEffect->obj.cameraDistanceSquared = owner ? owner->obj.cameraDistanceSquared : REALlyBig;
     newEffect->timeElapsed = 0.0f;                          //effect just now starting
     newEffect->drag = 1.0f;                                 //default is no drag at all
 
     //position
     if (pos == NULL)
     {
-        dbgAssertOrIgnore(((Ship *)owner) != NULL);
+        dbgAssertOrIgnore(owner != NULL);
 //        if (!bitTest(flags, SOF_AttachPosition))
         {
-            newEffect->posinfo.position = ((Ship *)owner)->posinfo.position;
+            newEffect->obj.posinfo.position = owner->obj.posinfo.position;
         }
     }
     else
     {
-        newEffect->posinfo.position = *pos;
+        newEffect->obj.posinfo.position = *pos;
     }
 
     //velocity
     if (vel == NULL)
     {
-        dbgAssertOrIgnore(((Ship *)owner) != NULL);
+        dbgAssertOrIgnore(owner != NULL);
 //        if (!bitTest(flags, SOF_AttachVelocity))
         {
-            newEffect->posinfo.velocity = ((Ship *)owner)->posinfo.velocity;
+            newEffect->obj.posinfo.velocity = owner->obj.posinfo.velocity;
         }
     }
     else
     {
-        newEffect->posinfo.velocity = *vel;
+        newEffect->obj.posinfo.velocity = *vel;
     }
 
     //coordinate system
     if (coordsys == NULL)
     {
-        dbgAssertOrIgnore(((Ship *)owner) != NULL);
+        dbgAssertOrIgnore(owner != NULL);
 //        if (!bitTest(flags, SOF_AttachCoordsys))
         {
-            newEffect->rotinfo.coordsys = ((Ship *)owner)->rotinfo.coordsys;
+            newEffect->rotatable.rotinfo.coordsys = owner->rotatable.rotinfo.coordsys;
         }
     }
     else
     {
-        newEffect->rotinfo.coordsys = *coordsys;
+        newEffect->rotatable.rotinfo.coordsys = *coordsys;
     }
-    newEffect->owner = (Ship *)owner;                       // ((Ship *)owner) that effect is attached to
+    newEffect->owner = owner;                       // ((Ship *)owner) that effect is attached to
     newEffect->nSpawnedAttachedToOwner = 0;
     if (nLips == 0.0f)
     {
@@ -7824,15 +7534,15 @@ void *etgEffectCreate(etgeffectstatic *stat, void *owner, vector *pos, vector *v
             arg[0], arg[1], arg[2], arg[3], arg[4], arg[5], arg[6], arg[7]);
     if (bitTest(stat->specialOps, ESO_SortForward))
     {                                                       //make it sort forward, if applicable
-        bitSet(newEffect->flags, SOF_AlwaysSortFront);
+        bitSet(newEffect->header.flags, SOF_AlwaysSortFront);
     }
-    listAddNode(&universe.SpaceObjList,&(newEffect->objlink),newEffect);
+    listAddNode(&universe.SpaceObjList,&(newEffect->header.objlink),newEffect);
     listAddNode(&universe.effectList,&(newEffect->effectLink),newEffect);
-    if (((Ship *)owner) != NULL)
+    if (owner != NULL)
     {
         if (bitTest(stat->specialOps, ESO_WorldRender))
         {
-            bitSet(newEffect->flags, SOF_Hide);
+            bitSet(newEffect->header.flags, SOF_Hide);
             univAddToWorldList((Derelict *)newEffect);
         }
         else
@@ -7844,7 +7554,7 @@ void *etgEffectCreate(etgeffectstatic *stat, void *owner, vector *pos, vector *v
     {
         if (bitTest(stat->specialOps, ESO_WorldRender))
         {
-            bitSet(newEffect->flags, SOF_Hide);
+            bitSet(newEffect->header.flags, SOF_Hide);
             univAddToWorldList((Derelict *)newEffect);
         }
         else
@@ -7854,9 +7564,10 @@ void *etgEffectCreate(etgeffectstatic *stat, void *owner, vector *pos, vector *v
     }
     if (bitTest(stat->specialOps, ESO_SortForward))
     {                                                       //make it sort forward, if applicable
-        bitSet(newEffect->flags, SOF_AlwaysSortFront);
+        bitSet(newEffect->header.flags, SOF_AlwaysSortFront);
     }
-    return(newEffect);
+
+    return newEffect;
 }
 
 /*-----------------------------------------------------------------------------
@@ -7891,7 +7602,7 @@ void etgHistoryRegisterFunction(etgeffectstatic *stat)
     Return      : TRUE if the effect should not be played because it's max frequency
                     is exceeded.
 ----------------------------------------------------------------------------*/
-bool etgFrequencyExceeded(etgeffectstatic *stat)
+bool32 etgFrequencyExceeded(etgeffectstatic *stat)
 {
     sdword index, max, count = 0, countThisSecond = 0;
     real32 *historyList;
@@ -7960,22 +7671,22 @@ memsize etgSpawnNewEffect(Effect *effect, etgeffectstatic *stat, sdword nParams,
 //    size = etgEffectSize(stat->nParticleBlocks);            //compute size of effect
     size = stat->effectSize;
     newEffect = memAlloc(size, "Ef(Effect)", Pyrophoric);       //allocate the new effect
-    newEffect->objtype = OBJ_EffectType;
+    newEffect->header.objtype = OBJ_EffectType;
     if (etgEffOffset.attachParent && effect->owner != NULL)
     {
-        newEffect->flags = SOF_Rotatable | SOF_AttachPosition | SOF_AttachVelocity;
+        newEffect->header.flags = SOF_Rotatable | SOF_AttachPosition | SOF_AttachVelocity;
         newEffect->owner = effect->owner;                   // no host for this effect
         effect->nSpawnedAttachedToOwner++;
     }
     else
     {
-        newEffect->flags = SOF_Rotatable;
+        newEffect->header.flags = SOF_Rotatable;
         newEffect->owner = NULL;                            // no host for this effect
     }
-    newEffect->staticinfo = (StaticInfo *)stat;
-    ClearNode(newEffect->renderlink);
-    newEffect->currentLOD = effect->currentLOD;
-    newEffect->cameraDistanceSquared = effect->cameraDistanceSquared;
+    newEffect->staticinfo = stat;
+    ClearNode(newEffect->obj.renderlink);
+    newEffect->obj.currentLOD = effect->obj.currentLOD;
+    newEffect->obj.cameraDistanceSquared = effect->obj.cameraDistanceSquared;
     newEffect->timeElapsed = -etgEffOffset.offsetTime;      //brand new !!! how about time-offsets?
 
     //determine new position in space of current effect
@@ -7985,15 +7696,15 @@ memsize etgSpawnNewEffect(Effect *effect, etgeffectstatic *stat, sdword nParams,
         sinTheta = (real32)sin((double)etgEffOffset.offsetTheta);
         cosTheta = (real32)cos((double)etgEffOffset.offsetTheta);
         matMakeRotAboutZ(&rotTheta, cosTheta, sinTheta);
-//        matMultiplyMatByMat(&rotMu, &rotTheta, &effect->rotinfo.coordsys);
+//        matMultiplyMatByMat(&rotMu, &rotTheta, &effect->rotatable.rotinfo.coordsys);
         matMultiplyVecByMat(&newPos, &position, &rotTheta);    //new radial offset
         position = newPos;
     }
 
     vecAdd(newPos, position, etgEffOffset.offsetXYZ);       //add in the XYZ offset
-    matMultiplyMatByVec(&position, &effect->rotinfo.coordsys, &newPos);//get offset vector in world space
-    vecAdd(newEffect->posinfo.position, position,             //and get position in world space
-           effect->posinfo.position);
+    matMultiplyMatByVec(&position, &effect->rotatable.rotinfo.coordsys, &newPos);//get offset vector in world space
+    vecAdd(newEffect->obj.posinfo.position, position,             //and get position in world space
+           effect->obj.posinfo.position);
 
     //create new coordinate system using current effects matrix and the new LOF
     //offsets from current
@@ -8008,24 +7719,24 @@ memsize etgSpawnNewEffect(Effect *effect, etgeffectstatic *stat, sdword nParams,
         matMakeRotAboutY(&rotMu, cosMu, sinMu);
         matMakeRotAboutZ(&rotTheta, cosTheta, sinTheta);
         matMultiplyMatByMat(&tempMatrix, &rotTheta, &rotMu);//concat the two rotations
-        matMultiplyMatByMat(&newEffect->rotinfo.coordsys,   //matrix in world space
-                            &effect->rotinfo.coordsys, &tempMatrix);
+        matMultiplyMatByMat(&newEffect->rotatable.rotinfo.coordsys,   //matrix in world space
+                            &effect->rotatable.rotinfo.coordsys, &tempMatrix);
     }
     else
     {
-        newEffect->rotinfo.coordsys = effect->rotinfo.coordsys;
+        newEffect->rotatable.rotinfo.coordsys = effect->rotatable.rotinfo.coordsys;
     }
-    SET_MOVING_IMMOBILE(newEffect->posinfo.isMoving);
-    newEffect->posinfo.haventCalculatedDist = TRUE;
+    SET_MOVING_IMMOBILE(newEffect->obj.posinfo.isMoving);
+    newEffect->obj.posinfo.haventCalculatedDist = TRUE;
     newEffect->drag = effect->drag;
-//    newEffect->rotinfo.coordsys = coordSystem;
+//    newEffect->rotatable.rotinfo.coordsys = coordSystem;
 
     //create new compound velocity vector
 //    position.x = 0.0f; position.y = 0.0f; position.z = etgEffOffset.offsetVelLOF;
-//    matMultiplyVecByMat(&newEffect->posinfo.velocity, &position, &newEffect->rotinfo.coordsys);
-//    vecAdd(newEffect->posinfo.velocity,
-//           newEffect->posinfo.velocity, effect->posinfo.velocity);
-    newEffect->posinfo.velocity = effect->posinfo.velocity;
+//    matMultiplyVecByMat(&newEffect->obj.posinfo.velocity, &position, &newEffect->rotatable.rotinfo.coordsys);
+//    vecAdd(newEffect->obj.posinfo.velocity,
+//           newEffect->obj.posinfo.velocity, effect->obj.posinfo.velocity);
+    newEffect->obj.posinfo.velocity = effect->obj.posinfo.velocity;
 
     univUpdateObjRotInfo((SpaceObjRot *)newEffect);
 
@@ -8042,14 +7753,14 @@ memsize etgSpawnNewEffect(Effect *effect, etgeffectstatic *stat, sdword nParams,
 
     if (bitTest(stat->specialOps, ESO_SortForward))
     {                                                       //make it sort forward, if applicable
-        bitSet(newEffect->flags, SOF_AlwaysSortFront);
+        bitSet(newEffect->header.flags, SOF_AlwaysSortFront);
     }
     //newEffect->owner = effect->owner;                       // no host for this effect
     newEffect->nSpawnedAttachedToOwner = 0;
     newEffect->magnitudeSquared = effect->magnitudeSquared;
     newEffect->spin = etgEffOffset.spin;
     newEffect->deltaSpin = etgEffOffset.deltaSpin;
-    listAddNode(&universe.SpaceObjList,&(newEffect->objlink),newEffect);
+    listAddNode(&universe.SpaceObjList,&(newEffect->header.objlink),newEffect);
     listAddNode(&universe.effectList,&(newEffect->effectLink),newEffect);
     univAddObjToRenderListIf((SpaceObj *)newEffect,(SpaceObj *)effect);// add to render list if parent ship is in render list
 
@@ -8098,7 +7809,7 @@ void etgEffDrag(real32 newDrag)
 {
     etgEffOffset.drag = 1.0f - newDrag;
 }
-void etgEffAttachParent(bool attach)
+void etgEffAttachParent(bool32 attach)
 {
     etgEffOffset.attachParent = attach;
 }
@@ -8145,7 +7856,7 @@ void etgThisOffsetVelR(Effect *effect, real32 R, real32 theta)
 */
 void etgThisScaleVelocity(Effect *effect, real32 factor)
 {
-    vecMultiplyByScalar(effect->posinfo.velocity, factor);
+    vecMultiplyByScalar(effect->obj.posinfo.velocity, factor);
     dbgMessagef("etgThisScaleVelocity not implemented yet!");
 }
 //spin an effect about it's axis
@@ -8189,7 +7900,7 @@ void etgModifyDepthWrite(ubyte *sys, udword write)
     partModifyNoDepthWrite((psysPtr)sys, !write);
 }
 
-void etgSetColorA(color c)
+void etgSetColorA(color c) 
 {
 #if FIX_ENDIAN
     // color c is actually a numerically calculated RGBA udword
@@ -8303,22 +8014,22 @@ udword etgCARandom(udword loR, udword hiR, udword loG, udword hiG, udword loB, u
     {
         hiR = loR + 1;
     }
-
+    
     if (loG <= hiG)
     {
         hiG = loG + 1;
     }
-
+    
     if (loB <= hiB)
     {
         hiB = loB + 1;
     }
-
+    
     if (loA <= hiA)
     {
         hiA = loA + 1;
     }
-
+    
     return colRGBA(randyrandombetween(RANDOM_ETG, loR, hiR),
                    randyrandombetween(RANDOM_ETG, loG, hiG),
                    randyrandombetween(RANDOM_ETG, loB, hiB),
@@ -8334,7 +8045,7 @@ udword etgFloat2Int(real32 f)
 udword etgInt2Float(sdword f)
 {
     real32 retVal = (real32)f;
-    return(TreatAsUdword(retVal));
+    return Real32ToUdword(retVal);
 }
 
 udword etgInts2Color(sdword red, sdword green, sdword blue)
@@ -8413,3 +8124,5 @@ etglod *saveIndexToEtglodGunEvent(sdword index)
 
     return NULL;
 }
+
+

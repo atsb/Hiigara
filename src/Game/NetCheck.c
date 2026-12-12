@@ -139,7 +139,7 @@ void godSyncShutDown()
 //pass in FALSE to generate another frame and keep it in memory
 //pass in TRUE to write the whole memory dump to disk without
 //generating a new snapshot
-void syncDebugDump(char *filename1,sdword counter,bool save)
+void syncDebugDump(char *filename1,sdword counter,bool32 save)
 {
     filehandle syncFH;
     FILE *syncFP = NULL;
@@ -199,34 +199,34 @@ void syncDebugDump(char *filename1,sdword counter,bool save)
             us->ship[j] = *ship;
 
     //NULLify all ptrs...
-            us->ship[j].objlink.next=0;
-            us->ship[j].objlink.prev=0;
-            us->ship[j].objlink.belongto=0;
-            us->ship[j].objlink.structptr=0;
+            us->ship[j].header.objlink.next=0;
+            us->ship[j].header.objlink.prev=0;
+            us->ship[j].header.objlink.belongto=0;
+            us->ship[j].header.objlink.structptr=0;
 
 
             us->ship[j].staticinfo=0;
-            us->ship[j].renderlink.next=0;
-            us->ship[j].renderlink.prev=0;
-            us->ship[j].renderlink.belongto=0;
-            us->ship[j].renderlink.structptr=0;
+            us->ship[j].obj.renderlink.next=0;
+            us->ship[j].obj.renderlink.prev=0;
+            us->ship[j].obj.renderlink.belongto=0;
+            us->ship[j].obj.renderlink.structptr=0;
 
-            us->ship[j].collMyBlob = 0;
+            us->ship[j].obj.collMyBlob = 0;
             us->ship[j].newDockWithTransfer = 0;
 
-            us->ship[j].currentLOD=0;
-            us->ship[j].renderedLODs=0;
-            us->ship[j].cameraDistanceSquared=0;
-            us->ship[j].cameraDistanceVector.x=0;
-            us->ship[j].cameraDistanceVector.y=0;
-            us->ship[j].cameraDistanceVector.z=0;
+            us->ship[j].obj.currentLOD=0;
+            us->ship[j].obj.renderedLODs=0;
+            us->ship[j].obj.cameraDistanceSquared=0;
+            us->ship[j].obj.cameraDistanceVector.x=0;
+            us->ship[j].obj.cameraDistanceVector.y=0;
+            us->ship[j].obj.cameraDistanceVector.z=0;
 
-            us->ship[j].collInfo.selCircleX=0;
-            us->ship[j].collInfo.selCircleY=0;
-            us->ship[j].collInfo.selCircleRadius=0;
-            us->ship[j].collInfo.precise=0;
+            us->ship[j].impactable.collInfo.selCircleX=0;
+            us->ship[j].impactable.collInfo.selCircleY=0;
+            us->ship[j].impactable.collInfo.selCircleRadius=0;
+            us->ship[j].impactable.collInfo.precise=0;
 
-            us->ship[j].flashtimer=0;
+            us->ship[j].targetable.flashtimer=0;
             us->ship[j].soundEventAnimationTypeFlag=0;
             us->ship[j].chatterBits=0;
             us->ship[j].hyperspacePing=0;
@@ -234,29 +234,29 @@ void syncDebugDump(char *filename1,sdword counter,bool save)
             us->ship[j].retaliateSpeechVar=0;
             us->ship[j].retaliateSpeechTime=0;
 
-            if(us->ship[j].flags & SOF_Dead)
+            if(us->ship[j].header.flags & SOF_Dead)
             {
-                us->ship[j].flags|=SOF_Dead;
+                us->ship[j].header.flags|=SOF_Dead;
             }
             else
             {
-                us->ship[j].flags=0;
+                us->ship[j].header.flags=0;
             }
 
-            us->ship[j].impactablelink.next=0;
-            us->ship[j].impactablelink.prev=0;
-            us->ship[j].impactablelink.belongto=0;
-            us->ship[j].impactablelink.structptr=0;
+            us->ship[j].impactable.impactablelink.next=0;
+            us->ship[j].impactable.impactablelink.prev=0;
+            us->ship[j].impactable.impactablelink.belongto=0;
+            us->ship[j].impactable.impactablelink.structptr=0;
 
-            us->ship[j].clampInfo=0;
-            us->ship[j].salvageInfo=0;
-            if(us->ship[j].dockingship != NULL)
+            us->ship[j].guidance.clampInfo=0;
+            us->ship[j].shipOrDerelict.salvageInfo=0;
+            if(us->ship[j].shipOrDerelict.dockingship != NULL)
             {
-                us->ship[j].dockingship=(Ship *)us->ship[j].dockingship->shipID.shipNumber;
+                us->ship[j].shipOrDerelict.dockingship=(Ship *)us->ship[j].shipOrDerelict.dockingship->shipID.shipNumber;
             }
             else
             {
-                us->ship[j].dockingship=-1;
+                us->ship[j].shipOrDerelict.dockingship = (Ship *)-1;
             }
             us->ship[j].navLightInfo=0;
 
@@ -271,7 +271,7 @@ void syncDebugDump(char *filename1,sdword counter,bool save)
             }
             else
             {
-                us->ship[j].rowGetOutOfWay=-1;
+                us->ship[j].rowGetOutOfWay = (Ship *)-1;
             }
 
             if(us->ship[j].playerowner != NULL)
@@ -280,7 +280,7 @@ void syncDebugDump(char *filename1,sdword counter,bool save)
             }
             else
             {
-                us->ship[j].playerowner = -1;
+                us->ship[j].playerowner = (Player *)-1;
             }
 
             if(us->ship[j].gettingrocked != NULL)
@@ -289,7 +289,7 @@ void syncDebugDump(char *filename1,sdword counter,bool save)
             }
             else
             {
-                us->ship[j].gettingrocked=-1;
+                us->ship[j].gettingrocked = (Ship *)-1;
             }
             if(us->ship[j].recentAttacker != NULL)
             {
@@ -297,7 +297,7 @@ void syncDebugDump(char *filename1,sdword counter,bool save)
             }
             else
             {
-                us->ship[j].recentAttacker=-1;
+                us->ship[j].recentAttacker = (Ship *)-1;
             }
             if(us->ship[j].firingAtUs != NULL)
             {
@@ -305,7 +305,7 @@ void syncDebugDump(char *filename1,sdword counter,bool save)
             }
             else
             {
-                us->ship[j].firingAtUs=-1;
+                us->ship[j].firingAtUs = (Ship *)-1;
             }
 
             us->ship[j].flightmanInfo=0;
@@ -316,11 +316,11 @@ void syncDebugDump(char *filename1,sdword counter,bool save)
             }
             else
             {
-                us->ship[j].command = -1;
+                us->ship[j].command = (CommandToDo *)-1;
             }
 
             //turn off this COMPUTER PLAYER specific variale!
-            us->ship[j].specialFlags &= (~(SPECIAL_Resourcing|SPECIAL_Finished_Resource));
+            us->ship[j].shipOrDerelict.specialFlags &= (~(SPECIAL_Resourcing|SPECIAL_Finished_Resource));
 
             us->ship[j].attackvars.multipleAttackTargets=0;   // only used by ships which can target multiple targets.
 
@@ -332,7 +332,7 @@ void syncDebugDump(char *filename1,sdword counter,bool save)
 
             if(us->ship[j].dockvars.dockship!=NULL)
             {
-                us->ship[j].dockvars.dockship = us->ship[j].dockvars.dockship->shipID.shipNumber;
+                us->ship[j].dockvars.dockship = (Ship *)us->ship[j].dockvars.dockship->shipID.shipNumber;
             }
             else
             {
@@ -461,7 +461,7 @@ void netcheckIndustrialChecksum()
 
     //And with a bit mask so our 'num' cycles around a fixed number
     //GOD_NUMBER_CHECKSUMS_REMEMBERED 1024
-    num = universe.univUpdateCounter % (GOD_NUMBER_CHECKSUMS_REMEMBERED_MASK * UNIVERSE_UPDATE_RATE_FACTOR);
+    num = universe.univUpdateCounter & GOD_NUMBER_CHECKSUMS_REMEMBERED_MASK;
 
     godnetsyncchecksums[num].randcheck=gamerand();
     godnetsyncchecksums[num].univcheck=univGetChecksum(&numShipsInChecksum);
@@ -480,7 +480,7 @@ void netcheckIndustrialChecksum()
 
 void netReceivedSyncFromNonCaptain(void *checksums,udword frame,udword playerIndex)
 {
-    bool BREAK=FALSE;
+    bool32 BREAK=FALSE;
     sdword num = frame & GOD_NUMBER_CHECKSUMS_REMEMBERED_MASK;
 
     if(godnetsyncchecksums[num].randcheck != ((GodSyncCheckSums *)checksums)->randcheck)
@@ -546,7 +546,7 @@ void recPackInGameStartCB(char *filename)
     startRecordingGameWhenSafe = TRUE;
 }
 
-void recPackInGameStartCBSafeToStart()
+void recPackInGameStartCBSafeToStart(void)
 {
     // clear file
     fileDelete(recordPacketSaveFileName);
@@ -587,7 +587,7 @@ void recPackInGameStopCB(void)
     recordplayPacketsInGame = FALSE;
 }
 
-void recPackRecordSaveHeader();
+void recPackRecordSaveHeader(void);
 
 void recPackRecordInit(void)
 {
@@ -604,7 +604,7 @@ void recPackRecordInit(void)
 }
 
 #define HEADERCHECK 0x44414548
-void recPackRecordSaveHeader()
+void recPackRecordSaveHeader(void)
 {
     udword size = sizeof(CaptainGameInfo);
     udword validcheck = HEADERCHECK;
@@ -684,7 +684,7 @@ tryagain:
     return packet;
 }
 
-bool recPackPlayLoadHeader()
+bool32 recPackPlayLoadHeader(void)
 {
     udword size;
     udword validcheck;
@@ -874,14 +874,6 @@ void netcheckCheckChecksum(NetSyncChecksums *checksum)
                 if(!randSyncErr)
                 {
                     randSyncErrFrame = universe.univUpdateCounter;
-                    /*
-                    if(intOnSync)
-                    {
-                        //user wants an int 3
-                        _asm int 3;
-                    }
-                    syncDebugDump("SyncRand.txt");
-                    */
                 }
                 randSyncErr++;
                 //if (intOnSync) clSendMisc(&universe.mainCommandLayer,NULL,MISCCOMMAND_HALTONSYNC,0);
@@ -892,12 +884,6 @@ void netcheckCheckChecksum(NetSyncChecksums *checksum)
                 if(!univSyncErr)
                 {
                     univSyncErrFrame = universe.univUpdateCounter;
-                    /*if(intOnSync)
-                    {
-                        //user wants an int 3
-                        _asm int 3;
-                    }
-                    syncDebugDump("SyncUniv.txt");*/
                 }
                 univSyncErr++;
                 //if (intOnSync) clSendMisc(&universe.mainCommandLayer,NULL,MISCCOMMAND_HALTONSYNC,0);
@@ -908,12 +894,6 @@ void netcheckCheckChecksum(NetSyncChecksums *checksum)
                 if(!blobSyncErr)
                 {
                     blobSyncErrFrame = universe.univUpdateCounter;
-                    /*if(intOnSync)
-                    {
-                        //user wants an int 3
-                        _asm int 3;
-                    }
-                    syncDebugDump("SyncBlob.txt");*/
                     if (multiPlayerGame)
                         SendCheatDetect();
                 }
@@ -983,3 +963,5 @@ void netcheckShow(HWPacketHeader *packet)
             fprintf(netlogfile,"Packet:%d Rand:%d Checksum:%f %d CDET:%d\n",packetnum,randcheck,univcheck,numShipsInChecksum,blobcheck);
     }
 }
+
+

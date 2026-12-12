@@ -223,18 +223,10 @@ void aimFix_GetShips(AITeamMove *move)
     move->params.getShips.doneVar = NumberToAIVar((sdword)move->params.getShips.doneVar);
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void aimPreFix_GetShips(AITeamMove *move)
 {
     move->params.getShips.doneVar = (AIVar*)AIVarToNumber(move->params.getShips.doneVar);
 }
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 sdword aimProcessVarWait(AITeam *team)
 {
@@ -504,7 +496,7 @@ void aimInsertMove(AITeam *team, struct AITeamMove *newMove)
 void aimMoveSplitShipDied(AITeam *team, AITeamMove *move, ShipPtr ship)
 {
     sdword i;
-    bool found = FALSE;
+    bool32 found = FALSE;
 
     if (move->params.movesplit.ships)
     {
@@ -1080,12 +1072,12 @@ void aimResourceVolumeResourceDied(AITeam *team, AITeamMove *move, Resource *res
     {
         for (i=0;i<team->shipList.selection->numShips;i++)
         {
-            if (bitTest(team->shipList.selection->ShipPtr[i]->specialFlags, SPECIAL_Finished_Resource))
+            if (bitTest(team->shipList.selection->ShipPtr[i]->shipOrDerelict.specialFlags, SPECIAL_Finished_Resource))
             {
                 SelectCommand selone;
                 selone.numShips = 1;
                 selone.ShipPtr[0] = team->shipList.selection->ShipPtr[i];
-                bitClear(selone.ShipPtr[0]->specialFlags, SPECIAL_Finished_Resource);
+                bitClear(selone.ShipPtr[0]->shipOrDerelict.specialFlags, SPECIAL_Finished_Resource);
                 aiuWrapHalt(&selone);
             }
         }
@@ -1310,7 +1302,7 @@ sdword aimProcessHyperspace(AITeam *team)
     {
         for (i=0;i<team->shipList.selection->numShips;i++)
         {
-            if (!bitTest(team->shipList.selection->ShipPtr[0]->flags, SOF_Selectable))
+            if (!bitTest(team->shipList.selection->ShipPtr[0]->header.flags, SOF_Selectable))
             {
                 return FALSE;
             }
@@ -1353,13 +1345,13 @@ sdword aimProcessIntercept(AITeam *team)
             //make destination halfway point between target ship and it's destination
             //later add code to deal with when the intercepting team is directly
             // in the path of the ship it's intercepting
-            vecAdd(thisMove->params.intercept.destination, ship->moveTo, ship->posinfo.position);
+            vecAdd(thisMove->params.intercept.destination, ship->moveTo, ship->obj.posinfo.position);
             vecMultiplyByScalar(thisMove->params.intercept.destination, 0.5);
             thisMove->params.intercept.moving = TRUE;
         }
         else
         {
-            thisMove->params.intercept.destination = ship->posinfo.position;
+            thisMove->params.intercept.destination = ship->obj.posinfo.position;
             thisMove->params.intercept.moving = FALSE;
         }
 
@@ -1372,7 +1364,7 @@ sdword aimProcessIntercept(AITeam *team)
     else
     {
         //if the team has arrived
-        if (aiuFindDistanceSquared(ship->posinfo.position, team->shipList.selection->ShipPtr[0]->posinfo.position) < AIM_INTERCEPT_FINISH_DISTSQ)
+        if (aiuFindDistanceSquared(ship->obj.posinfo.position, team->shipList.selection->ShipPtr[0]->obj.posinfo.position) < AIM_INTERCEPT_FINISH_DISTSQ)
         {
             return TRUE;
         }
@@ -1385,7 +1377,7 @@ sdword aimProcessIntercept(AITeam *team)
 
         //if the intercept target has started moving or changed course, recalculate destination
         if ((!thisMove->params.intercept.moving) &&
-            (aiuFindDistanceSquared(ship->posinfo.position, thisMove->params.intercept.destination) > AIM_INTERCEPT_RECALC_DISTSQ))
+            (aiuFindDistanceSquared(ship->obj.posinfo.position, thisMove->params.intercept.destination) > AIM_INTERCEPT_RECALC_DISTSQ))
         {
             thisMove->processing = FALSE;
         }
@@ -1721,8 +1713,8 @@ sdword aimProcessHarassAttack(AITeam *team)
         if (target.ShipPtr[0] != NULL)
         {
             //find distance to target
-            approx_team_pos    = team->shipList.selection->ShipPtr[0]->posinfo.position;
-            target_pos         = target.ShipPtr[0]->posinfo.position;
+            approx_team_pos    = team->shipList.selection->ShipPtr[0]->obj.posinfo.position;
+            target_pos         = target.ShipPtr[0]->obj.posinfo.position;
             target_distance_sq = aiuFindDistanceSquared(approx_team_pos, target_pos);
 
             if (target_distance_sq > AIM_MIN_HARASS_ATTACK_DIST_SQ)
@@ -1828,8 +1820,8 @@ sdword aimProcessDock(AITeam *team)
         //determine if the ships' health is low
         for (i = 0; i < team->shipList.selection->numShips; i++)
         {
-            maxHealth += team->shipList.selection->ShipPtr[i]->staticinfo->maxhealth;
-            actualHealth += team->shipList.selection->ShipPtr[i]->health;
+            maxHealth += team->shipList.selection->ShipPtr[i]->staticinfo->health.maxhealth;
+            actualHealth += team->shipList.selection->ShipPtr[i]->targetable.health;
         }
 
         //if the ships' health is low, dock for refuel and repair
@@ -1874,7 +1866,7 @@ sdword aimProcessDock(AITeam *team)
             ship = teamselection->ShipPtr[i];
 
             if ( (((ship->dockvars.dockship == NULL) && (!aiuShipIsHidden(ship)))) ||
-                 ((ship->specialFlags & SPECIAL_STAY_TILL_EXPLICITLAUNCH) && ShipIsWaitingForSoftLaunch(ship)) )
+                 ((ship->shipOrDerelict.specialFlags & SPECIAL_STAY_TILL_EXPLICITLAUNCH) && ShipIsWaitingForSoftLaunch(ship)) )
             {
                 clRemoveShipFromSelection(thisMove->params.dock.shipsDocking, ship);
             }
@@ -2102,7 +2094,7 @@ sdword aimProcessTempGuard(AITeam *team)
         {
             distance = AIM_TEMP_GUARD_MOVE_LOCATION_MULT*(fsqrt(aiCurrentAIPlayer->sphereofinfluence));
 
-/*            guardLocation = aiuFindRangeStandoffPoint(aiCurrentAIPlayer->player->PlayerMothership->posinfo.position,
+/*            guardLocation = aiuFindRangeStandoffPoint(aiCurrentAIPlayer->player->PlayerMothership->obj.posinfo.position,
                                                       origin, AIM_TEMP_GUARD_MOVE_LOCATION_MULT*(fsqrt(aiCurrentAIPlayer->sphereofinfluence)));
 
             newMove = aimCreateMoveTeamNoAdd(team, guardLocation, AIM_TEMP_GUARD_MOVE_FORMATION, FALSE, TRUE);
@@ -2178,8 +2170,8 @@ sdword aimProcessReinforce(AITeam *team)
     {
         //first move the reinforcing team to the location of the team to be reinforced
         if ((reinforceTeam->shipList.selection->numShips) &&
-            (aiuFindDistanceSquared(team->shipList.selection->ShipPtr[0]->posinfo.position,
-                                   reinforceTeam->shipList.selection->ShipPtr[0]->posinfo.position) > AIM_INTERCEPT_FINISH_DISTSQ))
+            (aiuFindDistanceSquared(team->shipList.selection->ShipPtr[0]->obj.posinfo.position,
+                                   reinforceTeam->shipList.selection->ShipPtr[0]->obj.posinfo.position) > AIM_INTERCEPT_FINISH_DISTSQ))
         {
             newMove = aimCreateInterceptNoAdd(team, reinforceTeam->shipList.selection->ShipPtr[0], 5.0,DELTA_FORMATION,Evasive, TRUE, TRUE);
             newMove->events = thisMove->events;
@@ -2286,7 +2278,7 @@ sdword aimProcessSupport(AITeam *team)
     if ((!ships) || (!ships->numShips))
     {
         //move back to the mothership
-        dist = aiuFindDistanceSquared(team->shipList.selection->ShipPtr[0]->posinfo.position,
+        dist = aiuFindDistanceSquared(team->shipList.selection->ShipPtr[0]->obj.posinfo.position,
                                       aiuPlayerMothershipCoords(aiCurrentAIPlayer->player));
         if (dist > 100000000)
         {
@@ -2343,7 +2335,7 @@ sdword aimProcessActiveRecon(AITeam *team)
     {
         //if a probe is farther than 5km from the mothership,
         //it is considered launched and can't move again.
-        if (playerMothership && (aiuFindDistanceSquared(team->shipList.selection->ShipPtr[0]->posinfo.position, playerMothership->posinfo.position) > 25000000))
+        if (playerMothership && (aiuFindDistanceSquared(team->shipList.selection->ShipPtr[0]->obj.posinfo.position, playerMothership->obj.posinfo.position) > 25000000))
         {
             return TRUE;
         }
@@ -2473,7 +2465,7 @@ sdword aimProcessShipRecon(AITeam *team)
     }
 
     //first check to see if any of the ships are nearby
-    nearbyships = selectSelectionIntersection(teamships->ShipPtr[0]->collMyBlob->blobShips, moveships);
+    nearbyships = selectSelectionIntersection(teamships->ShipPtr[0]->obj.collMyBlob->blobShips, moveships);
     if (nearbyships)
     {
         for (i=0;i<nearbyships->numShips;i++)
@@ -2521,7 +2513,7 @@ sdword aimProcessArmada(AITeam *team)
     MaxSelection hyperspace;
 //    vector dest_target;
 //    SelectCommand *sel_target;
-//    bool visibility;
+//    bool32 visibility;
 
     //choose good target
     //if unknown, send recon mission to check out
@@ -2616,7 +2608,7 @@ sdword aimProcessControlResources(AITeam *team)
         destination = aiuFindResourceControllerDestination();
     }
 
-    dist = aiuFindDistanceSquared(destination, team->shipList.selection->ShipPtr[0]->posinfo.position);
+    dist = aiuFindDistanceSquared(destination, team->shipList.selection->ShipPtr[0]->obj.posinfo.position);
 
     if (dist > 100000000) //10 km
     {
@@ -3017,7 +3009,7 @@ sdword aimProcessSwarmPod(AITeam *team)
             thisMove->processing = TRUE;
         }
         destination = selCentrePointComputeGeneral((MaxSelection *)attackSwarm->shipList.selection, &avg_size);
-        dist = aiuFindDistanceSquared(destination, team->shipList.selection->ShipPtr[0]->posinfo.position);
+        dist = aiuFindDistanceSquared(destination, team->shipList.selection->ShipPtr[0]->obj.posinfo.position);
 
         if (dist > 225000000)
         {
@@ -3134,7 +3126,7 @@ sdword aimProcessResourceVolume(AITeam *team)
 
                     //maybe this isn't the best way to do it... what if the resource collector gets killed?
                     selSelectionAddSingleShip((MaxSelection *)thisMove->params.resvolume.takenResources, (ShipPtr)resource);
-                    bitSet(ship->specialFlags, SPECIAL_Resourcing);
+                    bitSet(ship->shipOrDerelict.specialFlags, SPECIAL_Resourcing);
 //                    aiplayerLog((aiIndex, "Resourcer %i harvesting best fit", i));
                 }
                 else
@@ -3150,7 +3142,7 @@ sdword aimProcessResourceVolume(AITeam *team)
                     {
                         selone.ShipPtr[0] = ship;
                         aiuWrapCollectResource(&selone, biggestResource);
-                        bitSet(ship->specialFlags, SPECIAL_Resourcing);
+                        bitSet(ship->shipOrDerelict.specialFlags, SPECIAL_Resourcing);
 //                        aiplayerLog((aiIndex, "Resourcer %i harvesting biggest", i));
                     }
                 }
@@ -3160,7 +3152,7 @@ sdword aimProcessResourceVolume(AITeam *team)
                 //want to avoid having the ships go dock - so only do that when they're
                 //reasonably full
             }
-            else if (bitTest(ship->specialFlags, SPECIAL_Finished_Resource))
+            else if (bitTest(ship->shipOrDerelict.specialFlags, SPECIAL_Finished_Resource))
             {
                 if (100*ship->resources/ship->staticinfo->maxresources > 90)
                 {
@@ -3168,7 +3160,7 @@ sdword aimProcessResourceVolume(AITeam *team)
                     aiuWrapDock(&selone, DOCK_TO_DEPOSIT_RESOURCES, NULL);
 //                    aiplayerLog((aiIndex, "Resourcer %i docking", i));
                 }
-                bitClear(ship->specialFlags, SPECIAL_Finished_Resource);
+                bitClear(ship->shipOrDerelict.specialFlags, SPECIAL_Finished_Resource);
             }
         }
     }
@@ -3784,18 +3776,11 @@ void aimFix_Intercept(AITeamMove *move)
     move->params.intercept.ship = SpaceObjRegistryGetShip((sdword)move->params.intercept.ship);
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void aimPreFix_Intercept(AITeamMove *move)
 {
     move->params.intercept.ship = (ShipPtr)SpaceObjRegistryGetID((SpaceObj *)move->params.intercept.ship);
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 /*-----------------------------------------------------------------------------
     Name        : aimCreateMoveTo
@@ -3813,7 +3798,7 @@ void aimPreFix_Intercept(AITeamMove *move)
     Outputs     : Creates a new move
     Return      : the new move
 ----------------------------------------------------------------------------*/
-AITeamMove *aimCreateMoveToNoAdd(AITeam *team, vector destination, real32 limiter, udword type, TypeOfFormation formation, TacticsType tactics, bool wait, bool remove)
+AITeamMove *aimCreateMoveToNoAdd(AITeam *team, vector destination, real32 limiter, udword type, TypeOfFormation formation, TacticsType tactics, bool32 wait, bool32 remove)
 {
     AITeamMove *newMove = (AITeamMove *)memAlloc(sizeof(AITeamMove), "movemoveto", 0);
 
@@ -3827,7 +3812,7 @@ AITeamMove *aimCreateMoveToNoAdd(AITeam *team, vector destination, real32 limite
     return newMove;
 }
 
-AITeamMove *aimCreateMoveTo(AITeam *team, vector destination, real32 limiter, udword type, TypeOfFormation formation, TacticsType tactics, bool wait, bool remove)
+AITeamMove *aimCreateMoveTo(AITeam *team, vector destination, real32 limiter, udword type, TypeOfFormation formation, TacticsType tactics, bool32 wait, bool32 remove)
 {
     AITeamMove *newMove;
 
@@ -3979,18 +3964,10 @@ AITeamMove *aimCreateAdvancedAttack(AITeam *team, SelectCommand *target, TypeOfF
     return newMove;
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void aimPreFix_AdvancedAttack(AITeamMove *move)
 {
     move->params.advatt.target_ship = (Ship*)SpaceObjRegistryGetID((SpaceObj *)move->params.advatt.target_ship);
 }
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 void aimSave_AdvancedAttack(AITeamMove *move)
 {
@@ -4017,7 +3994,7 @@ void aimFix_AdvancedAttack(AITeamMove *move)
     Outputs     : Creates a new move
     Return      : The new move
 ----------------------------------------------------------------------------*/
-AITeamMove *aimCreateMoveAttackNoAdd(AITeam *team, SelectCommand *targets, bool Advanced, TypeOfFormation formation, TacticsType tactics, bool8 wait, bool8 remove)
+AITeamMove *aimCreateMoveAttackNoAdd(AITeam *team, SelectCommand *targets, bool32 Advanced, TypeOfFormation formation, TacticsType tactics, bool8 wait, bool8 remove)
 {
     AITeamMove *newMove;
 
@@ -4034,7 +4011,7 @@ AITeamMove *aimCreateMoveAttackNoAdd(AITeam *team, SelectCommand *targets, bool 
     }
     return newMove;
 }
-AITeamMove *aimCreateMoveAttack(AITeam *team, SelectCommand *targets, bool Advanced, TypeOfFormation formation, TacticsType tactics, bool8 wait, bool8 remove)
+AITeamMove *aimCreateMoveAttack(AITeam *team, SelectCommand *targets, bool32 Advanced, TypeOfFormation formation, TacticsType tactics, bool8 wait, bool8 remove)
 {
     AITeamMove *newMove;
 
@@ -4045,19 +4022,10 @@ AITeamMove *aimCreateMoveAttack(AITeam *team, SelectCommand *targets, bool Advan
     return newMove;
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void aimPreFix_MoveAttack(AITeamMove *move)
 {
     move->params.moveatt.target_ship = (Ship*)SpaceObjRegistryGetID((SpaceObj *)move->params.moveatt.target_ship);
 }
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
-
 
 void aimFix_MoveAttack(AITeamMove *move)
 {
@@ -4106,18 +4074,11 @@ void aimFix_HarassAttack(AITeamMove *move)
     move->params.harass.target = SpaceObjRegistryGetShip((sdword)move->params.harass.target);
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void aimPreFix_HarassAttack(AITeamMove *move)
 {
     move->params.harass.target = (ShipPtr)SpaceObjRegistryGetID((SpaceObj *)move->params.harass.target);
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 /*-----------------------------------------------------------------------------
     Name        : aimCreateDock
@@ -4154,18 +4115,10 @@ AITeamMove *aimCreateDock(AITeam *team, sdword dockmoveFlags, ShipPtr dockAt, bo
     return newMove;
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void aimPreFix_Dock(AITeamMove *move)
 {
     move->params.dock.dockAt = (ShipPtr)SpaceObjRegistryGetID((SpaceObj *)move->params.dock.dockAt);
 }
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 void aimFix_Dock(AITeamMove *move)
 {
@@ -4270,10 +4223,6 @@ AITeamMove *aimCreatePatrolMove(AITeam *team, Path *path, udword startIndex,
     return newMove;
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void aimFix_PatrolMove(AITeamMove *move)
 {
     FixMoveFuncPtrs(move,aimProcessPatrolMove, NULL, aimPatrolMoveClose);
@@ -4284,10 +4233,6 @@ void aimPreFix_PatrolMove(AITeamMove *move)
 {
     move->params.patrolmove.loopMove = (AITeamMove*)ConvertPointerInListToNum(&savingThisAITeam->moves,move->params.patrolmove.loopMove);
 }
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 void aimSave_PatrolMove(AITeamMove *move)
 {
@@ -4408,10 +4353,6 @@ AITeamMove *aimCreateReinforce(AITeam *team, AITeam *reinforceteam, TypeOfFormat
     return newMove;
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void aimFix_Reinforce(AITeamMove *move)
 {
     FixMoveFuncPtrs(move,aimProcessReinforce, NULL, NULL);
@@ -4423,9 +4364,6 @@ void aimPreFix_Reinforce(AITeamMove *move)
     move->params.reinforce.reinforceteam = (AITeam *)AITeamToTeamIndex(move->params.reinforce.reinforceteam);
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 /*-----------------------------------------------------------------------------
     Name        : aimCreateSupport
@@ -4494,7 +4432,7 @@ void aimLoad_Support(AITeamMove *move)
     Outputs     : Creates a new move
     Return      : the new move
 ----------------------------------------------------------------------------*/
-AITeamMove *aimCreateActiveReconNoAdd(AITeam *team, bool EnemyRecon, TypeOfFormation formation,
+AITeamMove *aimCreateActiveReconNoAdd(AITeam *team, bool32 EnemyRecon, TypeOfFormation formation,
                                       TacticsType tactics, bool8 wait, bool8 remove)
 {
     AITeamMove *newMove = (AITeamMove *)memAlloc(sizeof(AITeamMove), "actrecon", 0);
@@ -4509,7 +4447,7 @@ AITeamMove *aimCreateActiveReconNoAdd(AITeam *team, bool EnemyRecon, TypeOfForma
     return newMove;
 }
 
-AITeamMove *aimCreateActiveRecon(AITeam *team, bool EnemyRecon, TypeOfFormation formation,
+AITeamMove *aimCreateActiveRecon(AITeam *team, bool32 EnemyRecon, TypeOfFormation formation,
                                  TacticsType tactics, bool8 wait, bool8 remove)
 {
     AITeamMove *newMove;
@@ -5266,12 +5204,12 @@ sdword aimProcessLaunch(AITeam *team)
         thisMove->processing = TRUE;
         return TRUE;
     }
-    else if ((ship->specialFlags & SPECIAL_STAY_TILL_EXPLICITLAUNCH) && (ShipIsWaitingForSoftLaunch(ship)))
+    else if ((ship->shipOrDerelict.specialFlags & SPECIAL_STAY_TILL_EXPLICITLAUNCH) && (ShipIsWaitingForSoftLaunch(ship)))
     {
         // we're on the ASF, so let's do a "soft" launch
         for (i=0;i<selection->numShips;i++)
         {
-            bitClear(selection->ShipPtr[i]->specialFlags,SPECIAL_STAY_TILL_EXPLICITLAUNCH);
+            bitClear(selection->ShipPtr[i]->shipOrDerelict.specialFlags,SPECIAL_STAY_TILL_EXPLICITLAUNCH);
         }
 
         thisMove->processing = TRUE;
@@ -6025,10 +5963,6 @@ AITeamMove *aimCreateFancyGetShips(AITeam *team, ShipType shiptype, sbyte num_sh
     return newMove;
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void aimFix_FancyGetShips(AITeamMove *move)
 {
     FixMoveFuncPtrs(move,aimProcessFancyGetShips,NULL,aimCloseFancyGetShips);
@@ -6039,8 +5973,3 @@ void aimPreFix_FancyGetShips(AITeamMove *move)
 {
     move->params.fancyGetShips.doneVar = (AIVar *)AIVarToNumber(move->params.fancyGetShips.doneVar);
 }
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
-

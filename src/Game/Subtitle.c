@@ -58,7 +58,7 @@ real32 subTestSubtitleTime[NINEKEY - ONEKEY + 1] =
 #endif //SUB_MODULE_TEST
 
 //semaphore for communicating between stream thread and main game thread
-SDL_sem* subSemaphore;
+SDL_Semaphore* subSemaphore;
 
 //pointer to timer to use currently.  May be different depending on NIS's etc.
 real32 *subTimeElapsed = NULL;
@@ -148,7 +148,7 @@ scriptEntry subScriptTable[] =
     Outputs     :
     Return      : returns TRUE if any subtitle cards are on the screen
 ----------------------------------------------------------------------------*/
-bool subAnyCardsOnScreen(void)
+bool32 subAnyCardsOnScreen(void)
 {
     sdword index;
 
@@ -341,7 +341,7 @@ void subThemeFadeSet(char *directory, char *field, void *dataToFillIn)
     }
     dbgAssertOrIgnore(fadeTime >= 0.0f && fadeTime < 80.0f);
 #endif
-    if ((bool)dataToFillIn == FALSE)
+    if ((bool32)dataToFillIn == FALSE)
     {
         subTheme[iTheme].fadeIn = fadeTime;
     }
@@ -572,7 +572,7 @@ void subStartup(void)
     subMissedSubtitles = 0;
 #endif
     subSemaphore = SDL_CreateSemaphore(1);
-    //dbgAssertOrIgnore(subSemaphore != NULL);
+    dbgAssertOrIgnore(subSemaphore != NULL);
 
     memset(&subRegion, 0, sizeof(subRegion));               //clear out the themes and printing regions
     memset(&subTheme, 0, sizeof(subTheme));
@@ -1123,7 +1123,7 @@ void subTitlesUpdate(void)
         }
     }
 #endif //SUB_MODULE_TEST
-    SDL_SemWait(subSemaphore);            //make sure nobody else is working with the subtitle transfer buffers
+    SDL_WaitSemaphore(subSemaphore);            //make sure nobody else is working with the subtitle transfer buffers
     if (subNumberNewSubtitles > 0)
     {
         //because subtitles are delivered as a series of phrases, we must "stitch"
@@ -1195,7 +1195,7 @@ void subTitlesUpdate(void)
         subMissedSubtitles = 0;
     }
 #endif
-    SDL_SemPost(subSemaphore);
+    SDL_SignalSemaphore(subSemaphore);
 }
 
 /*-----------------------------------------------------------------------------
@@ -1220,7 +1220,7 @@ sdword subTitleAdd(sdword actor, sdword speechEvent, char *text, sdword length, 
     dbgMessagef("Subtitle: actor %d says '%s'.", actor, text);
 #endif
 */
-    SDL_SemWait(subSemaphore);            //make sure nobody else is working with the subtitle transfer buffers
+    SDL_WaitSemaphore(subSemaphore);            //make sure nobody else is working with the subtitle transfer buffers
     if (subNumberNewSubtitles < SUB_NumberNewSubtitles - 1)
     {
         dbgAssertOrIgnore(length < SUB_SubtitleLength);
@@ -1239,7 +1239,7 @@ sdword subTitleAdd(sdword actor, sdword speechEvent, char *text, sdword length, 
         subMissedSubtitles++;
 #endif
     }
-    SDL_SemPost(subSemaphore);
+    SDL_SignalSemaphore(subSemaphore);
     return(OKAY);
 }
 
@@ -1272,12 +1272,15 @@ void subTitlesDraw(subregion *region)
     if ((!mrRenderMainScreen && !smFleetIntel) && region == &subRegion[STR_LetterboxBar])
     {                                                       //if some full screen gui is up
         rndTextureEnable(FALSE);
-        glColor4f(0.0f, 0.0f, 0.0f, 0.0f);
         glBegin(GL_TRIANGLE_STRIP);
         //top scissor part
+        glColor4f(0.0f, 0.0f, 0.0f, 0.0f);
         glVertex2f(primScreenToGLX(-1), primScreenToGLY(0));
+        glColor4f(0.0f, 0.0f, 0.0f, 0.0f);
         glVertex2f(primScreenToGLX(-1), primScreenToGLY(NIS_LetterHeight));
+        glColor4f(0.0f, 0.0f, 0.0f, 0.0f);
         glVertex2f(primScreenToGLX(MAIN_WindowWidth), primScreenToGLY(0));
+        glColor4f(0.0f, 0.0f, 0.0f, 0.0f);
         glVertex2f(primScreenToGLX(MAIN_WindowWidth), primScreenToGLY(NIS_LetterHeight));
         glEnd();
         //ferDrawBoxRegion(region->rect, ferMediumTextures, ferInternalGlow, NULL, FALSE);
@@ -1430,3 +1433,4 @@ void subTitlesFadeOut(subregion *region, real32 fadeTime)
     }
     region->bAborted = TRUE;
 }
+

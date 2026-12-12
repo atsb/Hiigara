@@ -1,6 +1,0 @@
-/* Localized versions of Info.plist keys */
-
-CFBundleName = "Homeworld";
-CFBundleShortVersionString = "Homeworld Hiigara 1.1-stable";
-CFBundleGetInfoString = "Homeworld Hiigara 1.1-stable";
-NSHumanReadableCopyright = "Homeworld Hiigara is based on source code copyright Relic Entertainment Inc.";

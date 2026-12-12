@@ -34,7 +34,7 @@ void ResetQueue(Queue *queue)
 void InitQueue(Queue *queue,udword buffersize)
 {
     queue->mutex = SDL_CreateMutex();
-    //dbgAssertOrIgnore(queue->mutex != NULL);
+    dbgAssertOrIgnore(queue->mutex != NULL);
     queue->buffer = memAlloc(buffersize,"qbuffer",NonVolatile);
     queue->buffersize = buffersize;
     ResetQueue(queue);
@@ -64,7 +64,7 @@ void CloseQueue(Queue *queue)
 ----------------------------------------------------------------------------*/
 void LockQueue(Queue *queue)
 {
-    dbgAssertAlwaysDo(SDL_mutexP(queue->mutex) != -1);
+    SDL_LockMutex(queue->mutex);
 }
 
 /*-----------------------------------------------------------------------------
@@ -76,7 +76,7 @@ void LockQueue(Queue *queue)
 ----------------------------------------------------------------------------*/
 void UnLockQueue(Queue *queue)
 {
-    dbgAssertAlwaysDo(SDL_mutexV(queue->mutex) != -1);
+    SDL_UnlockMutex(queue->mutex);
 }
 
 /*-----------------------------------------------------------------------------
@@ -124,7 +124,7 @@ void HWEnqueue(Queue *queue,ubyte *packet,udword sizeofPacket)
     queue->totaltotalsize += sizeinQ;
 
     memcpy(writeto,packet,sizeofPacket);
-
+    
     queue->num++;
 }
 
@@ -199,3 +199,4 @@ udword Peekqueue(Queue *queue,ubyte **packet)
 
     return sizeofPacket;
 }
+

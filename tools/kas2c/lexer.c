@@ -1,6 +1,6 @@
-#line 1 "lexer.c"
+#line 1 "../tools/kas2c/lexer.c"
 
-#line 3 "lexer.c"
+#line 3 "../tools/kas2c/lexer.c"
 
 #define  YY_INT_ALIGNED short int
 
@@ -47,7 +47,6 @@ typedef int16_t flex_int16_t;
 typedef uint16_t flex_uint16_t;
 typedef int32_t flex_int32_t;
 typedef uint32_t flex_uint32_t;
-typedef uint64_t flex_uint64_t;
 #else
 typedef signed char flex_int8_t;
 typedef short int flex_int16_t;
@@ -156,7 +155,7 @@ typedef struct yy_buffer_state *YY_BUFFER_STATE;
 typedef size_t yy_size_t;
 #endif
 
-extern yy_size_t yyleng;
+extern int yyleng;
 
 extern FILE *yyin, *yyout;
 
@@ -199,7 +198,7 @@ struct yy_buffer_state
 	/* Number of characters read into yy_ch_buf, not including EOB
 	 * characters.
 	 */
-	yy_size_t yy_n_chars;
+	int yy_n_chars;
 
 	/* Whether we "own" the buffer - i.e., we know we created it,
 	 * and can realloc() it to grow it, and should free() it to
@@ -268,8 +267,8 @@ static YY_BUFFER_STATE * yy_buffer_stack = NULL; /**< Stack as an array. */
 
 /* yy_hold_char holds the character lost when yytext is formed. */
 static char yy_hold_char;
-static yy_size_t yy_n_chars;		/* number of characters read into yy_ch_buf */
-yy_size_t yyleng;
+static int yy_n_chars;		/* number of characters read into yy_ch_buf */
+int yyleng;
 
 /* Points to current character in buffer. */
 static char *yy_c_buf_p = NULL;
@@ -296,7 +295,7 @@ static void yy_init_buffer ( YY_BUFFER_STATE b, FILE *file  );
 
 YY_BUFFER_STATE yy_scan_buffer ( char *base, yy_size_t size  );
 YY_BUFFER_STATE yy_scan_string ( const char *yy_str  );
-YY_BUFFER_STATE yy_scan_bytes ( const char *bytes, yy_size_t len  );
+YY_BUFFER_STATE yy_scan_bytes ( const char *bytes, int len  );
 
 void *yyalloc ( yy_size_t  );
 void *yyrealloc ( void *, yy_size_t  );
@@ -352,7 +351,7 @@ static void yynoreturn yy_fatal_error ( const char* msg  );
  */
 #define YY_DO_BEFORE_ACTION \
 	(yytext_ptr) = yy_bp; \
-	yyleng = (yy_size_t) (yy_cp - yy_bp); \
+	yyleng = (int) (yy_cp - yy_bp); \
 	(yy_hold_char) = *yy_cp; \
 	*yy_cp = '\0'; \
 	(yy_c_buf_p) = yy_cp;
@@ -628,22 +627,21 @@ int yy_flex_debug = 0;
 #define YY_MORE_ADJ 0
 #define YY_RESTORE_YY_MORE_OFFSET
 char *yytext;
-#line 1 "lexer.l"
-#line 2 "lexer.l"
+#line 1 "../tools/kas2c/lexer.l"
+#line 2 "../tools/kas2c/lexer.l"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "kas2c.h"
 #include "parser.h"
-#include "../../src/Game/Types.h"
 
 extern int lineNum;
 extern char curFilename[];
 extern char *yytname[];
 
-#line 645 "lexer.c"
-#line 646 "lexer.c"
+#line 643 "../tools/kas2c/lexer.c"
+#line 644 "../tools/kas2c/lexer.c"
 
 #define INITIAL 0
 
@@ -682,7 +680,7 @@ FILE *yyget_out ( void );
 
 void yyset_out  ( FILE * _out_str  );
 
-			yy_size_t yyget_leng ( void );
+			int yyget_leng ( void );
 
 char *yyget_text ( void );
 
@@ -751,7 +749,7 @@ static int input ( void );
 	if ( YY_CURRENT_BUFFER_LVALUE->yy_is_interactive ) \
 		{ \
 		int c = '*'; \
-		yy_size_t n; \
+		int n; \
 		for ( n = 0; n < max_size && \
 			     (c = getc( yyin )) != EOF && c != '\n'; ++n ) \
 			buf[n] = (char) c; \
@@ -860,10 +858,10 @@ YY_DECL
 		}
 
 	{
-#line 35 "lexer.l"
+#line 34 "../tools/kas2c/lexer.l"
 
 
-#line 866 "lexer.c"
+#line 864 "../tools/kas2c/lexer.c"
 
 	while ( /*CONSTCOND*/1 )		/* loops until end-of-file is reached */
 		{
@@ -922,25 +920,25 @@ do_action:	/* This label is used only to access EOF actions. */
 
 case 1:
 YY_RULE_SETUP
-#line 37 "lexer.l"
+#line 36 "../tools/kas2c/lexer.l"
 ;
 	YY_BREAK
 case 2:
 YY_RULE_SETUP
-#line 38 "lexer.l"
+#line 37 "../tools/kas2c/lexer.l"
 ;
 	YY_BREAK
 case 3:
 YY_RULE_SETUP
-#line 39 "lexer.l"
+#line 38 "../tools/kas2c/lexer.l"
 {   sscanf(yytext, "# %d %s", &lineNum, curFilename);
             }
 	YY_BREAK
 case 4:
 /* rule 4 can match eol */
 YY_RULE_SETUP
-#line 41 "lexer.l"
-{   yylval.string = strdup(yytext+1); /* skip open quote */
+#line 40 "../tools/kas2c/lexer.l"
+{   yylval.string = kas_strdup(yytext+1); /* skip open quote */
                 if (yylval.string[yyleng-2] != '"')
                     fprintf(stderr, "Unterminated character string\n");
                 else
@@ -950,289 +948,289 @@ YY_RULE_SETUP
 	YY_BREAK
 case 5:
 YY_RULE_SETUP
-#line 48 "lexer.l"
+#line 47 "../tools/kas2c/lexer.l"
 { return FSM; }
 	YY_BREAK
 case 6:
 YY_RULE_SETUP
-#line 49 "lexer.l"
+#line 48 "../tools/kas2c/lexer.l"
 { return ENDF; }
 	YY_BREAK
 case 7:
 YY_RULE_SETUP
-#line 50 "lexer.l"
+#line 49 "../tools/kas2c/lexer.l"
 { return ENDF; }
 	YY_BREAK
 case 8:
 YY_RULE_SETUP
-#line 51 "lexer.l"
+#line 50 "../tools/kas2c/lexer.l"
 { return STATES; }
 	YY_BREAK
 case 9:
 YY_RULE_SETUP
-#line 52 "lexer.l"
+#line 51 "../tools/kas2c/lexer.l"
 { return WATCH; }
 	YY_BREAK
 case 10:
 YY_RULE_SETUP
-#line 53 "lexer.l"
+#line 52 "../tools/kas2c/lexer.l"
 { return ENDW; }
 	YY_BREAK
 case 11:
 YY_RULE_SETUP
-#line 54 "lexer.l"
+#line 53 "../tools/kas2c/lexer.l"
 { return ENDW; }
 	YY_BREAK
 case 12:
 YY_RULE_SETUP
-#line 55 "lexer.l"
+#line 54 "../tools/kas2c/lexer.l"
 { return STATE; }
 	YY_BREAK
 case 13:
 YY_RULE_SETUP
-#line 56 "lexer.l"
+#line 55 "../tools/kas2c/lexer.l"
 { return ENDS; }
 	YY_BREAK
 case 14:
 YY_RULE_SETUP
-#line 57 "lexer.l"
+#line 56 "../tools/kas2c/lexer.l"
 { return ENDS; }
 	YY_BREAK
 case 15:
 YY_RULE_SETUP
-#line 58 "lexer.l"
+#line 57 "../tools/kas2c/lexer.l"
 { return INITIALIZE; }
 	YY_BREAK
 case 16:
 YY_RULE_SETUP
-#line 59 "lexer.l"
+#line 58 "../tools/kas2c/lexer.l"
 { return ENDI; }
 	YY_BREAK
 case 17:
 YY_RULE_SETUP
-#line 60 "lexer.l"
+#line 59 "../tools/kas2c/lexer.l"
 { return INITIALIZE; }
 	YY_BREAK
 case 18:
 YY_RULE_SETUP
-#line 61 "lexer.l"
+#line 60 "../tools/kas2c/lexer.l"
 { return ENDI; }
 	YY_BREAK
 case 19:
 YY_RULE_SETUP
-#line 62 "lexer.l"
+#line 61 "../tools/kas2c/lexer.l"
 { return ENDI; }
 	YY_BREAK
 case 20:
 YY_RULE_SETUP
-#line 63 "lexer.l"
+#line 62 "../tools/kas2c/lexer.l"
 { return IF; }
 	YY_BREAK
 case 21:
 YY_RULE_SETUP
-#line 64 "lexer.l"
+#line 63 "../tools/kas2c/lexer.l"
 { return ELSEIF; }
 	YY_BREAK
 case 22:
 YY_RULE_SETUP
-#line 65 "lexer.l"
+#line 64 "../tools/kas2c/lexer.l"
 { return ELSEIF; }
 	YY_BREAK
 case 23:
 YY_RULE_SETUP
-#line 66 "lexer.l"
+#line 65 "../tools/kas2c/lexer.l"
 { return ELSE; }
 	YY_BREAK
 case 24:
 YY_RULE_SETUP
-#line 67 "lexer.l"
+#line 66 "../tools/kas2c/lexer.l"
 { return ENDIF; }
 	YY_BREAK
 case 25:
 YY_RULE_SETUP
-#line 68 "lexer.l"
+#line 67 "../tools/kas2c/lexer.l"
 { return IFONCE; }
 	YY_BREAK
 case 26:
 YY_RULE_SETUP
-#line 69 "lexer.l"
+#line 68 "../tools/kas2c/lexer.l"
 { return ENDIFONCE; }
 	YY_BREAK
 case 27:
 YY_RULE_SETUP
-#line 70 "lexer.l"
+#line 69 "../tools/kas2c/lexer.l"
 { return AND; }
 	YY_BREAK
 case 28:
 YY_RULE_SETUP
-#line 71 "lexer.l"
+#line 70 "../tools/kas2c/lexer.l"
 { return OR; }
 	YY_BREAK
 case 29:
 YY_RULE_SETUP
-#line 72 "lexer.l"
+#line 71 "../tools/kas2c/lexer.l"
 { return NOT; }
 	YY_BREAK
 case 30:
 YY_RULE_SETUP
-#line 73 "lexer.l"
+#line 72 "../tools/kas2c/lexer.l"
 { return TEAM; }
 	YY_BREAK
 case 31:
 YY_RULE_SETUP
-#line 74 "lexer.l"
+#line 73 "../tools/kas2c/lexer.l"
 { return PATH; }
 	YY_BREAK
 case 32:
 YY_RULE_SETUP
-#line 75 "lexer.l"
-{ return POINT; }
+#line 74 "../tools/kas2c/lexer.l"
+{ return KAS_POINT; }
 	YY_BREAK
 case 33:
 YY_RULE_SETUP
-#line 76 "lexer.l"
+#line 75 "../tools/kas2c/lexer.l"
 { return VOLUME; }
 	YY_BREAK
 case 34:
 YY_RULE_SETUP
-#line 77 "lexer.l"
+#line 76 "../tools/kas2c/lexer.l"
 { return SHIPS; }
 	YY_BREAK
 case 35:
 YY_RULE_SETUP
-#line 78 "lexer.l"
+#line 77 "../tools/kas2c/lexer.l"
 { return TEAMSHIPS; }
 	YY_BREAK
 case 36:
 YY_RULE_SETUP
-#line 79 "lexer.l"
+#line 78 "../tools/kas2c/lexer.l"
 { return SHIPSPOINT; }
 	YY_BREAK
 case 37:
 YY_RULE_SETUP
-#line 80 "lexer.l"
+#line 79 "../tools/kas2c/lexer.l"
 { return TEAMSPOINT; }
 	YY_BREAK
 case 38:
 YY_RULE_SETUP
-#line 81 "lexer.l"
+#line 80 "../tools/kas2c/lexer.l"
 { return VOLUMEPOINT; }
 	YY_BREAK
 case 39:
 YY_RULE_SETUP
-#line 82 "lexer.l"
+#line 81 "../tools/kas2c/lexer.l"
 { return THISTEAM; }
 	YY_BREAK
 case 40:
 YY_RULE_SETUP
-#line 83 "lexer.l"
+#line 82 "../tools/kas2c/lexer.l"
 { return THISTEAMSHIPS; }
 	YY_BREAK
 case 41:
 YY_RULE_SETUP
-#line 84 "lexer.l"
+#line 83 "../tools/kas2c/lexer.l"
 { return THISTEAMSPOINT; }
 	YY_BREAK
 case 42:
 YY_RULE_SETUP
-#line 85 "lexer.l"
+#line 84 "../tools/kas2c/lexer.l"
 { return JUMP; }
 	YY_BREAK
 case 43:
 YY_RULE_SETUP
-#line 86 "lexer.l"
+#line 85 "../tools/kas2c/lexer.l"
 { return TRUE; }
 	YY_BREAK
 case 44:
 YY_RULE_SETUP
-#line 87 "lexer.l"
+#line 86 "../tools/kas2c/lexer.l"
 { return FALSE; }
 	YY_BREAK
 case 45:
 YY_RULE_SETUP
-#line 88 "lexer.l"
+#line 87 "../tools/kas2c/lexer.l"
 { return FSMCREATE; }
 	YY_BREAK
 case 46:
 YY_RULE_SETUP
-#line 89 "lexer.l"
+#line 88 "../tools/kas2c/lexer.l"
 { return LOCALIZATION; }
 	YY_BREAK
 case 47:
 YY_RULE_SETUP
-#line 90 "lexer.l"
+#line 89 "../tools/kas2c/lexer.l"
 { return ENDL; }
 	YY_BREAK
 case 48:
 YY_RULE_SETUP
-#line 91 "lexer.l"
+#line 90 "../tools/kas2c/lexer.l"
 { return ENDL; }
 	YY_BREAK
 case 49:
 YY_RULE_SETUP
-#line 92 "lexer.l"
+#line 91 "../tools/kas2c/lexer.l"
 { return LSTRING; }
 	YY_BREAK
 case 50:
 YY_RULE_SETUP
-#line 93 "lexer.l"
+#line 92 "../tools/kas2c/lexer.l"
 { return EQ; }
 	YY_BREAK
 case 51:
 YY_RULE_SETUP
-#line 94 "lexer.l"
+#line 93 "../tools/kas2c/lexer.l"
 { return EQ; }
 	YY_BREAK
 case 52:
 YY_RULE_SETUP
-#line 95 "lexer.l"
+#line 94 "../tools/kas2c/lexer.l"
 { return LT; }
 	YY_BREAK
 case 53:
 YY_RULE_SETUP
-#line 96 "lexer.l"
+#line 95 "../tools/kas2c/lexer.l"
 { return LTE; }
 	YY_BREAK
 case 54:
 YY_RULE_SETUP
-#line 97 "lexer.l"
+#line 96 "../tools/kas2c/lexer.l"
 { return GT; }
 	YY_BREAK
 case 55:
 YY_RULE_SETUP
-#line 98 "lexer.l"
+#line 97 "../tools/kas2c/lexer.l"
 { return GTE; }
 	YY_BREAK
 case 56:
 YY_RULE_SETUP
-#line 99 "lexer.l"
+#line 98 "../tools/kas2c/lexer.l"
 { return NEQ; }
 	YY_BREAK
 case 57:
 YY_RULE_SETUP
-#line 100 "lexer.l"
+#line 99 "../tools/kas2c/lexer.l"
 { return NEQ; }
 	YY_BREAK
 case 58:
 YY_RULE_SETUP
-#line 101 "lexer.l"
-{   yylval.string = strdup(yytext);
+#line 100 "../tools/kas2c/lexer.l"
+{   yylval.string = kas_strdup(yytext);
                 return ID;
             }
 	YY_BREAK
 case 59:
 YY_RULE_SETUP
-#line 104 "lexer.l"
+#line 103 "../tools/kas2c/lexer.l"
 { return OR; }
 	YY_BREAK
 case 60:
 YY_RULE_SETUP
-#line 105 "lexer.l"
+#line 104 "../tools/kas2c/lexer.l"
 { return AND; }
 	YY_BREAK
 case 61:
 YY_RULE_SETUP
-#line 106 "lexer.l"
+#line 105 "../tools/kas2c/lexer.l"
 {   if (yytext[0] == '0' && yytext[1] == 'x')
                         sscanf(yytext, "%x", &yylval.number);   // hex
                 else
@@ -1243,20 +1241,20 @@ YY_RULE_SETUP
 case 62:
 /* rule 62 can match eol */
 YY_RULE_SETUP
-#line 112 "lexer.l"
+#line 111 "../tools/kas2c/lexer.l"
 { lineNum++; }
 	YY_BREAK
 case 63:
 YY_RULE_SETUP
-#line 113 "lexer.l"
+#line 112 "../tools/kas2c/lexer.l"
 { return yytext[0]; }
 	YY_BREAK
 case 64:
 YY_RULE_SETUP
-#line 115 "lexer.l"
+#line 114 "../tools/kas2c/lexer.l"
 ECHO;
 	YY_BREAK
-#line 1259 "lexer.c"
+#line 1257 "../tools/kas2c/lexer.c"
 case YY_STATE_EOF(INITIAL):
 	yyterminate();
 
@@ -1443,7 +1441,7 @@ static int yy_get_next_buffer (void)
 
 	else
 		{
-			yy_size_t num_to_read =
+			int num_to_read =
 			YY_CURRENT_BUFFER_LVALUE->yy_buf_size - number_to_move - 1;
 
 		while ( num_to_read <= 0 )
@@ -1457,7 +1455,7 @@ static int yy_get_next_buffer (void)
 
 			if ( b->yy_is_our_buffer )
 				{
-				yy_size_t new_size = b->yy_buf_size * 2;
+				int new_size = b->yy_buf_size * 2;
 
 				if ( new_size <= 0 )
 					b->yy_buf_size += b->yy_buf_size / 8;
@@ -1515,7 +1513,7 @@ static int yy_get_next_buffer (void)
 
 	if (((yy_n_chars) + number_to_move) > YY_CURRENT_BUFFER_LVALUE->yy_buf_size) {
 		/* Extend the array by 50%, plus the number we really need. */
-		yy_size_t new_size = (yy_n_chars) + number_to_move + ((yy_n_chars) >> 1);
+		int new_size = (yy_n_chars) + number_to_move + ((yy_n_chars) >> 1);
 		YY_CURRENT_BUFFER_LVALUE->yy_ch_buf = (char *) yyrealloc(
 			(void *) YY_CURRENT_BUFFER_LVALUE->yy_ch_buf, (yy_size_t) new_size  );
 		if ( ! YY_CURRENT_BUFFER_LVALUE->yy_ch_buf )
@@ -1604,7 +1602,7 @@ static int yy_get_next_buffer (void)
 	if ( yy_cp < YY_CURRENT_BUFFER_LVALUE->yy_ch_buf + 2 )
 		{ /* need to shift things up to make room */
 		/* +2 for EOB chars. */
-		yy_size_t number_to_move = (yy_n_chars) + 2;
+		int number_to_move = (yy_n_chars) + 2;
 		char *dest = &YY_CURRENT_BUFFER_LVALUE->yy_ch_buf[
 					YY_CURRENT_BUFFER_LVALUE->yy_buf_size + 2];
 		char *source =
@@ -1655,7 +1653,7 @@ static int yy_get_next_buffer (void)
 
 		else
 			{ /* need more input */
-			yy_size_t offset = (yy_c_buf_p) - (yytext_ptr);
+			int offset = (int) ((yy_c_buf_p) - (yytext_ptr));
 			++(yy_c_buf_p);
 
 			switch ( yy_get_next_buffer(  ) )
@@ -2024,12 +2022,12 @@ YY_BUFFER_STATE yy_scan_string (const char * yystr )
  * 
  * @return the newly allocated buffer state object.
  */
-YY_BUFFER_STATE yy_scan_bytes  (const char * yybytes, yy_size_t  _yybytes_len )
+YY_BUFFER_STATE yy_scan_bytes  (const char * yybytes, int  _yybytes_len )
 {
 	YY_BUFFER_STATE b;
 	char *buf;
 	yy_size_t n;
-	yy_size_t i;
+	int i;
     
 	/* Get memory for full buffer, including space for trailing EOB's. */
 	n = (yy_size_t) (_yybytes_len + 2);
@@ -2071,7 +2069,7 @@ static void yynoreturn yy_fatal_error (const char* msg )
 	do \
 		{ \
 		/* Undo effects of setting up yytext. */ \
-        yy_size_t yyless_macro_arg = (n); \
+        int yyless_macro_arg = (n); \
         YY_LESS_LINENO(yyless_macro_arg);\
 		yytext[yyleng] = (yy_hold_char); \
 		(yy_c_buf_p) = yytext + yyless_macro_arg; \
@@ -2111,7 +2109,7 @@ FILE *yyget_out  (void)
 /** Get the length of the current token.
  * 
  */
-yy_size_t yyget_leng  (void)
+int yyget_leng  (void)
 {
         return yyleng;
 }
@@ -2261,6 +2259,4 @@ void yyfree (void * ptr )
 
 #define YYTABLES_NAME "yytables"
 
-#line 115 "lexer.l"
-
-
+#line 114 "../tools/kas2c/lexer.l"

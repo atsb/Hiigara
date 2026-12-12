@@ -1,0 +1,12 @@
+{
+  "name": "hiigara",
+  "version-string": "1.2.2",
+  "dependencies": [
+    "sdl3",
+    "openal-soft"
+  ],
+  "features": {
+    "movies": { "description": "FFmpeg movie playback", "dependencies": [{ "name": "ffmpeg", "default-features": false, "features": ["avcodec", "avformat", "swscale"] }] },
+    "network": { "description": "LAN multiplayer", "dependencies": ["sdl3-net"] }
+  }
+}

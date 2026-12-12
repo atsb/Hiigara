@@ -104,10 +104,10 @@ FleetIntelligence *fleetIntelligenceCreate(char *description, bool8 showOnce)
     return fleetIntelligence;
 }
 
-Objective *objectiveAndFleetIntelligenceCreate(char *label, char *briefDescription, char* fullDescription, bool8 showOnce, bool primary)
+Objective *objectiveAndFleetIntelligenceCreate(char *label, char *briefDescription, char* fullDescription, bool8 showOnce, bool32 primary)
 {
     Objective *objective;
-    bool hyperspace;
+    bool32 hyperspace;
 
     if (objectiveFind(label))
     {
@@ -550,10 +550,6 @@ void poClose(char *string, featom *atom)
     Save Game Stuff:
 =============================================================================*/
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void SaveObjective(Objective *objective)
 {
     Objective *sc;
@@ -570,7 +566,7 @@ void SaveObjective(Objective *objective)
     Save_String(objective->description);
 }
 
-Objective *LoadObjective()
+Objective *LoadObjective(void)
 {
     SaveChunk *chunk;
     Objective *objective;
@@ -589,10 +585,6 @@ Objective *LoadObjective()
 
     return objective;
 }
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 void SaveFleetIntelligence(void *stuff)
 {

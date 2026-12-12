@@ -20,10 +20,10 @@ typedef void (*setVarCback)(char *directory,char *field,void *dataToFillIn);
 
 typedef struct
 {
-    char *name;
+    char const *name;
     setVarCback setVarCB;
-    void * offset1;     // should really be 1 offset, but I can't get rid of this strange compiler error
-    void * offset2;
+    size_t offset1;
+    size_t offset2;
 } scriptStructEntry;
 
 typedef struct
@@ -50,7 +50,7 @@ extern char globalScriptFileName[50];  //file name of file loaded in a script ca
     Functions:
 =============================================================================*/
 
-struct StaticInfoHealthGuidanceShipDerelict;
+struct StaticInfoShipOrDerelict;
 struct ShipStaticInfo;
 
 void RemoveCommasFromString(char *field);
@@ -59,7 +59,7 @@ void StripTrailingSpaces(char *value);
 void scriptSetRGBCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetRGBACB(char *directory,char *field,void *dataToFillIn);
 void scriptSetReal32CB(char *directory,char *field,void *dataToFillIn);
-void scriptSetReal32CB_ARRAY(char *directory,char *field,void *dataToFillIn);
+void scriptSetReal32CB_ARRAY(char *directory,char *field, real32 *dataToFillIn);
 void scriptSetReal32SqrCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetSbyteCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetUbyteCB(char *directory,char *field,void *dataToFillIn);
@@ -67,7 +67,7 @@ void scriptSetSwordCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetUwordCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetSdwordCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetUdwordCB(char *directory,char *field,void *dataToFillIn);
-bool scriptStringToBool(char *boolString);
+bool32 scriptStringToBool(char *boolString);
 void scriptSetBool8(char *directory,char *field,void *dataToFillIn);
 void scriptSetBool(char *directory,char *field,void *dataToFillIn);
 void scriptSetBitUdword(char *directory,char *field,void *dataToFillIn);
@@ -76,7 +76,7 @@ void scriptSetStringCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetStringPtrCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetCosAngCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetCosAngSqrCB(char *directory,char *field,void *dataToFillIn);
-void scriptSetCosAngCB_ARRAY(char *directory,char *field,void *dataToFillIn);
+void scriptSetCosAngCB_ARRAY(char *directory,char *field, real32 *dataToFillIn);
 void scriptSetSinAngCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetTanAngCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetAngCB(char *directory,char *field,void *dataToFillIn);
@@ -92,10 +92,10 @@ void scriptSetFormationCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetTacticsCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetSalvagePointCB(char *directory,char *field,void *dataToFillIn);
 void scriptSetSalvageStatCB(char *directory,char *field,void *dataToFillIn);
-void scriptSetSalvageStatics(char *directory,char *filename,struct StaticInfoHealthGuidanceShipDerelict *statinfo);
+void scriptSetSalvageStatics(char *directory,char *filename,struct StaticInfoShipOrDerelict *statinfo);
 void scriptSetDockOverideStatics(char *directory,char *filename,struct ShipStaticInfo *shipstatinfo);
 
-void scriptSetStruct(char *directory,char *filename,scriptStructEntry info[],ubyte *structureToFillIn);
+void scriptSetStruct(char *directory, char *filename, scriptStructEntry info[], void *structureToFillIn);
 void scriptSet(char *directory,char *filename,scriptEntry info[]);
 void scriptSetFileSystem(char *directory,char *filename,scriptEntry info[]);
 void scriptSetGunStatics(char *directory,char *filename,struct ShipStaticInfo *shipstatinfo);
@@ -104,8 +104,8 @@ void scriptSetDockStatics(char *directory,char *filename,struct ShipStaticInfo *
 struct SphereStaticInfo *scriptSetSphereStaticInfo(char *directory,char *filename);
 void scriptSetShipGroupSizeCB(char *directory, char *field, sdword *dataToFillIn);
 void scriptSetShipProbCB(char *directory, char *field, real32 *dataToFillIn);
-void scriptSetHyperspaceCostCB(char *directory, char *field, real32 *dataToFillIn);
-void scriptSetSpecialDoorOffsetCB(char *directory, char *field, real32 *dataToFillIn);
+void scriptSetHyperspaceCostCB(char *directory, char *field, void *dataToFillIn);
+void scriptSetSpecialDoorOffsetCB(char *directory, char *field, void *dataToFillIn);
 void scriptSetBlobPropertyOverlap(char *directory,char *field,void *dataToFillIn);
 void scriptSetBlobBiggestRadius(char *directory,char *field,void *dataToFillIn);
 
@@ -119,4 +119,3 @@ void CheckValidTacticsClass(TacticsType tactic,ShipClass shipclass,char *field);
 #endif
 
 #endif
-

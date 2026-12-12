@@ -71,47 +71,46 @@ extern udword strCurLanguage;
 
 static sdword lmRenderEverythingCounter;
 
-bool lmActive = FALSE;
+bool32 lmActive = FALSE;
 
 extern ShipType svShipType;
-bool lmPaletted;
+bool32 lmPaletted;
 
 LaunchShipsAvailable shipsavailable[LM_CORVETTE_SPACER+1];
 
-#define LM_NUMSHIPS     21
+#define LM_NUMSHIPS 20
 
-sdword PrintOrder[LM_NUMSHIPS] =
-{
-    LM_FIGHTER_SPACER   ,
+sdword PrintOrder[LM_NUMSHIPS + 1] = {
+    LM_FIGHTER_SPACER,
 
-    LightDefender       ,
-    HeavyDefender       ,
-    LightInterceptor    ,
-    HeavyInterceptor    ,
-    CloakedFighter      ,
-    DefenseFighter      ,
-    AttackBomber        ,
-    P1Fighter           ,
-    P2Swarmer           ,
-    P2AdvanceSwarmer    ,
+    LightDefender,
+    HeavyDefender,
+    LightInterceptor,
+    HeavyInterceptor,
+    CloakedFighter,
+    DefenseFighter,
+    AttackBomber,
+    P1Fighter,
+    P2Swarmer,
+    P2AdvanceSwarmer,
 
-    LM_CORVETTE_SPACER  ,
+    LM_CORVETTE_SPACER,
 
-    LightCorvette       ,
-    HeavyCorvette       ,
-    RepairCorvette      ,
-    SalCapCorvette      ,
-    MinelayerCorvette   ,
-    MultiGunCorvette    ,
-    P1StandardCorvette  ,
-    P1MissileCorvette   ,
+    LightCorvette,
+    HeavyCorvette,
+    RepairCorvette,
+    SalCapCorvette,
+    MinelayerCorvette,
+    MultiGunCorvette,
+    P1StandardCorvette,
+    P1MissileCorvette,
 
-    -1
+    -1, // sentinel value
 };
 
-// This is a bool that is TRUE if the ship is in the printlist. dynamically calculated
+// This is a bool32 that is TRUE if the ship is in the printlist. dynamically calculated
 // based on the PrintOrder
-bool lmShipInList[TOTAL_NUM_SHIPS];
+bool32 lmShipInList[TOTAL_NUM_SHIPS];
 
 
 // callback functions for the launch GUI
@@ -184,7 +183,7 @@ color lmAvailableColor          = LM_AvailableColor;
 
 //variables for selection etc...
 
-bool lmIoSaveState;
+bool32 lmIoSaveState;
 
 
 Ship *lmCarrierX[NUM_LMCARRIERS] = { NULL, NULL, NULL, NULL };
@@ -236,7 +235,7 @@ ShipType lmcurshipview=DefaultShip;
 void lmUpdateShipView(void)
 {
     udword index;
-    bool   set=TRUE;
+    bool32   set=TRUE;
     listitemhandle listitem;
 
     if (lmcurshipview == DefaultShip)
@@ -323,7 +322,7 @@ void lmLaunch(char *string, featom*atom)
     {
         insideShipStruct = (InsideShip *)listGetStructOfNode(walk);
         shipinside = insideShipStruct->ship;
-        dbgAssertOrIgnore(shipinside->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(shipinside->header.objtype == OBJ_ShipType);
         if (shipnum == shipinside->shiptype)
         {
             countShips++;
@@ -342,7 +341,7 @@ void lmLaunch(char *string, featom*atom)
         {
             insideShipStruct = (InsideShip *)listGetStructOfNode(walk);
             shipinside = insideShipStruct->ship;
-            dbgAssertOrIgnore(shipinside->objtype == OBJ_ShipType);
+            dbgAssertOrIgnore(shipinside->header.objtype == OBJ_ShipType);
             if (shipnum == shipinside->shiptype)
             {
                 selection->ShipPtr[i++] = shipinside;
@@ -532,7 +531,7 @@ void lmLaunchAll(char *string, featom *atom)
         {
             insideShipStruct = (InsideShip *)listGetStructOfNode(walk);
             shipinside = insideShipStruct->ship;
-            dbgAssertOrIgnore(shipinside->objtype == OBJ_ShipType);
+            dbgAssertOrIgnore(shipinside->header.objtype == OBJ_ShipType);
 
             selection->ShipPtr[i++] = shipinside;
 
@@ -595,7 +594,7 @@ void lmClose(char *string, featom *atom)
     svClose();
 }
 
-void lmCloseIfOpen()
+void lmCloseIfOpen(void)
 {
     if (lmBaseRegion)
     {
@@ -820,7 +819,7 @@ void lmShipsToLaunchDraw(char *string, featom *atom)
 {
     fonthandle      oldfont;
     sdword          index;
-    bool            is_corv=FALSE, is_fight=FALSE;
+    bool32            is_corv=FALSE, is_fight=FALSE;
 
     if (FEFIRSTCALL(atom))
     {
@@ -1170,7 +1169,6 @@ void lmDrawShipImage(regionhandle region, smemsize shipID)
         trRGBTextureMakeCurrent(lmShipTexture[universe.curPlayerPtr->race][usetexture]);
     }
 
-    rndPerspectiveCorrection(FALSE);
     primRectSolidTextured2(&rect);
 }
 
@@ -1383,6 +1381,17 @@ void lmLoadTextures(void)
 
             // Load the image
             lmShipImage[i][j] = trLIFFileLoad(filename, NonVolatile);
+            if (lmShipImage[i][j] == NULL)
+            {
+                fprintf(stderr, "lmLoadTextures: failed to load launch texture '%s'.\n", filename);
+                lmShipTexture[i][j] = TR_InvalidHandle;
+                continue;
+            }
+#ifdef HW_BUILD_FOR_DEBUGGING
+            fprintf(stderr, "lmLoadTextures: '%s' %d x %d flags=0x%x data=%p\n",
+                    filename, lmShipImage[i][j]->width, lmShipImage[i][j]->height,
+                    (unsigned int)lmShipImage[i][j]->flags, (void *)lmShipImage[i][j]->data);
+#endif
             if (bitTest(lmShipImage[i][j]->flags, TRF_Paletted))
             {
                 lmPaletted = TRUE;
@@ -1505,7 +1514,7 @@ void lmUpdateShipsInside(void)
     sdword      index;
     sdword      shipnum=-1;
     listitemhandle listitem;
-    bool            is_corv=FALSE, is_fight=FALSE;
+    bool32            is_corv=FALSE, is_fight=FALSE;
 
     if (lmBaseRegion!=NULL)
     {
@@ -1523,7 +1532,7 @@ void lmUpdateShipsInside(void)
         {
             insideShipStruct = (InsideShip *)listGetStructOfNode(walk);
             shipinside = insideShipStruct->ship;
-            dbgAssertOrIgnore(shipinside->objtype == OBJ_ShipType);
+            dbgAssertOrIgnore(shipinside->header.objtype == OBJ_ShipType);
             shipsavailable[shipinside->shiptype].nShips++;
             shipsavailable[shipinside->shiptype].ship = shipinside;
             walk = walk->next;
@@ -1695,7 +1704,7 @@ sdword lmLaunchBegin(regionhandle region, smemsize ID, udword event, udword data
     {
         insideShipStruct = (InsideShip *)listGetStructOfNode(walk);
         shipinside = insideShipStruct->ship;
-        dbgAssertOrIgnore(shipinside->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(shipinside->header.objtype == OBJ_ShipType);
         shipsavailable[shipinside->shiptype].nShips++;
         shipsavailable[shipinside->shiptype].ship = shipinside;
         walk = walk->next;
@@ -1750,7 +1759,7 @@ void lmReLaunch(Ship *newship)
     sdword      index;
     sdword      shipnum=-1;
     listitemhandle listitem;
-    bool            is_corv=FALSE, is_fight=FALSE;
+    bool32            is_corv=FALSE, is_fight=FALSE;
 
     launchship = newship;
 
@@ -1769,7 +1778,7 @@ void lmReLaunch(Ship *newship)
     {
         insideShipStruct = (InsideShip *)listGetStructOfNode(walk);
         shipinside = insideShipStruct->ship;
-        dbgAssertOrIgnore(shipinside->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(shipinside->header.objtype == OBJ_ShipType);
         shipsavailable[shipinside->shiptype].nShips++;
         shipsavailable[shipinside->shiptype].ship = shipinside;
         walk = walk->next;

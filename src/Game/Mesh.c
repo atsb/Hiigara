@@ -38,7 +38,6 @@
 #include "CRC32.h"
 #include "Hash.h"
 #include "prim3d.h"
-#include "Transformer.h"
 
 #ifdef _MSC_VER
 #define strcasecmp _stricmp
@@ -53,6 +52,10 @@
     if (g_SpecHack)\
     {\
         meshSpecObjectRender(O, M, C);\
+    }\
+    else if (usingShader && rndLightingEnabled && !g_WireframeHack)\
+    {\
+        meshObjectRenderLit(O, M, C);\
     }\
     else\
     {\
@@ -69,13 +72,15 @@ sdword visibleDirection = 0;
 sdword visibleWhich = 0;
 sdword visibleSegment = 0;
 real32 visibleUV[3][2];
-bool g_SpecificPoly = FALSE;
+bool32 g_SpecificPoly = FALSE;
 
 void meshSpecObjectRender(polygonobject *object, materialentry *materials, sdword iColorScheme);
 
-bool gSelfIllum;
+bool32 gSelfIllum;
 
-bool bFade = FALSE;
+bool32 usingShader = TRUE;
+
+bool32 bFade = FALSE;
 real32 meshFadeAlpha = 1.0f;
 
 bool8 g_NoMatSwitch = FALSE;
@@ -83,8 +88,8 @@ bool8 g_ReplaceHack = FALSE;
 bool8 g_WireframeHack = FALSE;
 bool8 g_SpecHack = FALSE;
 bool8 g_HiddenRemoval = TRUE;
-bool  g_Points = FALSE;
-bool  g_Output = FALSE;
+bool32  g_Points = FALSE;
+bool32  g_Output = FALSE;
 
 static sdword specIndex;
 static ubyte specColour[4];
@@ -111,11 +116,11 @@ trcolorinfo meshRace2Colors = {colRGB(17, 17, 145), colRGB(209, 28, 139)};
 void (*meshCurrentMaterial)(materialentry *material, sdword iColorScheme) = meshCurrentMaterialDefault;
 
 #if MESH_SURFACE_NAME_DEBUG
-bool gTestTexture = FALSE;
+bool32 gTestTexture = FALSE;
 #endif
 
 #if MESH_MORPH_DEBUG
-bool meshMorphDebug = FALSE;
+bool32 meshMorphDebug = FALSE;
 struct
 {
     color from, to;
@@ -260,7 +265,7 @@ StaticInfo *meshNameToStaticInfo(char *fileName)
         return(NULL);
     }
     type = StrToShipType(typeString);
-#ifdef _X86_64
+#ifdef HW_PTR_64
     if (type == 0xffffffffffffffff)
 #else
     if (type == 0xffffffff)
@@ -320,7 +325,7 @@ trhandle * meshTextureRegisterAllPlayers(char *fullName, void *meshReference)
             dbgAssertOrIgnore(index < MAX_MULTIPLAYER_PLAYERS);
             handleList[index] = TR_Invalid;
 
-            if (utyShipsAlwaysUseOwnerColors || ((ShipStaticInfo *)info)->teamColor[index])
+            if (utyShipsAlwaysUseOwnerColors || ((ShipStaticInfo *)info)->shipOrDerelict.teamColor[index])
             {                                               //if this player can build this ship
                 handleList[index] = trTextureRegister(fullName, //register in this players's colors
                         &teColorSchemes[index].textureColor, meshReference);
@@ -376,7 +381,7 @@ void meshTextureNameToPath(char *out, char *mesh, char *tex)
     for (i = 0; (out[i] = toupper(out[i])); i++) { }
 }
 
-bool meshStringContainsPeriod(char* s)
+bool32 meshStringContainsPeriod(char* s)
 {
     sdword i;
 
@@ -428,7 +433,7 @@ void meshPagedName(char* outFileName, char* inFileName)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool meshPagedVersionExists(char* fileName)
+bool32 meshPagedVersionExists(char* fileName)
 {
     char pagedName[1024];
 
@@ -605,6 +610,225 @@ void meshFixupPacoUV(meshdata* mesh, sdword on)
     }
 }
 
+
+#ifdef HW_PTR_64
+sdword meshLoadAndConvertTo64Bit(char *fileName, void** loadAddress)
+{
+    int i;
+
+    int loopvar;
+    int loopcount;
+
+    GeoFileHeader_disk *oldHeader = NULL;
+    GeoFileHeader *newHeader = NULL;
+
+    int lenDiff;
+    memsize offset=0;
+    memsize loopsize=0;
+
+    ubyte *oldptr = NULL;
+    ubyte *newptr = NULL;
+    ubyte *oldbase = NULL;
+    ubyte *newbase = NULL;
+
+    struct polygonobject_disk * oldpolobj = NULL;
+    struct polygonobject * newpolobj = NULL;
+
+    struct tagmaterialentry_disk *oldmaterial = NULL;
+    struct tagmaterialentry *newmaterial = NULL;
+    struct tagmaterialentry *newmaterialbase = NULL;
+
+    int oldLength;
+    int newLength;
+    int numPolygons;
+
+    lenDiff = sizeof(GeoFileHeader) - sizeof(GeoFileHeader_disk);
+
+    //oldbase = fileloadalloc(oldFile, &oldLength, 0);
+    oldLength = fileLoadAlloc(fileName, (void **)&oldbase, NonVolatile);
+    oldHeader = oldptr = oldbase;
+
+    newLength = 3*oldLength;
+
+    //newbase = malloc(3*oldLength);
+    newbase = memAlloc(3* oldLength, "mesh 64bit conversion", 0); 
+
+    newHeader = newbase;
+    newptr =  (void*) newbase;
+
+    memset (newbase, 0 ,3*oldLength);
+  
+    strcpy(newHeader->identifier,oldHeader->identifier);
+    newHeader->version = oldHeader->version;
+    if (oldHeader->pName !=0){
+//      newHeader->pName = (char *)(((Uint64)oldHeader->pName) +offset);
+//      strcpy(newHeader + offset,oldHeader + (Uint64)oldHeader->pName);
+//      offset += strlen(oldHeader + (Uint64)oldHeader->pName);
+    }
+    newHeader->__obsolete = oldHeader->fileSize;
+    newHeader->localSize = oldHeader->localSize;
+    newHeader->nPublicMaterials = oldHeader->nPublicMaterials;
+    newHeader->nLocalMaterials = oldHeader->nLocalMaterials;
+//    newHeader->oPublicMaterial = oldHeader->oPublicMaterial;
+//    newHeader->oLocalMaterial = oldHeader->oLocalMaterial;
+    newHeader->nPolygonObjects = oldHeader->nPolygonObjects;
+    
+    memcpy (newHeader->reserved, oldHeader->reserved, 24); 
+
+// fixup polygonobject
+
+    numPolygons = oldHeader->nPolygonObjects;
+
+    oldpolobj = (struct polygonobject_disk *) (((ubyte *) sizeof(GeoFileHeader_disk)) + (Uint64)oldptr);
+
+    newpolobj = (struct polygonobject *) (newbase + sizeof(GeoFileHeader));
+    newptr += sizeof(GeoFileHeader);
+    offset += sizeof(GeoFileHeader);
+
+    for (i=0; i<numPolygons; i++){
+
+    //printf("polyobj[%d]-> %d@%x %d@%x %d@%x\n",i, oldpolobj[i].nVertices,oldpolobj[i].pVertexList,
+    //    oldpolobj[i].nFaceNormals,oldpolobj[i].pNormalList,
+    //    oldpolobj[i].nPolygons,oldpolobj[i].pPolygonList);
+    
+
+        newpolobj[i].flags = oldpolobj[i].flags;
+        newpolobj[i].iObject = oldpolobj[i].iObject;
+        newpolobj[i].nameCRC = oldpolobj[i].nameCRC;
+        newpolobj[i].nVertices = oldpolobj[i].nVertices;
+        newpolobj[i].nFaceNormals = oldpolobj[i].nFaceNormals;
+        newpolobj[i].nVertexNormals = oldpolobj[i].nVertexNormals;
+        newpolobj[i].nPolygons = oldpolobj[i].nPolygons;
+        newpolobj[i].localMatrix = oldpolobj[i].localMatrix;
+
+        if (oldpolobj[i].pDaughter != 0) {
+            newpolobj[i].pDaughter = ( oldpolobj[i].pDaughter - sizeof(GeoFileHeader_disk)) /
+                 sizeof(struct polygonobject_disk) * sizeof(struct polygonobject) + sizeof(GeoFileHeader);
+        }
+        if (oldpolobj[i].pMother != 0) {
+            newpolobj[i].pMother = ( oldpolobj[i].pMother - sizeof(GeoFileHeader_disk)) /
+                 sizeof(struct polygonobject_disk) * sizeof(struct polygonobject) + sizeof(GeoFileHeader);
+        }
+        if (oldpolobj[i].pSister != 0) {
+            newpolobj[i].pSister = ( oldpolobj[i].pSister - sizeof(GeoFileHeader_disk)) /
+                 sizeof(struct polygonobject_disk) * sizeof(struct polygonobject) + sizeof(GeoFileHeader);
+        }
+
+        newptr += sizeof(struct polygonobject);
+        offset += sizeof(struct polygonobject);
+
+    }
+
+    newHeader->oPublicMaterial = offset;
+    newHeader->oLocalMaterial = offset;
+
+
+    loopcount = oldHeader->nPublicMaterials + oldHeader->nLocalMaterials;
+    
+    oldmaterial = (struct tagmaterialentry_disk *) ((Uint64)oldbase + oldHeader->oPublicMaterial);
+
+
+    newmaterialbase = (struct tagmaterialentry *) newptr;
+
+    newmaterial = newmaterialbase;
+
+    loopcount = oldHeader->nPublicMaterials + oldHeader->nLocalMaterials;
+
+    for (loopvar=0; loopvar < loopcount; loopvar++) {
+        if (oldmaterial->pName != 0){
+            //printf("oldmaterial->pName = %x \n",oldmaterial->pName);
+        }
+        newmaterial->ambient = oldmaterial->ambient;    
+        newmaterial->diffuse = oldmaterial->diffuse;    
+        newmaterial->specular = oldmaterial->specular;    
+        newmaterial->kAlpha = oldmaterial->kAlpha;    
+        if (oldmaterial->texture != 0){
+            //printf("oldmaterial->texture = %x \n",oldmaterial->texture);
+        }
+        newmaterial->flags = oldmaterial->flags;    
+        newmaterial->nFullAmbient = oldmaterial->nFullAmbient;    
+        newmaterial->bTexturesRegistered = oldmaterial->bTexturesRegistered;    
+        if (oldmaterial->textureNameSave != 0xabababab){
+            //printf("oldmaterial->textureNameSave = %x \n",oldmaterial->textureNameSave);
+        }
+
+        newmaterial++;
+        oldmaterial++;
+        offset += sizeof(struct tagmaterialentry);
+
+
+    }
+
+    newptr = (void*)newmaterial;
+
+//fixups
+
+    newpolobj->pPolygonList = (polyentry*)(Uint64)offset;
+    
+
+    for (i=0; i < numPolygons; i++) {
+    
+        loopsize= oldpolobj[i].nPolygons * sizeof(struct tagpolygon);
+        memcpy(newptr, oldbase + oldpolobj[i].pPolygonList, loopsize);
+        newpolobj[i].pPolygonList = (polyentry *)offset;        
+        newptr += loopsize;
+        offset += loopsize;  
+
+        loopsize= oldpolobj[i].nVertices * sizeof(struct tagvertex);
+        memcpy(newptr, oldbase + oldpolobj[i].pVertexList, loopsize);
+        newpolobj[i].pVertexList = (vertexentry*)offset;        
+        newptr += loopsize;
+        offset += loopsize;  
+        
+        loopsize= (oldpolobj[i].nFaceNormals + oldpolobj[i].nVertexNormals) * sizeof(struct tagnormal);
+        memcpy(newptr, oldbase + oldpolobj[i].pNormalList, loopsize);
+        newpolobj[i].pNormalList = (normalentry *)offset;        
+        newptr += loopsize;
+        offset += loopsize;  
+    }
+        
+    for (i=0; i < numPolygons; i++) {
+        if (oldpolobj[i].pName != 0) {
+            strcpy(newptr, oldbase + oldpolobj[i].pName);
+            loopsize = strlen(oldbase + oldpolobj[i].pName) + 1;
+            newpolobj[i].pName = offset;
+
+            newptr += loopsize;
+            offset += loopsize;
+        }
+    }
+
+
+    oldmaterial = (struct tagmaterialentry_disk *) ((Uint64)oldbase + oldHeader->oPublicMaterial);
+    newmaterial = newmaterialbase;
+
+    loopcount = oldHeader->nPublicMaterials + oldHeader->nLocalMaterials;
+
+    for (loopvar=0; loopvar < loopcount; loopvar++) {
+        if (oldmaterial->texture != 0){
+            //printf("oldmaterial->texture = %x - %s \n",oldmaterial->texture, oldbase + oldmaterial->texture);
+            strcpy(newptr, oldbase + oldmaterial->texture);
+            loopsize=strlen(oldbase + oldmaterial->texture) + 1;
+            newmaterial->texture = offset; 
+        }
+
+        newmaterial++;
+        oldmaterial++;
+        newptr += loopsize;
+        offset += loopsize;  
+
+    }
+
+    newHeader->__obsolete = offset - sizeof (struct tagGeoFileHeader_disk);
+    
+    memFree(oldbase);
+
+    *loadAddress = newbase;
+    return offset;
+}
+#endif
+
+
 /*-----------------------------------------------------------------------------
     Name        : meshLoad
     Description : Loads in a mesh file.
@@ -615,7 +839,6 @@ void meshFixupPacoUV(meshdata* mesh, sdword on)
 meshdata *meshLoad(char *inFileName)
 {
     GeoFileHeader header;
-    filehandle file;
     meshdata *mesh;
     sdword index;
     memsize offset;
@@ -623,6 +846,7 @@ meshdata *meshLoad(char *inFileName)
     char fullName[FL_Path];
     sdword fileLength;
     trhandle *handles;
+    ubyte *loadAddress;
 
 #if FIX_ENDIAN
     sdword i;
@@ -635,15 +859,13 @@ meshdata *meshLoad(char *inFileName)
 	int polysDoneCount = 0;
 #endif
 
-    bool allowPacking;
-    bool newFormat;
+    bool32 allowPacking;
+    bool32 newFormat;
 
     char  pagedName[1024];
     char* fileName;
 
     allowPacking = mainAllowPacking;
-
-
 
     if (allowPacking && meshPagedVersionExists(inFileName))
     {
@@ -655,17 +877,13 @@ meshdata *meshLoad(char *inFileName)
         fileName = inFileName;
     }
 
-#ifdef _X86_64
-    char newFileName[80];
-    sprintf(newFileName, "%s.64",fileName);
-    fileName = newFileName;
+#ifdef HW_PTR_64
+    fileLength = meshLoadAndConvertTo64Bit(fileName, (void **)&loadAddress);
+#else
+    fileLength = fileLoadAlloc(fileName, (void **)&loadAddress, NonVolatile);     //load in the file
 #endif
-
-
-    fileLength = fileSizeGet(fileName, 0);
-
-    file = fileOpen(fileName, 0);                           //open file
-    fileBlockRead(file, &header, sizeof(GeoFileHeader));    //read in header
+    
+    memcpy(&header, loadAddress, sizeof(GeoFileHeader));
 
 #if FIX_ENDIAN
 	header.version          = FIX_ENDIAN_INT_32( header.version );
@@ -732,8 +950,9 @@ meshdata *meshLoad(char *inFileName)
 #if MESH_RETAIN_FILENAMES
     mesh->fileName = memStringDupe(fileName);
 #endif
-    fileBlockRead(file, &mesh->object[0], fileLength - sizeof(header));
-    fileClose(file);                                        //close the file
+    
+    memcpy(&mesh->object[0], loadAddress + sizeof(GeoFileHeader), fileLength - sizeof(header));
+    memFree(loadAddress);
 
     mesh->name = header.pName + offset;                     //set name pointer
     //fix up the polgon objects
@@ -912,7 +1131,7 @@ meshdata *meshLoad(char *inFileName)
         mesh->localMaterial[index].bTexturesRegistered = FALSE;
         if (mesh->localMaterial[index].texture != 0)
         {                                                   //if there is a texture
-            mesh->localMaterial[index].texture = (trhandle)(offset + (char *)(mesh->localMaterial[index].texture));//fix up texture name pointer
+            mesh->localMaterial[index].texture = (trhandle *)(offset + (char *)(mesh->localMaterial[index].texture));//fix up texture name pointer
             mesh->localMaterial[index].textureNameSave = (char *)mesh->localMaterial[index].texture;
             meshTextureNameToPath(fullName, fileName, (char *)mesh->localMaterial[index].texture);
             handles = meshTextureRegisterAllPlayers(fullName, mesh);
@@ -1028,8 +1247,8 @@ void meshRecolorize(meshdata *mesh)
     for (index = 0; index < mesh->nLocalMaterials + mesh->nPublicMaterials; index++)
     {                                                       //for all materials in mesh
         //3 states of this member:TR_Invalid, pointer to list of texture handles or 0 (no texture)
-        if (mesh->localMaterial[index].texture != TR_Invalid && mesh->localMaterial[index].texture != 0)
-        {                                                   //if textured material
+        if (mesh->localMaterial[index].texture != (trhandle*)TR_Invalid &&
+            mesh->localMaterial[index].texture != 0) { // if textured material
             if (!mesh->localMaterial[index].bTexturesRegistered)
             {                                               //if textures were never registered properly
                 meshTextureNameToPath(fullName, mesh->fileName, (char *)mesh->localMaterial[index].texture);
@@ -1052,7 +1271,7 @@ void meshRecolorize(meshdata *mesh)
                     {                                       //if this texture allocated
     				    for (k = 0; k < MAX_MULTIPLAYER_PLAYERS; k++)
     					{
-                            if (((ShipStaticInfo *)info)->teamColor[k])
+                            if (((ShipStaticInfo *)info)->shipOrDerelict.teamColor[k])
                             {                               //if this team color will be loaded
                                 if (k != j && trColorsEqual(&teColorSchemes[k].textureColor, trIndex(handles[j])) == trPaletteIndex(handles[j]))
                                 {                           //if this handle's color is in some other team's desired color
@@ -1084,7 +1303,7 @@ void meshRecolorize(meshdata *mesh)
                 //third pass: removals of unused color schemes
                 for (j = 0; j < MAX_MULTIPLAYER_PLAYERS; j++)
                 {                                           //for all players
-                    if (!((ShipStaticInfo *)info)->teamColor[j])
+                    if (!((ShipStaticInfo *)info)->shipOrDerelict.teamColor[j])
                     {                                       //if this player does not need this mesh
                         if (handles[j] != TR_Invalid)
                         {                                   //this texture no longer needed
@@ -1098,7 +1317,7 @@ doneDeletingAllOldTextures:
                 //fourth pass: additions and updates of color schemes
                 for (j = 0; j < MAX_MULTIPLAYER_PLAYERS; j++)
                 {                                           //for all players
-                    if (((ShipStaticInfo *)info)->teamColor[j])
+                    if (((ShipStaticInfo *)info)->shipOrDerelict.teamColor[j])
                     {                                       //if this player needs this mesh
                         if (handles[j] != TR_Invalid)
                         {                                   //if texture was loaded properly before
@@ -1172,15 +1391,15 @@ void meshFree(meshdata *mesh)
             {                                               //for each player
                 if (((trhandle *)mesh->localMaterial[index].texture)[j] != TR_Invalid)
                 {                                           //if this player was this race
-#ifdef _X86_64
+#ifdef HW_PTR_64
                     if (((trhandle *)mesh->localMaterial[index].texture)[j] != 0xffffffffffffffff) // Check for -1
                     {
                         if (((trhandle *)mesh->localMaterial[index].texture)[j] < TR_RegistrySize ) {
 #endif
-
+                
                     trTextureUnregister(((trhandle *)mesh->localMaterial[index].texture)[j]);
 
-#ifdef _X86_64
+#ifdef HW_PTR_64
                         }
                     }
 #endif
@@ -1216,13 +1435,13 @@ void meshCurrentMaterialDefault(materialentry *material, sdword iColorScheme)
     {                                                       //if 2-sided material
         face = GL_FRONT_AND_BACK;
         rndBackFaceCullEnable(FALSE);                       //disable culling
-        glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE);    //2-sided lightmodel
+        if (!usingShader) glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE);    //2-sided lightmodel
     }
     else
     {
         face = GL_FRONT_AND_BACK;
         rndBackFaceCullEnable(TRUE);                        //enable culling
-        glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE);   //1-sided lightmodel
+        if (!usingShader) glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE);   //1-sided lightmodel
     }
 
     gSelfIllum = FALSE;
@@ -1255,7 +1474,14 @@ void meshCurrentMaterialDefault(materialentry *material, sdword iColorScheme)
         attribs[1] = (GLfloat)(colGreen(material->ambient)) / 255.0f;
         attribs[2] = (GLfloat)(colBlue(material->ambient)) / 255.0f;
         attribs[3] = 1.0f;
-        glMaterialfv(face, GL_AMBIENT, attribs);
+        if (usingShader)
+        {
+            shSetMaterial(attribs, NULL); //shader
+        }
+        else
+        {
+            glMaterialfv(face, GL_AMBIENT, attribs);
+        }
 
         attribs[0] = (GLfloat)(colRed(material->diffuse)) / 255.0f;
         attribs[1] = (GLfloat)(colGreen(material->diffuse)) / 255.0f;
@@ -1268,7 +1494,15 @@ void meshCurrentMaterialDefault(materialentry *material, sdword iColorScheme)
         {
             attribs[3] = 1.0f;
         }
-        glMaterialfv(face, GL_DIFFUSE, attribs);
+        
+        if (usingShader)
+        {
+            shSetMaterial(NULL, attribs); //shader
+        }
+        else
+        {
+            glMaterialfv(face, GL_DIFFUSE, attribs);
+        }
 
         attribs[0] = (GLfloat)(colRed(material->specular)) / 255.0f;
         attribs[1] = (GLfloat)(colGreen(material->specular)) / 255.0f;
@@ -1361,6 +1595,11 @@ void meshCurrentMaterialDefault(materialentry *material, sdword iColorScheme)
             glShadeModel(GL_FLAT);
         }
     }
+    
+    if (usingShader)
+    {
+        shUpdateLighting(); //shader
+    }
 }
 
 /*-----------------------------------------------------------------------------
@@ -1379,13 +1618,13 @@ void meshCurrentMaterialTex(materialentry *material, sdword iColorScheme)
     {                                                       //if 2-sided material
         face = GL_FRONT_AND_BACK;
         rndBackFaceCullEnable(FALSE);                       //disable culling
-        glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE);    //2-sided lightmodel
+        if (!usingShader) glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_TRUE);    //2-sided lightmodel
     }
     else
     {
         face = GL_FRONT_AND_BACK;
         rndBackFaceCullEnable(TRUE);                        //enable culling
-        glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE);   //1-sided lightmodel
+        if (!usingShader) glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE);   //1-sided lightmodel
     }
 
     if (bitTest(material->flags, MPM_Smooth) && enableSmoothing == TRUE)
@@ -1531,7 +1770,7 @@ void meshObjectPoints(polygonobject* object, materialentry* materials, sdword iC
     sdword iPoly;
     vertexentry* vertexList;
     polyentry* polygon;
-    bool lightOn, texOn;
+    bool32 lightOn, texOn;
 
     vertexList = object->pVertexList;
     polygon = object->pPolygonList;
@@ -1561,7 +1800,7 @@ void meshObjectPoints(polygonobject* object, materialentry* materials, sdword iC
     rndLightingEnable(lightOn);
     rndTextureEnable(texOn);
 }
-void meshObjectRender_original(polygonobject *object, materialentry *materials, sdword iColorScheme)
+void meshObjectRender(polygonobject *object, materialentry *materials, sdword iColorScheme)
 {
     sdword iPoly;
     vertexentry *vertexList;
@@ -1569,8 +1808,8 @@ void meshObjectRender_original(polygonobject *object, materialentry *materials, 
     normalentry *normal, *normalList;
     sdword currentMaterial = -1;
     GLenum mode = GL_SMOOTH;
-    sdword lightOn = FALSE;
-    bool enableBlend;
+    sdword lightOn;
+    bool32 enableBlend;
 
     glShadeModel(mode);
 
@@ -1578,6 +1817,9 @@ void meshObjectRender_original(polygonobject *object, materialentry *materials, 
 
     if (g_WireframeHack)
     {
+#ifndef HW_ENABLE_GLES
+        glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+#endif
         lightOn = rndLightingEnable(FALSE);
         glColor3ub(200,200,200);
         enableBlend = TRUE;
@@ -1599,7 +1841,7 @@ void meshObjectRender_original(polygonobject *object, materialentry *materials, 
     normalList = object->pNormalList;                       //get base of normal list
     polygon = object->pPolygonList;                         //get first polygon list entry
 
-    glBegin(g_WireframeHack ? GL_LINE_LOOP : GL_TRIANGLES);                                  //prepare to draw triangles
+    glBegin(GL_TRIANGLES);                                  //prepare to draw triangles
 
     for (iPoly = 0; iPoly < object->nPolygons; iPoly++)
     {
@@ -1617,7 +1859,7 @@ void meshObjectRender_original(polygonobject *object, materialentry *materials, 
             {
                 glEnable(GL_BLEND);
             }
-            glBegin(g_WireframeHack ? GL_LINE_LOOP : GL_TRIANGLES);                          //start new run
+            glBegin(GL_TRIANGLES);                          //start new run
 #if MESH_MATERIAL_STATS
             nMaterialChanges++;                             //record material stats
             iMaterialMax = max(currentMaterial, iMaterialMax);
@@ -1691,12 +1933,13 @@ void meshObjectRender_original(polygonobject *object, materialentry *materials, 
             case MPM_Flat:
                 dbgAssertOrIgnore(polygon->iFaceNormal != UWORD_Max);
                 normal = &normalList[polygon->iFaceNormal];
+                
                 glNormal3f(normal->x, normal->y, normal->z);
                 glVertex3fv((GLfloat*)&vertexList[polygon->iV0].x);
-
+                
                 glNormal3f(normal->x, normal->y, normal->z);
                 glVertex3fv((GLfloat*)&vertexList[polygon->iV1].x);
-
+                
                 glNormal3f(normal->x, normal->y, normal->z);
                 glVertex3fv((GLfloat*)&vertexList[polygon->iV2].x);
 
@@ -1789,7 +2032,7 @@ void meshObjectRender_original(polygonobject *object, materialentry *materials, 
     glEnd();                                            //done drawing these triangles
 
     glShadeModel(GL_SMOOTH);
-    glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE);
+    if (!usingShader) glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE);
 
     if (enableBlend)
     {
@@ -1798,6 +2041,9 @@ void meshObjectRender_original(polygonobject *object, materialentry *materials, 
 
     if (g_WireframeHack)
     {
+#ifndef HW_ENABLE_GLES
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+#endif
         rndLightingEnable(lightOn);
         if (enableBlend)
         {
@@ -1805,7 +2051,58 @@ void meshObjectRender_original(polygonobject *object, materialentry *materials, 
         }
     }
 }
-void meshObjectRender(polygonobject *object, materialentry *materials, sdword iColorScheme)
+
+
+void meshEnableVertexArrays(void* vlist, sdword first, sdword count)
+{
+    glVertexPointer(3, GL_FLOAT, 4*sizeof(GLfloat), vlist);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_NORMAL_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+#ifndef HW_ENABLE_GLES
+    glDisableClientState(GL_EDGE_FLAG_ARRAY);
+    glDisableClientState(GL_INDEX_ARRAY);
+#endif
+
+    /*
+    if (1)//glCapFeatureExists(GL_COMPILED_ARRAYS_EXT))
+    {
+        //glLockArraysEXT(first, count);
+        glLockArrays(first, count);
+    }
+    */
+}
+
+void meshDisableVertexArrays(void)
+{
+    glDisableClientState(GL_VERTEX_ARRAY);
+    /*
+    if (1)//glCapFeatureExists(GL_COMPILED_ARRAYS_EXT))
+    {
+        //glUnlockArraysEXT();
+        glUnlockArrays();
+    }
+    */
+}
+
+/*-----------------------------------------------------------------------------
+    Name        : meshObjectRenderLit
+    Description : this mesh renderer performs lighting operations itself as a
+                  workaround for buggy or slow GL impl's.
+                  uses ArrayElement for vertices, & will compiled arrays
+    Inputs      : ...
+    Outputs     :
+    Return      :
+    Assert      : lighting is enabled
+----------------------------------------------------------------------------*/
+#ifdef HW_ENABLE_GLES
+#define MESH_ARRAY_VERTEX(i) glVertex3fv(&vertexList[(i)].x)
+#else
+#define MESH_ARRAY_VERTEX(i) glArrayElement(i)
+#endif
+
+void meshObjectRenderLit(polygonobject *object, materialentry *materials, sdword iColorScheme)
 {
     sdword iPoly;
     vertexentry *vertexList;
@@ -1813,298 +2110,150 @@ void meshObjectRender(polygonobject *object, materialentry *materials, sdword iC
     normalentry *normal, *normalList;
     sdword currentMaterial = -1;
     GLenum mode = GL_SMOOTH;
-    sdword lightOn = FALSE;
-    bool enableBlend;
 
     glShadeModel(mode);
 
-    enableBlend = bFade;
-
-    if (g_WireframeHack)
-    {
-        lightOn = rndLightingEnable(FALSE);
-        glColor3ub(200,200,200);
-        enableBlend = TRUE;
-        if (enableBlend)
-        {
-            glEnable(GL_LINE_SMOOTH);
-            glEnable(GL_BLEND);
-            rndAdditiveBlends(FALSE);
-        }
-        if (!g_HiddenRemoval)
-        {
-            glDisable(GL_CULL_FACE);
-        }
-    }
-
-    alodIncPolys(object->nPolygons);
+    rndLightingEnable(FALSE);
 
     vertexList = object->pVertexList;                       //get base of vertex list
+
     normalList = object->pNormalList;                       //get base of normal list
     polygon = object->pPolygonList;                         //get first polygon list entry
 
+    alodIncPolys(object->nPolygons);
 
-    static GLfloat vertex_buffer[4096];
-    static GLfloat texcoord_buffer[4096];
-    //static GLfloat color_buffer[4096];
-    static GLfloat normal_buffer[4096];
-    static unsigned int vertex_count;
-    static GLenum gl_mode;
+    meshEnableVertexArrays((void*)vertexList, 0, object->nVertices);
 
-    //glBegin(g_WireframeHack ? GL_LINE_LOOP : GL_TRIANGLES);                                  //prepare to draw triangles
-    gl_mode = g_WireframeHack ? GL_LINE_LOOP : GL_TRIANGLES;
+    glBegin(GL_TRIANGLES);                                  //prepare to draw triangles
 
-    vertex_count = 0;
-    //for (iPoly = 0; iPoly < object->nPolygons; iPoly++)
-    iPoly = 0;
-    while (iPoly < object->nPolygons)
+    for (iPoly = 0; iPoly < object->nPolygons; iPoly++)
     {
-      if (polygon->iMaterial == currentMaterial) {
+#if MESH_ANAL_CHECKING                                      //validate vertex indices
+        dbgAssertOrIgnore(polygon->iV0 < object->nVertices);
+        dbgAssertOrIgnore(polygon->iV1 < object->nVertices);
+        dbgAssertOrIgnore(polygon->iV2 < object->nVertices);
+#endif
+        if (polygon->iMaterial != currentMaterial)
+        {                                                   //if a new material
+            glEnd();                                        //end current polygon run
+            currentMaterial = polygon->iMaterial;           //remember current material
+            meshCurrentMaterial(&materials[currentMaterial], iColorScheme);//set new material
+            if (bFade)
+            {
+                glEnable(GL_BLEND);
+            }
+            glBegin(GL_TRIANGLES);                          //start new run
+#if MESH_MATERIAL_STATS
+            nMaterialChanges++;                             //record material stats
+            iMaterialMax = max(currentMaterial, iMaterialMax);
+#endif //MESH_MATERIAL_STATS
+        }
 
         switch (meshPolyMode)
         {
             case MPM_Flat:
+                dbgAssertOrIgnore(polygon->iFaceNormal != UWORD_Max);
                 normal = &normalList[polygon->iFaceNormal];
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV0].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV0].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV0].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV0].z;
-                vertex_count += 1;
+                meshColour(normal); //shader
 
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV1].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV1].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV1].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV1].z;
-                vertex_count += 1;
-
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV2].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV2].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV2].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV2].z;
-                vertex_count += 1;
-
+                MESH_ARRAY_VERTEX(polygon->iV0);
+                MESH_ARRAY_VERTEX(polygon->iV1);
+                MESH_ARRAY_VERTEX(polygon->iV2);
+#if RND_POLY_STATS
+                rndNumberPolys++;
+#endif //RND_POLY_STATS
                 break;
-
             case MPM_Texture:
+                dbgAssertOrIgnore(polygon->iFaceNormal != UWORD_Max);
                 normal = &normalList[polygon->iFaceNormal];
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glTexCoord2f(polygon->s0, polygon->t0);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV0].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                texcoord_buffer[vertex_count*2 + 0] = polygon->s0;
-                texcoord_buffer[vertex_count*2 + 1] = polygon->t0;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV0].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV0].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV0].z;
-                vertex_count += 1;
+                meshColour(normal); //shader
 
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glTexCoord2f(polygon->s1, polygon->t1);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV1].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                texcoord_buffer[vertex_count*2 + 0] = polygon->s1;
-                texcoord_buffer[vertex_count*2 + 1] = polygon->t1;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV1].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV1].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV1].z;
-                vertex_count += 1;
+                glTexCoord2f(polygon->s0, polygon->t0);
+                MESH_ARRAY_VERTEX(polygon->iV0);
 
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glTexCoord2f(polygon->s2, polygon->t2);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV2].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                texcoord_buffer[vertex_count*2 + 0] = polygon->s2;
-                texcoord_buffer[vertex_count*2 + 1] = polygon->t2;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV2].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV2].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV2].z;
-                vertex_count += 1;
+                glTexCoord2f(polygon->s1, polygon->t1);
+                MESH_ARRAY_VERTEX(polygon->iV1);
 
+                glTexCoord2f(polygon->s2, polygon->t2);
+                MESH_ARRAY_VERTEX(polygon->iV2);
+#if RND_POLY_STATS
+                rndNumberPolys++;
+                rndNumberTextured++;
+#endif //RND_POLY_STATS
                 break;
-
             case MPM_Smooth:
-
+                dbgAssertOrIgnore(vertexList[polygon->iV0].iVertexNormal != UWORD_Max);
                 normal = &normalList[vertexList[polygon->iV0].iVertexNormal];
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV0].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV0].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV0].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV0].z;
-                vertex_count += 1;
+                meshColour(normal); //shader
+                MESH_ARRAY_VERTEX(polygon->iV0);
 
+                dbgAssertOrIgnore(vertexList[polygon->iV1].iVertexNormal != UWORD_Max);
                 normal = &normalList[vertexList[polygon->iV1].iVertexNormal];
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV1].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV1].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV1].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV1].z;
-                vertex_count += 1;
+                meshColour(normal); //shader
+                MESH_ARRAY_VERTEX(polygon->iV1);
 
+                dbgAssertOrIgnore(vertexList[polygon->iV2].iVertexNormal != UWORD_Max);
                 normal = &normalList[vertexList[polygon->iV2].iVertexNormal];
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV2].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV2].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV2].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV2].z;
-                vertex_count += 1;
-
+                meshColour(normal); //shader
+                MESH_ARRAY_VERTEX(polygon->iV2);
+#if RND_POLY_STATS
+                rndNumberPolys++;
+                rndNumberSmoothed++;
+#endif //RND_POLY_STATS
                 break;
-
             case MPM_SmoothTexture:
-
+                dbgAssertOrIgnore(vertexList[polygon->iV0].iVertexNormal != UWORD_Max);
                 normal = &normalList[vertexList[polygon->iV0].iVertexNormal];
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glTexCoord2f(polygon->s0, polygon->t0);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV0].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                texcoord_buffer[vertex_count*2 + 0] = polygon->s0;
-                texcoord_buffer[vertex_count*2 + 1] = polygon->t0;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV0].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV0].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV0].z;
-                vertex_count += 1;
+                meshColour(normal); //shader
+                glTexCoord2f(polygon->s0, polygon->t0);
+                MESH_ARRAY_VERTEX(polygon->iV0);
 
-
+                dbgAssertOrIgnore(vertexList[polygon->iV1].iVertexNormal != UWORD_Max);
                 normal = &normalList[vertexList[polygon->iV1].iVertexNormal];
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glTexCoord2f(polygon->s1, polygon->t1);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV1].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                texcoord_buffer[vertex_count*2 + 0] = polygon->s1;
-                texcoord_buffer[vertex_count*2 + 1] = polygon->t1;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV1].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV1].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV1].z;
-                vertex_count += 1;
+                meshColour(normal); //shader
+                glTexCoord2f(polygon->s1, polygon->t1);
+                MESH_ARRAY_VERTEX(polygon->iV1);
 
-
+                dbgAssertOrIgnore(vertexList[polygon->iV2].iVertexNormal != UWORD_Max);
                 normal = &normalList[vertexList[polygon->iV2].iVertexNormal];
-                //glNormal3f(normal->x, normal->y, normal->z);
-                //glTexCoord2f(polygon->s2, polygon->t2);
-                //glVertex3fv((GLfloat*)&vertexList[polygon->iV2].x);
-                normal_buffer[vertex_count*3 + 0] = normal->x;
-                normal_buffer[vertex_count*3 + 1] = normal->y;
-                normal_buffer[vertex_count*3 + 2] = normal->z;
-                texcoord_buffer[vertex_count*2 + 0] = polygon->s2;
-                texcoord_buffer[vertex_count*2 + 1] = polygon->t2;
-                vertex_buffer[vertex_count*3 + 0] = vertexList[polygon->iV2].x;
-                vertex_buffer[vertex_count*3 + 1] = vertexList[polygon->iV2].y;
-                vertex_buffer[vertex_count*3 + 2] = vertexList[polygon->iV2].z;
-                vertex_count += 1;
-
-
+                meshColour(normal); //shader
+                glTexCoord2f(polygon->s2, polygon->t2);
+                MESH_ARRAY_VERTEX(polygon->iV2);
+#if MESH_SURFACE_NAME_DEBUG
+                if (gTestTexture)
+                {
+                    dbgMessagef("\n(%4.2f, %4.2f, %4.2f) => (%4.2f, %4.2f)", vertexList[polygon->iV0].x, vertexList[polygon->iV0].y, vertexList[polygon->iV0].z, polygon->s0, polygon->t0);
+                    dbgMessagef("\n(%4.2f, %4.2f, %4.2f) => (%4.2f, %4.2f)", vertexList[polygon->iV1].x, vertexList[polygon->iV1].y, vertexList[polygon->iV1].z, polygon->s1, polygon->t1);
+                    dbgMessagef("\n(%4.2f, %4.2f, %4.2f) => (%4.2f, %4.2f)", vertexList[polygon->iV2].x, vertexList[polygon->iV2].y, vertexList[polygon->iV2].z, polygon->s2, polygon->t2);
+                }
+#endif
+#if RND_POLY_STATS
+                rndNumberPolys++;
+                rndNumberTextured++;
+                rndNumberSmoothed++;
+#endif //RND_POLY_STATS
                 break;
             default:
+#if MESH_ERROR_CHECKING
+                dbgFatalf(DBG_Loc, "meshRender: invalid meshPolyMode: 0x%x", meshPolyMode);
+#endif
                 break;
         }
         polygon++;
-        iPoly++;
-      }
-
-        if ((polygon->iMaterial != currentMaterial) || (iPoly >= object->nPolygons))
-        {                                                   //if a new material
-            //glEnd();                                        //end current polygon run
-            if (vertex_count > 0) {
-              switch (meshPolyMode)
-              {
-                  case MPM_Flat:
-                  case MPM_Smooth:
-                    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-
-                    glEnableClientState(GL_VERTEX_ARRAY);
-                    glVertexPointer(3, GL_FLOAT, 0, vertex_buffer);
-
-                    glEnableClientState(GL_NORMAL_ARRAY);
-                    glNormalPointer(GL_FLOAT, 0, normal_buffer);
-
-
-                    break;
-                  case MPM_Texture:
-                  case MPM_SmoothTexture:
-                    glEnableClientState(GL_VERTEX_ARRAY);
-                    glVertexPointer(3, GL_FLOAT, 0, vertex_buffer);
-
-                    glEnableClientState(GL_NORMAL_ARRAY);
-                    glNormalPointer(GL_FLOAT, 0, normal_buffer);
-
-                    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-                    glTexCoordPointer(2, GL_FLOAT, 0, texcoord_buffer);
-
-                    break;
-                  default:
-                    break;
-              }
-              glDrawArrays(gl_mode, 0, vertex_count);
-
-              vertex_count = 0;
-            }
-
-            if (iPoly < object->nPolygons) {
-              currentMaterial = polygon->iMaterial;           //remember current material
-              meshCurrentMaterial(&materials[currentMaterial], iColorScheme);//set new material
-            }
-            if (enableBlend)
-            {
-                glEnable(GL_BLEND);
-            }
-            //glBegin(g_WireframeHack ? GL_LINE_LOOP : GL_TRIANGLES);                          //start new run
-        }
-
-
     }
-    //glEnd();                                            //done drawing these triangles
+    glEnd();                                            //done drawing these triangles
 
-    glDisableClientState(GL_VERTEX_ARRAY);
-    glDisableClientState(GL_NORMAL_ARRAY);
-    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    meshDisableVertexArrays();
 
     glShadeModel(GL_SMOOTH);
-    glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE);
+    if (!usingShader) glLightModelf(GL_LIGHT_MODEL_TWO_SIDE, GL_FALSE);
 
-    if (enableBlend)
+    if (bFade)
     {
         glDisable(GL_BLEND);
     }
 
-    if (g_WireframeHack)
-    {
-        rndLightingEnable(lightOn);
-        if (enableBlend)
-        {
-            glDisable(GL_LINE_SMOOTH);
-        }
-    }
+    rndLightingEnable(TRUE); //shader
 }
 
 /*-----------------------------------------------------------------------------
@@ -2330,7 +2479,7 @@ void meshMorphedObjectRender(
     color  morphLineColor1, morphLineColor2;
     GLboolean texEnabled, lightEnabled, blendEnabled;
 #endif
-    bool lightOn = FALSE;
+    bool32 lightOn = FALSE;
     real32 modelview[16], modelviewInv[16];
 
     dbgAssertOrIgnore(object1->nVertices == object2->nVertices);
@@ -2434,15 +2583,19 @@ void meshMorphedObjectRender(
                 primLine3((vector *)&vertexList2[polygon->iV2], (vector *)&vertexList2[polygon->iV0], morphLineColor1);
             }
             //draw the connecting lines
+#ifndef HW_ENABLE_GLES
             glEnable(GL_LINE_STIPPLE);
             glLineStipple(1, 0x5a5a);
+#endif
             if (!keyIsHit(THREEKEY))
             {
                 primLine3((vector *)&vertexList1[polygon->iV0], (vector *)&vertexList2[polygon->iV0], colWhite);
                 primLine3((vector *)&vertexList1[polygon->iV1], (vector *)&vertexList2[polygon->iV1], colWhite);
                 primLine3((vector *)&vertexList1[polygon->iV2], (vector *)&vertexList2[polygon->iV2], colWhite);
             }
+#ifndef HW_ENABLE_GLES
             glDisable(GL_LINE_STIPPLE);
+#endif
             if (!keyIsHit(FOURKEY))
             {
                 primLine3(&vert0, &vert1, colRGB(128, 128, 128));
@@ -2499,15 +2652,14 @@ void meshMorphedObjectRender(
 
                 meshLerpNormal(&normal, &normalList1[polygon->iFaceNormal], &normalList2[polygon->iFaceNormal], frac);
                 if (g_SpecHack) meshMorphedSpecColour(&normal, modelview, modelviewInv);
-
                 glNormal3f(normal.x, normal.y, normal.z);
                 glTexCoord2f(uvPolygon->s0, uvPolygon->t0);
                 glVertex3fv((GLfloat*)&vert0);
-
+                
                 glNormal3f(normal.x, normal.y, normal.z);
                 glTexCoord2f(uvPolygon->s1, uvPolygon->t1);
                 glVertex3fv((GLfloat*)&vert1);
-
+                
                 glNormal3f(normal.x, normal.y, normal.z);
                 glTexCoord2f(uvPolygon->s2, uvPolygon->t2);
                 glVertex3fv((GLfloat*)&vert2);
@@ -2843,7 +2995,7 @@ mhbinding *meshConcatByUserData(hmatrix *dest, hmatrix *destNC, mhbinding *bindi
     Outputs     : dest - where to store the concatenated matrix.
     Return      : TRUE if found, FALSE otherwise
 ----------------------------------------------------------------------------*/
-bool meshFindHierarchyMatrixByUserData(hmatrix *dest, hmatrix *destNC, mhbinding *binding, void *userData)
+bool32 meshFindHierarchyMatrixByUserData(hmatrix *dest, hmatrix *destNC, mhbinding *binding, void *userData)
 {
     polygonobject *object;
 
@@ -2970,7 +3122,7 @@ mhbinding *meshBindingFindByName(mhbinding *startBinding, mhbinding *list, meshd
     Outputs     :
     Return      : TRUE means to stop walking the list
 ----------------------------------------------------------------------------*/
-bool meshHierarchyWalkR(meshdata *mesh, polygonobject *object, meshcallback preCallback, meshcallback postCallback)
+bool32 meshHierarchyWalkR(meshdata *mesh, polygonobject *object, meshcallback preCallback, meshcallback postCallback)
 {
     polygonobject *daughter;
 

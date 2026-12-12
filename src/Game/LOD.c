@@ -1,3 +1,4 @@
+#include "graphics.h"
 /*=============================================================================
     Name    : LOD.c
     Purpose : Service functions for level-of-detail
@@ -10,7 +11,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include <limits.h>
 
 #include "StatScript.h"
 #include "Memory.h"
@@ -269,8 +269,11 @@ sdword lodDrawingMode = FALSE;
 lod *lodLevelGet(void *spaceObj, vector *camera, vector *ship)
 {
     real32 distance;
+    real32 detail = 2.0f * catSDLObjectDetailMultiplier();
+    real32 comparisonScale;
+    //TODO(type safety, 2026-04-24): Take SpaceObj* instead of void*
     SpaceObj *obj = (SpaceObj *)spaceObj;
-    lodinfo *info = obj->staticinfo->staticheader.LOD;
+    lodinfo *info = obj->staticinfo->LOD;
 
     dbgAssertOrIgnore(info != NULL);                                //verify the LOD table exists
 
@@ -283,7 +286,8 @@ lod *lodLevelGet(void *spaceObj, vector *camera, vector *ship)
         lodScaleFactor = lodDebugScaleFactor;
     }
 #endif
-    if (distance > info->level[obj->currentLOD].bOff * lodScaleFactor)
+    comparisonScale = lodScaleFactor * detail * detail;
+    if (distance > info->level[obj->currentLOD].bOff * comparisonScale)
     {                                                       //if drop a level of detail
         do
         {
@@ -294,11 +298,11 @@ lod *lodLevelGet(void *spaceObj, vector *camera, vector *ship)
                 break;
             }
         }
-        while (distance > info->level[obj->currentLOD].bOff * lodScaleFactor);
+        while (distance > info->level[obj->currentLOD].bOff * comparisonScale);
     }
     else
     {
-        while (obj->currentLOD > 0 && distance < info->level[obj->currentLOD - 1].bOn * lodScaleFactor)
+        while (obj->currentLOD > 0 && distance < info->level[obj->currentLOD - 1].bOn * comparisonScale)
         {                                                   //if go higher level of detail
             obj->currentLOD--;                              //go to higher level
         }
@@ -340,8 +344,9 @@ lod *lodLevelGet(void *spaceObj, vector *camera, vector *ship)
 ----------------------------------------------------------------------------*/
 lod* lodPanicLevelGet(void* spaceObj, vector* camera, vector* ship)
 {
+    //TODO(type safety, 2026-04-24): Take SpaceObj* as param instead of void*
     SpaceObj* obj = (SpaceObj*)spaceObj;
-    lodinfo* info = obj->staticinfo->staticheader.LOD;
+    lodinfo* info = obj->staticinfo->LOD;
 
     if (obj->currentLOD == 3)
     {

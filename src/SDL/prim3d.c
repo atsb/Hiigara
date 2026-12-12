@@ -12,7 +12,6 @@
 #include <stdlib.h>
 
 #include "Debug.h"
-#include "devstats.h"
 #include "FastMath.h"
 #include "FastMath.h"
 #include "glinc.h"
@@ -21,7 +20,6 @@
 #include "render.h"
 
 #ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
     #include <windows.h>
 #endif
 
@@ -51,13 +49,12 @@ LinkedList CircleList;
 ----------------------------------------------------------------------------*/
 void primLine3(vector *p1, vector *p2, color c)
 {
-    bool blendon = FALSE;
+    bool32 blendon = FALSE;
 
     blendon = glIsEnabled(GL_BLEND);
     if (!blendon) glEnable(GL_BLEND);
     glEnable(GL_LINE_SMOOTH);
     rndAdditiveBlends(FALSE);
-
 
     glBegin(GL_LINES);
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
@@ -419,7 +416,6 @@ void primEllipseOutlineZ(vector *centre, real32 rx, real32 ry, sdword nSegments,
 
     theta = 0.0f;
     thetaDelta = 2.0 * PI / (double)nSegments;
-
     x = centre->x;
     y = centre->y;
     rim[2] = centre->z;
@@ -451,8 +447,8 @@ void primPoint3(vector *p1, color c)
     glEnd();
 }
 
-static bool gFastBlends;
-static bool gWasBlending;
+static bool32 gFastBlends;
+static bool32 gWasBlending;
 
 /*-----------------------------------------------------------------------------
     Name        : primBeginPointSize3Fade
@@ -561,7 +557,6 @@ static void primSolidTexture3_multi(vector* p1, real32 size, color c, trhandle t
 {
     real32 halfsize;
     texreg* reg;
-    extern udword gDevcaps;
 
     halfsize = 0.5f * size;
 
@@ -576,15 +571,24 @@ static void primSolidTexture3_multi(vector* p1, real32 size, color c, trhandle t
         rndAdditiveBlends(TRUE);
     }
 
-    glBegin(GL_QUADS);
+    glBegin(GL_TRIANGLES);
 
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
     glTexCoord2f(0.0f, 0.0f);
     glVertex3f(p1->x-halfsize, p1->y-halfsize, 0.0f);
-
+    
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
     glTexCoord2f(1.0f, 0.0f);
     glVertex3f(p1->x+halfsize, p1->y-halfsize, 0.0f);
+    
+    glColor3ub(colRed(c), colGreen(c), colBlue(c));
+    glTexCoord2f(1.0f, 1.0f);
+    glVertex3f(p1->x+halfsize, p1->y+halfsize, 0.0f);
+
+
+    glColor3ub(colRed(c), colGreen(c), colBlue(c));
+    glTexCoord2f(0.0f, 0.0f);
+    glVertex3f(p1->x-halfsize, p1->y-halfsize, 0.0f);
 
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
     glTexCoord2f(1.0f, 1.0f);
@@ -594,24 +598,32 @@ static void primSolidTexture3_multi(vector* p1, real32 size, color c, trhandle t
     glTexCoord2f(0.0f, 1.0f);
     glVertex3f(p1->x-halfsize, p1->y+halfsize, 0.0f);
 
-    if (!bitTest(gDevcaps, DEVSTAT_NO_GETTEXIMAGE))
-    {
-        glColor3ub(172, 172, 172);
-        glTexCoord2f(0.0f, 0.0f);
-        glVertex3f(p1->x-halfsize, p1->y-halfsize, 0.0f);
 
-        glColor3ub(172, 172, 172);
-        glTexCoord2f(1.0f, 0.0f);
-        glVertex3f(p1->x+halfsize, p1->y-halfsize, 0.0f);
 
-        glColor3ub(172, 172, 172);
-        glTexCoord2f(1.0f, 1.0f);
-        glVertex3f(p1->x+halfsize, p1->y+halfsize, 0.0f);
+    glColor3ub(172, 172, 172);
+    glTexCoord2f(0.0f, 0.0f);
+    glVertex3f(p1->x-halfsize, p1->y-halfsize, 0.0f);
+    
+    glColor3ub(172, 172, 172);
+    glTexCoord2f(1.0f, 0.0f);
+    glVertex3f(p1->x+halfsize, p1->y-halfsize, 0.0f);
+    
+    glColor3ub(172, 172, 172);
+    glTexCoord2f(1.0f, 1.0f);
+    glVertex3f(p1->x+halfsize, p1->y+halfsize, 0.0f);
 
-        glColor3ub(172, 172, 172);
-        glTexCoord2f(0.0f, 1.0f);
-        glVertex3f(p1->x-halfsize, p1->y+halfsize, 0.0f);
-    }
+
+    glColor3ub(172, 172, 172);
+    glTexCoord2f(0.0f, 0.0f);
+    glVertex3f(p1->x-halfsize, p1->y-halfsize, 0.0f);
+
+    glColor3ub(172, 172, 172);
+    glTexCoord2f(1.0f, 1.0f);
+    glVertex3f(p1->x+halfsize, p1->y+halfsize, 0.0f);
+
+    glColor3ub(172, 172, 172);
+    glTexCoord2f(0.0f, 1.0f);
+    glVertex3f(p1->x-halfsize, p1->y+halfsize, 0.0f);
 
     glEnd();
 
@@ -652,8 +664,7 @@ void primSolidTexture3(vector *p1, real32 size, color c, trhandle tex)
     biasGreen = colReal32(colGreen(c));
     biasBlue = colReal32(colBlue(c));
 
-
-    glBegin(GL_QUADS);
+    glBegin(GL_TRIANGLE_STRIP);
     glColor3f(biasRed, biasGreen, biasBlue);
     glTexCoord2f(0.0f, 0.0f);
     glVertex3f(p1->x-halfsize, p1->y-halfsize, 0.0f);
@@ -663,12 +674,12 @@ void primSolidTexture3(vector *p1, real32 size, color c, trhandle tex)
     glVertex3f(p1->x+halfsize, p1->y-halfsize, 0.0f);
 
     glColor3f(biasRed, biasGreen, biasBlue);
-    glTexCoord2f(1.0f, 1.0f);
-    glVertex3f(p1->x+halfsize, p1->y+halfsize, 0.0f);
-
-    glColor3f(biasRed, biasGreen, biasBlue);
     glTexCoord2f(0.0f, 1.0f);
     glVertex3f(p1->x-halfsize, p1->y+halfsize, 0.0f);
+
+    glColor3f(biasRed, biasGreen, biasBlue);
+    glTexCoord2f(1.0f, 1.0f);
+    glVertex3f(p1->x+halfsize, p1->y+halfsize, 0.0f);
     glEnd();
 
     glDisable(GL_BLEND);
@@ -697,9 +708,7 @@ void primSolidTexture3Fade(vector *p1, real32 size, color c, trhandle tex, real3
    biasGreen = colReal32(colGreen(c));
    biasBlue = colReal32(colBlue(c));
 
-
-
-   glBegin(GL_QUADS);
+   glBegin(GL_TRIANGLE_STRIP);
    glColor4f(biasRed, biasGreen, biasBlue, fade);
    glTexCoord2f(0.0f, 0.0f);
    glVertex3f(p1->x-halfsize, p1->y-halfsize, 0.0f);
@@ -709,12 +718,12 @@ void primSolidTexture3Fade(vector *p1, real32 size, color c, trhandle tex, real3
    glVertex3f(p1->x+halfsize, p1->y-halfsize, 0.0f);
 
    glColor4f(biasRed, biasGreen, biasBlue, fade);
-   glTexCoord2f(1.0f, 1.0f);
-   glVertex3f(p1->x+halfsize, p1->y+halfsize, 0.0f);
-
-   glColor4f(biasRed, biasGreen, biasBlue, fade);
    glTexCoord2f(0.0f, 1.0f);
    glVertex3f(p1->x-halfsize, p1->y+halfsize, 0.0f);
+
+   glColor4f(biasRed, biasGreen, biasBlue, fade);
+   glTexCoord2f(1.0f, 1.0f);
+   glVertex3f(p1->x+halfsize, p1->y+halfsize, 0.0f);
    glEnd();
 
    glDisable(GL_BLEND);
@@ -746,3 +755,5 @@ void prim3dShutdown(void)
 {
     listDeleteAll(&CircleList);
 }
+
+

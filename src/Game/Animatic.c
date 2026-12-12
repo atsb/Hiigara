@@ -6,6 +6,11 @@
 //  Created 2/11/1999 by khent
 // =============================================================================
 
+#include <stdio.h>
+#ifdef __ANDROID__
+#include <jni.h>
+#include <string.h>
+#endif
 #include "Animatic.h"
 
 #include "avi.h"
@@ -21,13 +26,14 @@
 #include "Subtitle.h"
 #include "Universe.h"
 
+
 sdword animaticJustPlayed = 0;  // actually a decremented counter for delaying purposes
 
 static sdword g_frame;
 
-#ifdef HW_ENABLE_MOVIES
+#if defined(HW_ENABLE_MOVIES) || defined(__ANDROID__)
 static sdword g_displayFrame;
-static bool   g_cleared;
+static bool32   g_cleared;
 #endif
 
 typedef struct
@@ -41,6 +47,10 @@ static nisheader* animScriptHeader = NULL;
 static sdword animCurrentEvent;
 
 static real32 g_timeElapsed;
+#ifdef __ANDROID__
+/* This is set only by animAviPlay. Intro movies bypass scripted animatics. */
+static bool32 animAndroidScriptActive = FALSE;
+#endif
 
 real32 animPreviousSFXVolume, animPreviousSpeechVolume, animPreviousMusicVolume;
 
@@ -92,7 +102,7 @@ extern HDC hGLDeviceContext;
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void animBinkSetup(bool on)
+void animBinkSetup(bool32 on)
 {
     static GLint matrixMode;
     static GLfloat projection[16];
@@ -181,7 +191,7 @@ void animBinkDisplay()
     yOfs = (MAIN_WindowHeight - 480) / 2;
 
     animBinkSetup(TRUE);
-    //glRasterPos2f((real32)xOfs, (real32)yOfs);
+    glRasterPos2f((real32)xOfs, (real32)yOfs);
 
 #ifndef _MACOSX_FIX_ANIM
     switch (RGLtype)
@@ -190,7 +200,7 @@ void animBinkDisplay()
         glcDisplayRGBABackgroundScaled(binkSurface);
         break;
     case SWtype:
-        //glDrawPixels(640, 480, GL_RGBA16, GL_UNSIGNED_BYTE, binkSurface);
+        glDrawPixels(640, 480, GL_RGBA16, GL_UNSIGNED_BYTE, binkSurface);
         break;
     default:
         dbgFatalf(DBG_Loc, "what's this RGLtype: %d [binkSimpleDisplayProc]", RGLtype);
@@ -284,7 +294,7 @@ void animBinkEnd(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void animAviSetup(bool on)
+void animAviSetup(bool32 on)
 {
     static GLint matrixMode;
     static GLfloat projection[16];
@@ -321,37 +331,89 @@ void animAviSetup(bool on)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void animAviDecode(sdword frame)
+void animAviDecodeTime(real32 timeElapsed)
 {
-    real32 framerate, timeElapsed;
-    nisheader* header;
-    nisevent* event;
+    nisheader* header = animScriptHeader;
 
-    g_frame = frame;
-
-    if (animScriptHeader == NULL)
+    if (timeElapsed < 0.0f) timeElapsed = 0.0f;
+    g_frame = (sdword)(timeElapsed * 15.0f);
+    if (header != NULL && header->events != NULL)
     {
-        return;
+        /* Guard the array before dereferencing. Old code read events[0]
+           even for a script with zero events. Event dispatch is on the game
+           thread, never on Android's video/UI thread. */
+        while (animCurrentEvent < header->nEvents)
+        {
+            nisevent* event = &header->events[animCurrentEvent];
+            if (event->time > timeElapsed) break;
+            if (nisEventDispatch[event->code] != NULL)
+                nisEventDispatch[event->code](NULL, event);
+            animCurrentEvent++;
+        }
     }
-
-    header = animScriptHeader;
-
-    framerate = 15.0f;
-    timeElapsed = (real32)frame / framerate;
-
-    event = &animScriptHeader->events[animCurrentEvent];
-    while (animCurrentEvent < header->nEvents &&
-           event->time <= timeElapsed)
-    {
-        dbgAssertOrIgnore(nisEventDispatch[event->code] != NULL);
-        nisEventDispatch[event->code](NULL, event);
-        animCurrentEvent++;
-        event++;
-    }
-
     universe.totaltimeelapsed = timeElapsed;
     subTitlesUpdate();
 }
+
+void animAviDecode(sdword frame)
+{
+    /* Desktop movie playback historically drives scripts at 15 fps. */
+    animAviDecodeTime((real32)frame / 15.0f);
+}
+
+#ifdef __ANDROID__
+/* Native callbacks during Android playback run on the game thread, because
+   they are invoked from the synchronous Java call made by aviAndroidPlay.
+   Return active subtitles for the Android foreground surface; SDL's GL text
+   is occluded by that surface while a movie is showing. */
+JNIEXPORT jstring JNICALL
+Java_org_hiigara_android_GameActivity_nativeAnimaticTick(JNIEnv* env,
+                                                         jclass unused,
+                                                         jlong presentationUs)
+{
+    char visible[SUB_SubtitleLength + SUB_MaxLinesPerSubtitle + 32];
+    size_t used = 0;
+    int regions[] = {STR_LetterboxBar, STR_CloseCaptioned, STR_LocationCard};
+    int r, i;
+    (void)unused;
+    visible[0] = '\0';
+    if (!animAndroidScriptActive)
+        return (*env)->NewStringUTF(env, visible);
+
+    animAviDecodeTime((real32)((double)presentationUs / 1000000.0));
+    /* Desktop aviPlayLoop() updates the native sound and speech engines
+       after dispatching each timed animatic event. Android's movie overlay
+       blocks the normal render task, so these updates must happen on the
+       SDL game thread or separately streamed .vce narration never plays.
+       Bink music and SFX continue to use the FFmpeg AudioTrack output. */
+    soundEventUpdate();
+    speechEventUpdate();
+    for (r = 0; r < 3; ++r)
+    {
+        subregion* region = &subRegion[regions[r]];
+        if (!region->bEnabled || region->card == NULL) continue;
+        for (i = 0; i < region->cardIndex; ++i)
+        {
+            const subcard* card = &region->card[i];
+            const char* text = card->text;
+            size_t j;
+            if (!text || universe.totaltimeelapsed < card->creationTime ||
+                universe.totaltimeelapsed >= card->creationTime + card->duration)
+                continue;
+            if (used && used + 1 < sizeof(visible)) visible[used++] = '\n';
+            /* Bounded conversion to a printable ASCII fallback avoids passing
+               arbitrary legacy single-byte encodings to NewStringUTF. */
+            for (j = 0; text[j] && used + 1 < sizeof(visible); ++j)
+            {
+                unsigned char c = (unsigned char)text[j];
+                visible[used++] = (c >= 32 && c < 127) ? (char)c : (c == '\n' ? '\n' : '?');
+            }
+            visible[used] = '\0';
+        }
+    }
+    return (*env)->NewStringUTF(env, visible);
+}
+#endif
 
 /*-----------------------------------------------------------------------------
     Name        : animAviEnd
@@ -388,7 +450,7 @@ void animAviEnd(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void animSubtitlesSetup(bool on)
+void animSubtitlesSetup(bool32 on)
 {
     static GLint matrixMode;
     static GLfloat projection[16];
@@ -485,7 +547,7 @@ void animSubtitlesDraw(void)
 ----------------------------------------------------------------------------*/
 //#ifdef _WIN32
 //void animAviDisplay(binkDisplayCallback_proc callback)
-void animAviDisplay()
+void animAviDisplay(void)
 {
     //sdword xOfs, yOfs;
     int xOfs, yOfs;
@@ -515,7 +577,7 @@ void animAviDisplay()
         glcDisplayRGBABackgroundScaled(binkSurface);
         break;
     case SWtype:
-        //glDrawPixels(640, 480, GL_RGBA16, GL_UNSIGNED_BYTE, binkSurface);
+        glDrawPixels(640, 480, GL_RGBA16, GL_UNSIGNED_BYTE, binkSurface);
         break;
     default:
         dbgFatalf(DBG_Loc, "what's this RGLtype: %d [binkSimpleDisplayProc]", RGLtype);
@@ -684,10 +746,10 @@ void animShutdown(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool animBinkPlay(sdword a, sdword b)
+bool32 animBinkPlay(sdword a, sdword b)
 {
 #if 0 /* One more time...BINK!@#1 */
-    bool rval;
+    bool32 rval;
     char filename[1024], scriptname[1024];
     void animBinkEnd(void);
     extern sdword trLitPaletteBits;
@@ -706,7 +768,7 @@ bool animBinkPlay(sdword a, sdword b)
     if (a < 0)
     {
         animScriptHeader = NULL;
-        sprintf(filename, (char*)b);
+        snprintf(filename, sizeof(filename), "%s", (char*)b);
     }
     else
     {
@@ -765,15 +827,15 @@ bool animBinkPlay(sdword a, sdword b)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool animAviPlay(sdword a, sdword b)
+bool32 animAviPlay(sdword a, sdword b)
 {
 #if AVI_VERBOSE_LEVEL >= 2
     dbgMessage("animAviPlay: Entering");
 #endif
 
-    bool rval = TRUE;
+    bool32 rval = TRUE;
 
-#ifdef HW_ENABLE_MOVIES
+#if defined(HW_ENABLE_MOVIES) || defined(__ANDROID__)
 
     char filename[1024], scriptname[1024];
 //    void animBinkEnd(void);
@@ -793,7 +855,7 @@ bool animAviPlay(sdword a, sdword b)
     if (a < 0)
     {
         animScriptHeader = NULL;
-        sprintf(filename, (char*)b);
+        snprintf(filename, sizeof(filename), "%s", (char*)b);
     }
     else
     {
@@ -804,10 +866,10 @@ bool animAviPlay(sdword a, sdword b)
         }
 
 #ifdef _WIN32
-        sprintf(filename, "Movies\\%s.avi", animlisting[a].filename);
+        sprintf(filename, "Movies\\%s.bik", animlisting[a].filename);
         sprintf(scriptname, "Movies\\%s.script", animlisting[a].filename);
 #else
-        sprintf(filename, "Movies/%s.avi", animlisting[a].filename);
+        sprintf(filename, "Movies/%s.bik", animlisting[a].filename);
         sprintf(scriptname, "Movies/%s.script", animlisting[a].filename);
 #endif
         animScriptHeader = animLoadNISScript(scriptname);
@@ -829,7 +891,13 @@ bool animAviPlay(sdword a, sdword b)
     universe.totaltimeelapsed = 0.0f;
 
     soundEventGetVolume(&animPreviousSFXVolume, &animPreviousSpeechVolume, &animPreviousMusicVolume);
+#ifdef __ANDROID__
+    animAndroidScriptActive = TRUE;
+#endif
     rval = aviPlay(filename);
+#ifdef __ANDROID__
+    animAndroidScriptActive = FALSE;
+#endif
 //                    animBinkDisplay,
 //                    animBinkDecode,
 //                    (trLitPaletteBits == 15) ? S_RGB555 : S_RGB565,
@@ -843,3 +911,4 @@ bool animAviPlay(sdword a, sdword b)
 
     return rval;
 }
+

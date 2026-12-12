@@ -106,11 +106,7 @@
 #define TR_PerScaleFactor           (10 * (TR_TexSizesX + TR_TexSizesY))//for adjusting scale factor per-size
 
 //info for texture listing
-#ifdef _X86_64
-#define TR_LifListing               "textures.ll.64"
-#else
 #define TR_LifListing               "textures.ll"
-#endif
 #define LL_FileIdentifier           "Event13"
 #define LL_FileVersion              0x104
 #define LL_MaxElements              12000
@@ -228,7 +224,7 @@ typedef struct
     sdword stringLength;                        //length of all strings
     sdword sharingLength;                       //length of all offsets
     sdword totalLength;                         //total length of file, this header not included
-#ifdef _X86_64
+#ifdef HW_PTR_64
     sdword pad;
 #endif
 }
@@ -247,6 +243,19 @@ typedef struct
 }
 llelement;
 
+typedef struct
+{
+    udword textureName;  // *char               //name of texture, an offset from start of string block
+    sdword width, height;                       //size of texture
+    udword flags;                               //flags for things like alpha and luminance map
+    crc32 imageCRC;                             //crc of the unquantized image
+
+    sdword nShared;                             //number of images which share this one
+    udword sharedTo;  // *sdword                //list of indices of images which share this one
+    sdword sharedFrom;                          //image this one is shared from, or -1 if none
+}
+llelement_disk;
+
 //format for the .LiF files
 typedef struct
 {
@@ -264,7 +273,7 @@ typedef struct
 }
 lifheader;
 
-#ifdef _X86_64
+#ifdef HW_PTR_64
 typedef struct
 {
     char ident[8];                              //compared to "Willy 7"
@@ -312,17 +321,17 @@ extern char *trDetailColorNames[];
 extern char *trOtherLayerNames[];
 extern char *trAllLayerNames[];
 #if TR_DEBUG_TEXTURES
-extern bool trSpecialTextures;
+extern bool32 trSpecialTextures;
 #endif
 extern sdword texLinearFiltering;               //enable bi-linear filtering
 
 extern real32 trBaseColorScalar;
 extern real32 trStripeColorScalar;
 
-extern bool trNoPalettes;
+extern bool32 trNoPalettes;
 
 #if TR_NIL_TEXTURE
-extern bool GLOBAL_NO_TEXTURES;
+extern bool32 GLOBAL_NO_TEXTURES;
 #endif
 
 /*=============================================================================
@@ -359,7 +368,7 @@ void trMakeCurrent(trhandle handle);
 //functions for directly manipulating textures, without having to go through
 //the texture registry
 udword trPalettedTextureCreate(ubyte *data, color *palette, sdword width, sdword height);
-udword trRGBTextureCreate(color *data, sdword width, sdword height, bool useAlpha);
+udword trRGBTextureCreate(color *data, sdword width, sdword height, bool32 useAlpha);
 void trRGBTextureUpdate(udword handle, color *data, sdword width, sdword height);
 void trPalettedTextureMakeCurrent(udword handle, color *palette);
 void trRGBTextureMakeCurrent(udword handle);
@@ -370,9 +379,9 @@ void trBufferColorRGB(color *dest, color *source, ubyte *teamEffect0, ubyte *tea
 //misc utility functions
 void trFilterEnable(sdword bEnable);
 texreg *trStructureGet(trhandle handle);
-color *trImageScale(color *data, sdword width, sdword height, sdword newWidth, sdword newHeight, bool bFree);
-ubyte *trImageScaleIndexed(ubyte *data, sdword width, sdword height, sdword newWidth, sdword newHeight, bool bFree);
-void trSetAllPending(bool freeNoPal);
+color *trImageScale(color *data, sdword width, sdword height, sdword newWidth, sdword newHeight, bool32 bFree);
+ubyte *trImageScaleIndexed(ubyte *data, sdword width, sdword height, sdword newWidth, sdword newHeight, bool32 bFree);
+void trSetAllPending(bool32 freeNoPal);
 void trTextureUsageList(char *fileName);
 sdword trColorsEqual(trcolorinfo *info, sdword textureIndex);
 

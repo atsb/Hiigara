@@ -117,7 +117,7 @@ scriptEntry pingTweaks[] =
 //    { "pingBobDoingCollisionBobs", scriptSetBool, &pingBattleBlobProperties.bobDoingCollisionBobs },
 
     { "pingTOLingerTime",       scriptSetReal32CB, &pingTOLingerTime },
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -156,7 +156,7 @@ DEFINE_TASK(pingUpdateTask)
     taskBegin;
 
     taskYield(0);
-
+    
     while (1)
     {
         thisNode = pingList.head;
@@ -353,7 +353,7 @@ ping *pingFindByFunction(pingeval evaluate)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool pingListSortCallback(void *firststruct,void *secondstruct)
+bool32 pingListSortCallback(void *firststruct,void *secondstruct)
 {
     if (((ping *)(firststruct))->cameraDistanceSquared > ((ping *)(secondstruct))->cameraDistanceSquared)
     {
@@ -392,7 +392,8 @@ void pingListDraw(Camera *camera, hmatrix *modelView, hmatrix *projection, recta
     static real32 lastBattlePing = REALlyBig;
     static real32 lastHyperspacePing = REALlyBig;
     static real32 lastNewshipPing = REALlyBig;
-    bool pingset;
+    static real32 lastUniverseTime = 0;
+    bool32 pingset;
 
     //start by sorting the ping list from farthest to nearest
     thisNode = pingList.head;
@@ -418,6 +419,12 @@ void pingListDraw(Camera *camera, hmatrix *modelView, hmatrix *projection, recta
     thisNode = pingList.head;
 
     pingset = FALSE;
+    
+    if (lastUniverseTime == universe.totaltimeelapsed)
+    {   
+        // make sure we only emit one ping sound per univers time step!
+        pingset = TRUE;
+    }
 
     while (thisNode != NULL)
     {                                                       //scan all pings
@@ -452,6 +459,7 @@ void pingListDraw(Camera *camera, hmatrix *modelView, hmatrix *projection, recta
                                 soundEvent(NULL, UI_SensorsPing);
                                 pingset = TRUE;
                                 lastAnomolyPing = pingSize;
+                                lastUniverseTime = universe.totaltimeelapsed;
                             }
                             break;
                         case PTOM_Battle:
@@ -460,6 +468,7 @@ void pingListDraw(Camera *camera, hmatrix *modelView, hmatrix *projection, recta
                                 soundEvent(NULL, UI_PingBattle);
                                 pingset = TRUE;
                                 lastBattlePing = pingSize;
+                                lastUniverseTime = universe.totaltimeelapsed;
                             }
                             break;
                         case PTOM_Hyperspace:
@@ -468,6 +477,7 @@ void pingListDraw(Camera *camera, hmatrix *modelView, hmatrix *projection, recta
                                 soundEvent(NULL, UI_PingHyperspace);
                                 pingset = TRUE;
                                 lastHyperspacePing = pingSize;
+                                lastUniverseTime = universe.totaltimeelapsed;
                             }
                             break;
                         case PTOM_Proximity:
@@ -476,6 +486,7 @@ void pingListDraw(Camera *camera, hmatrix *modelView, hmatrix *projection, recta
                                 soundEvent(NULL, UI_PingProximity);
                                 pingset = TRUE;
                                 lastProximityPing = pingSize;
+                                lastUniverseTime = universe.totaltimeelapsed;
                             }
                             break;
                         case PTOM_NewShips:
@@ -484,6 +495,7 @@ void pingListDraw(Camera *camera, hmatrix *modelView, hmatrix *projection, recta
                                 soundEvent(NULL, UI_PingNewShips);
                                 pingset = TRUE;
                                 lastNewshipPing = pingSize;
+                                lastUniverseTime = universe.totaltimeelapsed;
                             }
                             break;
                         default:
@@ -538,7 +550,7 @@ void pingListDraw(Camera *camera, hmatrix *modelView, hmatrix *projection, recta
             col = teColorSchemes[universe.curPlayerIndex].tacticalColor;
 #endif
             col = colRGB(colRed(col)/TO_IconColorFade, colGreen(col)/TO_IconColorFade, colBlue(col)/TO_IconColorFade);
-            primLineLoopStart2(1.3f, col);
+            primLineLoopStart2(1, col);
 
             for (index = icon->nPoints - 1; index >= 0; index--)
             {
@@ -563,7 +575,7 @@ void pingListDraw(Camera *camera, hmatrix *modelView, hmatrix *projection, recta
     Outputs     :
     Return      : TRUE if the ping times out.
 ----------------------------------------------------------------------------*/
-bool pingAnomalyPingTimeout(struct ping *hellaPing, SpaceObj *user, char *userData, bool bRemoveReferences)
+bool32 pingAnomalyPingTimeout(struct ping *hellaPing, SpaceObj *user, char *userData, bool32 bRemoveReferences)
 {
     SelectCommand *selection;
     real32 dummySize;
@@ -767,9 +779,9 @@ void pingAllPingsDelete(void)
     Outputs     :
     Return      : TRUE if it's a player ship in a battle
 ----------------------------------------------------------------------------*/
-bool pingBattleBlobCriteria(blob *superBlob, SpaceObj *obj)
+bool32 pingBattleBlobCriteria(blob *superBlob, SpaceObj *obj)
 {
-    if (obj->objtype != OBJ_ShipType)
+    if (obj->header.objtype != OBJ_ShipType)
     {
         return(FALSE);                                      //not a ship - no good
     }
@@ -779,7 +791,7 @@ bool pingBattleBlobCriteria(blob *superBlob, SpaceObj *obj)
 //        return(FALSE);                                      //does not belong to the player
 //    }
 
-    if (obj->flags & (SOF_Dead|SOF_Hide|SOF_Crazy|SOF_Disabled))
+    if (obj->header.flags & (SOF_Dead|SOF_Hide|SOF_Crazy|SOF_Disabled))
     {
         return(FALSE);
     }
@@ -802,7 +814,7 @@ bool pingBattleBlobCriteria(blob *superBlob, SpaceObj *obj)
     Outputs     : Battle sound code will be performed here.
     Return      : TRUE, or maybe false, depending on the mood
 ----------------------------------------------------------------------------*/
-bool pingBattlePingEvaluate(struct ping *hellaPing, SpaceObj *user, char *userData, bool bRemoveReferences)
+bool32 pingBattlePingEvaluate(struct ping *hellaPing, SpaceObj *user, char *userData, bool32 bRemoveReferences)
 {
     sdword index;
     Ship **thisShip;
@@ -835,7 +847,7 @@ bool pingBattlePingEvaluate(struct ping *hellaPing, SpaceObj *user, char *userDa
         //!!!! try a few times here.  This could be an efficiency issue
     }
                                                             //else an object just died
-    if (pingDyingObject->objtype != OBJ_ShipType)
+    if (pingDyingObject->header.objtype != OBJ_ShipType)
     {
         return(FALSE);                                      //only ships in battle pings
     }
@@ -932,7 +944,7 @@ void pingAttackPingsCreate(blob *superBlob)
         startShips = battlePing->nShips;
         for (index = 0; index < battlePing->nShips; index++, ship++)
         {                                                   //for each ship in the ping
-            dbgAssertOrIgnore((*ship)->objtype == OBJ_ShipType);
+            dbgAssertOrIgnore((*ship)->header.objtype == OBJ_ShipType);
             dbgAssertOrIgnore((*ship)->playerowner != NULL);
             command = (*ship)->command;                     //get the ship's command
 
@@ -1000,7 +1012,7 @@ shipAlreadyInSelection:;
     Return      : TRUE because this function should only be called when the
                     ping times out
 ----------------------------------------------------------------------------*/
-bool pingNewShipCallback(struct ping *hellaPing, SpaceObj *user, char *userData, bool bRemoveReferences)
+bool32 pingNewShipCallback(struct ping *hellaPing, SpaceObj *user, char *userData, bool32 bRemoveReferences)
 {
     return(TRUE);
 }
@@ -1062,10 +1074,6 @@ void pingBattlePingsCreate(LinkedList *blobList)
     Save Game Stuff
 =============================================================================*/
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void SaveAnomalyPing(ping *tping)
 {
     SaveChunk *chunk;
@@ -1106,7 +1114,7 @@ ping *LoadAndFixAnomalyPing(void)
     memFree(chunk);
 
     newping->owner = SpaceObjRegistryGetObj((sdword)newping->owner);
-    newping->user = SpaceObjRegistryGetObj(newping->user);
+    newping->user = SpaceObjRegistryGetObj((sdword)newping->user);
     newping->evaluate = pingAnomalyPingTimeout;
 
     if (newping->userDataSize > 0)
@@ -1163,10 +1171,7 @@ void pingLoad(void)
     }
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
-
 /*=============================================================================
     End of Save Game Stuff
 =============================================================================*/
+

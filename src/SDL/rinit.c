@@ -10,37 +10,24 @@
 /*#define WIN32_LEAN_AND_MEAN*/
 #define STRICT
 
-#include <SDL2/SDL.h>
-
-#include <stdio.h>
+#include "rinit.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "rinit.h"
-#include "devstats.h"
-#include "Types.h"
-#include "Debug.h"
 
+#include <SDL3/SDL.h>
+
+#include "Debug.h"
+#include "StringSupport.h"
+#include "Types.h"
+
+#ifdef _WIN32
+    #include <windows.h>
+#endif
 
 extern unsigned int mainSoftwareDirectDraw;
 extern unsigned int mainOutputCRC;
-extern unsigned long strCurLanguage;
-
-#define RIN_MODESINDEVSTATLIST 10
-unsigned int rinDevstatModeTable[RIN_MODESINDEVSTATLIST][3] =
-{
-    { 16,  640, DEVSTAT_NO_64048016 },
-    { 16,  800, DEVSTAT_NO_80060016 },
-    { 16, 1024, DEVSTAT_NO_102476816 },
-    { 16, 1280, DEVSTAT_NO_1280102416 },
-    { 16, 1600, DEVSTAT_NO_1600120016 },
-    { 32,  640, DEVSTAT_NO_64048032 },
-    { 32,  800, DEVSTAT_NO_80060032 },
-    { 32, 1024, DEVSTAT_NO_102476832 },
-    { 32, 1280, DEVSTAT_NO_1280102432 },
-    { 32, 1600, DEVSTAT_NO_1600120032 },
-};
 
 extern unsigned int* devTable;
 extern int devTableLength;
@@ -48,10 +35,7 @@ extern int devTableLength;
 static rdevice* rDeviceList;
 static int nDevices;
 
-unsigned int gDevcaps  = 0xFFFFFFFF;
-unsigned int gDevcaps2 = 0x00000000;
-
-#if 0	/* Direct3D stuff...not used. */
+#if 0    /* Direct3D stuff...not used. */
 char* gDescription = NULL;
 char* gDriverName = NULL;
 
@@ -166,7 +150,7 @@ void rinAddMode(rdevice* dev, int width, int height, int depth)
     Outputs     :
     Return      : true or false
 ----------------------------------------------------------------------------*/
-static bool rinModeAccepted(rdevice* dev, int width, int height, int depth)
+static bool32 rinModeAccepted(rdevice* dev, int width, int height, int depth)
 {
     int index;
 
@@ -174,39 +158,6 @@ static bool rinModeAccepted(rdevice* dev, int width, int height, int depth)
     if (depth != 16 && depth != 24 && depth != 32)
     {
         return FALSE;
-    }
-
-    //possibly eliminate 32bit modes, if devstats tells us to
-    if (depth == 32)
-    {
-        if (dev->type == RIN_TYPE_DIRECT3D)
-        {
-            if (dev->devcaps & DEVSTAT_NO_32BIT)
-            {
-                return FALSE;
-            }
-        }
-        else if (dev->type == RIN_TYPE_OPENGL)
-        {
-            if ((dev->devcaps & DEVSTAT_NO_32BIT_GL) ||
-                (dev->devcaps & DEVSTAT_NO_32BIT))
-            {
-                return FALSE;
-            }
-        }
-    }
-
-    //check for specifically disabled display modes
-    for (index = 0; index < RIN_MODESINDEVSTATLIST; index++)
-    {
-        if (rinDevstatModeTable[index][0] == depth &&
-            rinDevstatModeTable[index][1] == width)
-        {
-            if (dev->devcaps & rinDevstatModeTable[index][2])
-            {
-                return FALSE;
-            }
-        }
     }
 
     return TRUE;
@@ -445,44 +396,54 @@ int rinMaxWidth(void)
     Outputs     :
     Return      : true or false (could or couldn't enumerate)
 ----------------------------------------------------------------------------*/
-bool rinEnumeratePrimary(rdevice* dev)
+bool32 rinEnumeratePrimary(rdevice* dev)
 {
-	SDL_DisplayMode mode;
+    const SDL_DisplayMode *mode;
+    SDL_DisplayID display;
     Uint32 flags;
-	int max_width;
-	int i, j;
-	const int display_index = 0;
+    int max_width;
+    int i;
 
-	if (!dev)
-		return FALSE;
 
-	max_width = rinMaxWidth();
+    if (!dev)
+        return FALSE;
 
-	/* Make sure SDL video is initialized. */
-	flags = SDL_WasInit(SDL_INIT_EVERYTHING);
-	if (!flags)
-	{
-		if (SDL_Init(SDL_INIT_VIDEO) == -1)
-			return FALSE;
-	}
-	else if (!(flags & SDL_INIT_VIDEO))
-	{
-		if (SDL_InitSubSystem(SDL_INIT_VIDEO) == -1)
-			return FALSE;
-	}
+    max_width = rinMaxWidth();
 
-	for(i=SDL_GetNumDisplayModes(display_index); i>0; i--){
-		if(SDL_GetDisplayMode(display_index, i-1, &mode)){
-			dbgMessagef("Error in SDL_GetDisplayMode(): %d %s",i-1,SDL_GetError());
-			return FALSE;
-		}
-		if (mode.w >= 640 && mode.h >= 480)
-		{
-			rinAddMode(dev, mode.w, mode.h, SDL_BITSPERPIXEL(mode.format));
-		}
-	}
+#ifdef _WIN32
+    HRESULT hr = SetProcessDPIAware();
+#endif
 
-	return (dev->modes != 0);
+    /* Make sure SDL video is initialized. */
+    flags = SDL_WasInit(0);
+    if (!flags)
+    {
+        if (!SDL_Init(SDL_INIT_VIDEO))
+            return FALSE;
+    }
+    else if (!(flags & SDL_INIT_VIDEO))
+    {
+        if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
+            return FALSE;
+    }
+
+
+    display = SDL_GetPrimaryDisplay();
+    mode = SDL_GetCurrentDisplayMode(display);
+    if (!mode) return FALSE;
+    rinAddMode(dev, mode->w, mode->h, SDL_BITSPERPIXEL(mode->format));
+    {
+        int count = 0;
+        SDL_DisplayMode **modes = SDL_GetFullscreenDisplayModes(display, &count);
+        if (!modes) return FALSE;
+        for (i = 0; i < count; ++i) {
+            if (modes[i]->w >= 640 && modes[i]->h >= 480 && modes[i]->w <= max_width)
+                rinAddMode(dev, modes[i]->w, modes[i]->h, SDL_BITSPERPIXEL(modes[i]->format));
+        }
+        SDL_free(modes);
+    }
+
+    return (dev->modes != 0);
 }
 
 /*-----------------------------------------------------------------------------
@@ -497,98 +458,30 @@ int rinEnumerateDevices(void)
     rdevice* dev;
     rdevice* gldev;
     rdevice  primaryDev;
-    bool primaryVal;
-
+    bool32 primaryVal;
+    
 #ifndef _MACOSX_FIX_GL
     int maxWidth;
 #endif
 
-#if 0	/* CRC log only used by Direct3D. */
-    if (mainOutputCRC)
-    {
-        rinResetCRCLog();
-    }
-#endif
-
-    rDeviceList = NULL;
-    nDevices = 0;
-    gDevcaps  = 0xFFFFFFFF;
-    gDevcaps2 = 0x00000000;
-
-    //add Direct3D devices
-    /*nDevices += rinEnumerateDirect3D();*/
-
     //add OpenGL device
     dev = (rdevice*)rinMemAlloc(sizeof(rdevice));
-    if (nDevices == 1)
-    {
-        dev->devcaps  = rDeviceList->devcaps;
-        dev->devcaps2 = rDeviceList->devcaps2;
-    }
-    else if (nDevices == 2)
-    {
-        dev->devcaps  = rDeviceList->next->devcaps;
-        dev->devcaps2 = rDeviceList->next->devcaps2;
-    }
-    else if (gDevcaps != 0xFFFFFFFF)
-    {
-        dev->devcaps  = gDevcaps;
-        dev->devcaps2 = gDevcaps2;
-    }
-    else
-    {
-        dev->devcaps = gDevcaps = 0;
-        dev->devcaps2 = gDevcaps2 = 0;
-    }
-    if (dev->devcaps & DEVSTAT_NO_DDRAWSW)
-    {
-        mainSoftwareDirectDraw = 0;
-    }
     dev->type = RIN_TYPE_OPENGL;
     dev->data[0] = '\0';
-    if (strCurLanguage == 1)
-    {
-        strncpy(dev->name, "OpenGL Standard", 63);
-    }
-    else if (strCurLanguage == 2)
-    {
-        strncpy(dev->name, "Standard-OpenGL", 63);
-    }
-    if (strCurLanguage == 3)
-    {
-        strncpy(dev->name, "OpenGL predeterminado", 63);
-    }
-    else if (strCurLanguage == 4)
-    {
-        strncpy(dev->name, "OpenGL di Default", 63);
-    }
-    else
-    {
-        strncpy(dev->name, "Default OpenGL", 63);
-    }
+    strncpy(dev->name, "OpenGL", 63);
+    
     dev->modes = NULL;
-    //try good old DirectDraw <= 3 enumeration
     memset(&primaryDev, 0, sizeof(rdevice));
     primaryVal = rinEnumeratePrimary(&primaryDev);
     if (primaryVal)
     {
         rinCopyModes(dev, &primaryDev);
     }
-    else
-    {
-        //assume these are supported
-        rinAddMode(dev,  640, 480, 16);
-        rinAddMode(dev,  800, 600, 16);
-        rinAddMode(dev, 1024, 768, 16);
-    }
     rinSortModes(dev);
     gldev = dev;
     nDevices++;
 
-    if (!(gDevcaps & DEVSTAT_NOGL_9X))
-    {
-        rinAddDevice(gldev);
-    }
+    rinAddDevice(gldev);
 
     //success
     return 1;

@@ -27,7 +27,6 @@
 #include "utility.h"
 
 #ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
     #include <windows.h>
     #include <winbase.h>
     #include <io.h>
@@ -63,7 +62,7 @@ long CONNECT_TIMEOUT = 8000;
 
 #define VALIDVERSIONS_MAXLEN 2000
 
-bool HaveValidVersions = FALSE;
+bool32 HaveValidVersions = FALSE;
 char ValidVersions[VALIDVERSIONS_MAXLEN] = "";
 
 /*=============================================================================
@@ -158,7 +157,7 @@ scriptEntry NetTweaks[] =
     makeEntry(ROOM_MIN_THRESHOLD,scriptSetUdwordCB),
     makeEntry(ROOM_MAX_THRESHOLD,scriptSetUdwordCB),
     makeEntry(WAIT_SHUTDOWN_MS,scriptSetUdwordCB),
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -243,7 +242,7 @@ wchar_t *GetCurrentChannelDescription(void)
 ----------------------------------------------------------------------------*/
 void tpLockChannelList()
 {
-    dbgAssertOrIgnore(SDL_mutexP(tpChannelList.mutex) != -1);
+    SDL_LockMutex(tpChannelList.mutex);
 }
 
 /*-----------------------------------------------------------------------------
@@ -255,7 +254,7 @@ void tpLockChannelList()
 ----------------------------------------------------------------------------*/
 void tpUnLockChannelList()
 {
-    dbgAssertAlwaysDo(SDL_mutexV(tpChannelList.mutex) != -1);
+    SDL_UnlockMutex(tpChannelList.mutex);
 }
 
 /*-----------------------------------------------------------------------------
@@ -267,7 +266,7 @@ void tpUnLockChannelList()
 ----------------------------------------------------------------------------*/
 void tpLockServerList()
 {
-    dbgAssertAlwaysDo(SDL_mutexP(tpServerList.mutex) != -1);
+    SDL_LockMutex(tpServerList.mutex);
 }
 
 /*-----------------------------------------------------------------------------
@@ -279,7 +278,7 @@ void tpLockServerList()
 ----------------------------------------------------------------------------*/
 void tpUnLockServerList()
 {
-    dbgAssertAlwaysDo(SDL_mutexV(tpServerList.mutex) != -1);
+    SDL_UnlockMutex(tpServerList.mutex);
 }
 
 /*-----------------------------------------------------------------------------
@@ -294,11 +293,11 @@ void titanGameStartup(void)
     tpChannelList.numChannels = 0;
     tpChannelList.newDataArrived = FALSE;
     tpChannelList.mutex = SDL_CreateMutex();
-    //dbgAssertOrIgnore(tpChannelList.mutex != NULL);
+    dbgAssertOrIgnore(tpChannelList.mutex != NULL);
     tpServerList.numServers = 0;
     tpServerList.newDataArrived = FALSE;
     tpServerList.mutex = SDL_CreateMutex();
-    //dbgAssertOrIgnore(tpServerList.mutex != NULL);
+    dbgAssertOrIgnore(tpServerList.mutex != NULL);
 
     titanResetGameCreated();
 }
@@ -367,7 +366,7 @@ void titanGameEnded(void)
     Outputs     : none
     Return      : void
 ----------------------------------------------------------------------------*/
-void titanGameDisolved(bool shutdown)
+void titanGameDisolved(bool32 shutdown)
 {
     if (shutdown)
     {
@@ -463,7 +462,7 @@ void titanUpdateGameDataCB(const void *blob,unsigned short bloblen)
         mgUpdateGameInfo();
 }
 
-bool titanKickPlayer(udword i)
+bool32 titanKickPlayer(udword i)
 {
 #ifndef _MACOSX_FIX_LAN
     unsigned long j;
@@ -527,7 +526,7 @@ unsigned long titanLeaveGameReceivedCB(Address *address,const void *blob,unsigne
 {
 #ifndef _MACOSX_FIX_LAN
     unsigned long i,j;
-    bool       found=FALSE;
+    bool32       found=FALSE;
     DirectoryCustomInfoMax buildDirectoryCustomInfo;
 
     if (!GameCreator)
@@ -774,7 +773,7 @@ void captainGameStartCB(void)
         mgShutdownMultiPlayerGameScreens();
 }
 
-void titanUpdatePlayer(bool captain)
+void titanUpdatePlayer(bool32 captain)
 {
     PlayerJoinInfo pInfo;
 
@@ -869,7 +868,7 @@ void titanGotValidVersionStrings(char *vversions)
     HaveValidVersions = TRUE;
 }
 
-bool VersionFoundInValidVersions(char *myversion)
+bool32 VersionFoundInValidVersions(char *myversion)
 {
     char copyValidVersions[VALIDVERSIONS_MAXLEN];
     char *strtokptr;
@@ -894,7 +893,7 @@ bool VersionFoundInValidVersions(char *myversion)
     return FALSE;
 }
 
-bool titanCheckValidVersion(char *myversion)
+bool32 titanCheckValidVersion(char *myversion)
 {
     if (ShortCircuitWON) return(TRUE);
 
@@ -911,7 +910,7 @@ bool titanCheckValidVersion(char *myversion)
     return FALSE;
 }
 
-bool CheckNetworkVersionCompatibility(char *netversion)
+bool32 CheckNetworkVersionCompatibility(char *netversion)
 {
     if (strcasecmp(netversion,networkVersion) == 0)
         return TRUE;

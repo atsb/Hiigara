@@ -49,8 +49,8 @@ ubyte nebColor[4];
         nebColor[1] = (ubyte)(NEB_FOG_GREEN * 255.0f); \
         nebColor[2] = (ubyte)(NEB_FOG_BLUE * 255.0f); \
         nebColor[3] = b; \
-    }//glColor4ub(nebColor[0], nebColor[1], nebColor[2], nebColor[3]); \
-    //}
+        glColor4ub(nebColor[0], nebColor[1], nebColor[2], nebColor[3]); \
+    }
 #define TENDRILCOLOR(t,a) \
     { \
         ubyte b = a; \
@@ -62,14 +62,14 @@ ubyte nebColor[4];
         nebColor[1] = colGreen(t->colour); \
         nebColor[2] = colBlue(t->colour); \
         nebColor[3] = b; \
-    }//glColor4ub(nebColor[0], nebColor[1], nebColor[2], nebColor[3]); \
-    //}
+        glColor4ub(nebColor[0], nebColor[1], nebColor[2], nebColor[3]); \
+    }
 
 // -----
 // DATA
 // -----
 
-static bool _bright = TRUE;
+static bool32 _bright = TRUE;
 
 static ubyte TENDRILALPHA = 163;
 
@@ -132,7 +132,7 @@ scriptEntry NebulaeTweaks[] =
     makeEntry(NEB_VEL_BASE, scriptSetReal32CB),
     makeEntry(NEB_TENDRIL_RADIUS_BASE, scriptSetReal32CB),
     makeEntry(NEB_TENDRIL_RADIUS_RANGE, scriptSetReal32CB),
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -205,7 +205,7 @@ void nebHomogenize(hvector* h)
     h->z *= oneOverW;
 }
 
-static void _clearcolorUniverse()
+static void _clearcolorUniverse(void)
 {
     color c = universe.backgroundColor;
     if (!smSensorsActive)
@@ -222,7 +222,7 @@ static void _clearcolorUniverse()
 // FUNCTIONS
 // -----
 
-void nebColorInit()
+void nebColorInit(void)
 {
     nebFogColor[0] = NEB_FOG_RED;
     nebFogColor[1] = NEB_FOG_GREEN;
@@ -238,7 +238,7 @@ void nebColorInit()
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void nebStartup()
+void nebStartup(void)
 {
     sdword i;
 
@@ -268,7 +268,7 @@ void nebStartup()
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void nebReset()
+void nebReset(void)
 {
     ranParametersReset(RANDOM_NEBULAE);
     nebShutdown();
@@ -283,7 +283,7 @@ void nebReset()
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void nebShutdown()
+void nebShutdown(void)
 {
     sdword i;
 
@@ -1199,14 +1199,17 @@ void nebGetTendrilVert(nebTendril* tendril, sdword whichVert, sdword lod, vector
 ----------------------------------------------------------------------------*/
 void nebColourAdjust(vector* vert, vector* norm, real32* m, real32* minv)
 {
-    ubyte color[4];
+    if (usingShader)
+    {
+        ubyte color[4];
 
-    color[0] = nebColor[0];
-    color[1] = nebColor[1];
-    color[2] = nebColor[2];
-    color[3] = nebColor[3];
-    shSpecularColour(1, 0, vert, norm, color, m, minv);
-    glColor4ub(color[0], color[1], color[2], color[3]);
+        color[0] = nebColor[0];
+        color[1] = nebColor[1];
+        color[2] = nebColor[2];
+        color[3] = nebColor[3];
+        shSpecularColour(1, 0, vert, norm, color, m, minv);
+        glColor4ub(color[0], color[1], color[2], color[3]);
+    }
 }
 
 /*-----------------------------------------------------------------------------
@@ -1230,8 +1233,8 @@ void nebDrawChunk2(nebChunk* chunk, sdword lod)
         nebColor[1] = colGreen(c); \
         nebColor[2] = colBlue(c); \
         nebColor[3] = a; \
-      }//glColor4ub(nebColor[0], nebColor[1], nebColor[2], nebColor[3]); \
-    //}
+        glColor4ub(nebColor[0], nebColor[1], nebColor[2], nebColor[3]); \
+    }
     nebTendril* ta;
     nebTendril* tb;
     nebTendril* tendril;
@@ -1243,8 +1246,11 @@ void nebDrawChunk2(nebChunk* chunk, sdword lod)
 
     real32 m[16], minv[16];
 
-    glGetFloatv(GL_MODELVIEW_MATRIX, m);
-    shInvertMatrix(minv, m);
+    if (usingShader)
+    {
+        glGetFloatv(GL_MODELVIEW_MATRIX, m);
+        shInvertMatrix(minv, m);
+    }
 
     dbgAssertOrIgnore(chunk != NULL);
 
@@ -1395,13 +1401,16 @@ void nebDrawTendril(nebTendril* tendril, sdword lod)
 
     real32 m[16], minv[16];
 
-    glGetFloatv(GL_MODELVIEW_MATRIX, m);
-    shInvertMatrix(minv, m);
+    if (usingShader)
+    {
+        glGetFloatv(GL_MODELVIEW_MATRIX, m);
+        shInvertMatrix(minv, m);
+    }
 
     dPosA = tendril->a->dPos;
     dPosB = tendril->b->dPos;
 
-    glBegin(GL_QUADS);
+    glBegin(GL_TRIANGLES);
     for (j = 1; j <= tendril->lod[lod].stacks; j++)
     {
         for (i = 0; i < tendril->lod[lod].slices; i++)
@@ -1437,6 +1446,37 @@ void nebDrawTendril(nebTendril* tendril, sdword lod)
             TENDRILCOLOR(tendril,colAlpha(tendril->colour));
 
             t = (i+1) % tendril->lod[lod].slices;
+
+            nebGetTendrilNormal(tendril, j*tendril->lod[lod].slices + t, lod, &norm);
+            glNormal3f(norm.x, norm.y, norm.z);
+            nebGetTendrilVert(tendril, j*tendril->lod[lod].slices + t, lod, &vert);
+            if (j == tendril->lod[lod].stacks)
+            {
+                vecAddTo(vert, dPosB);
+                if (bitTest(tendril->flags, NEB_TENDRIL_TRAILING))
+                {
+                    TENDRILCOLOR(tendril,0);
+                }
+            }
+            nebColourAdjust(&vert, &norm, m, minv);
+            glVertex3fv((GLfloat*)&vert);
+            TENDRILCOLOR(tendril,colAlpha(tendril->colour));
+
+
+            nebGetTendrilNormal(tendril, (j-1)*tendril->lod[lod].slices + i, lod, &norm);
+            glNormal3f(norm.x, norm.y, norm.z);
+            nebGetTendrilVert(tendril, (j-1)*tendril->lod[lod].slices + i, lod, &vert);
+            if (j == 1)
+            {
+                vecAddTo(vert, dPosA);
+                if (bitTest(tendril->flags, NEB_TENDRIL_LEADING))
+                {
+                    TENDRILCOLOR(tendril,0);
+                }
+            }
+            nebColourAdjust(&vert, &norm, m, minv);
+            glVertex3fv((GLfloat*)&vert);
+            TENDRILCOLOR(tendril,colAlpha(tendril->colour));
 
             nebGetTendrilNormal(tendril, j*tendril->lod[lod].slices + t, lod, &norm);
             glNormal3f(norm.x, norm.y, norm.z);
@@ -1762,8 +1802,8 @@ void nebNewNeb(struct Nebula* neb)
 ----------------------------------------------------------------------------*/
 sdword nebLOD(nebChunk* chunka, nebChunk* chunkb)
 {
-    bool a = univSpaceObjInRenderList((SpaceObj*)chunka->spaceobj);
-    bool b = univSpaceObjInRenderList((SpaceObj*)chunkb->spaceobj);
+    bool32 a = univSpaceObjInRenderList((SpaceObj*)chunka->spaceobj);
+    bool32 b = univSpaceObjInRenderList((SpaceObj*)chunkb->spaceobj);
 
     return (a || b) ? 0 : 1;
 }
@@ -1965,7 +2005,7 @@ void nebColourTendril(nebTendril* tendril, sdword lod)
     Outputs     :
     Return      : TRUE or FALSE, depending
 ----------------------------------------------------------------------------*/
-bool nebIsClipped(nebTendril* tendril)
+bool32 nebIsClipped(nebTendril* tendril)
 {
     vector veye, vobj;
     vecSub(veye, mrCamera->eyeposition, mrCamera->lookatpoint);
@@ -2002,7 +2042,7 @@ void nebRenderNebula(nebulae_t* neb)
     udword i;
     nebChunk* chunk;
     nebTendril* tendril;
-    bool fogOn, atOn, cullOff;
+    bool32 fogOn, atOn, cullOff;
     real32 maxDist;
 
     if (neb->numTendrils == 0 || smSensorsActive)
@@ -2092,7 +2132,10 @@ void nebRenderNebula(nebulae_t* neb)
     if (atOn) glEnable(GL_ALPHA_TEST);
     if (cullOff) glDisable(GL_CULL_FACE);
 
-    rndLightingEnable(TRUE);
+    if (usingShader)
+    {
+        rndLightingEnable(TRUE);
+    }
 }
 
 /*-----------------------------------------------------------------------------
@@ -2239,7 +2282,7 @@ static real32 nebradius = NEB_CHUNK_RADIUS*2.0f;
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void nebSetFog()
+void nebSetFog(void)
 {
     Node* node;
     SpaceObj* spaceobj;
@@ -2258,7 +2301,7 @@ void nebSetFog()
     while (node != NULL)
     {
         spaceobj = (SpaceObj*)listGetStructOfNode(node);
-        if (spaceobj->objtype == OBJ_NebulaType)
+        if (spaceobj->header.objtype == OBJ_NebulaType)
         {
             dist = fsqrt(spaceobj->cameraDistanceSquared);
             if (dist != 0.0f)
@@ -2317,10 +2360,6 @@ void nebSetFog()
 /*=============================================================================
     Save functions for nebula
 =============================================================================*/
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
 
 sdword nebChunkPtrToNum(nebulae_t* neb, nebChunk *nebChunk)
 {
@@ -2405,11 +2444,11 @@ void nebSave_nebTendril(nebulae_t* neb, nebTendril *nebtendril)
     chunk = CreateChunk(BASIC_STRUCTURE|SAVE_NEBTENDRIL,sizeof(nebTendril),nebtendril);
     savecontents = chunkContents(chunk);
 
-    savecontents->a = nebChunkPtrToNum(neb, savecontents->a);
-    savecontents->b = nebChunkPtrToNum(neb, savecontents->b);
+    savecontents->a = (nebChunk *)nebChunkPtrToNum(neb, savecontents->a);
+    savecontents->b = (nebChunk *)nebChunkPtrToNum(neb, savecontents->b);
 
-    savecontents->prev = nebTendrilPtrToNum(neb, savecontents->prev);
-    savecontents->next = nebTendrilPtrToNum(neb, savecontents->next);
+    savecontents->prev = (struct tendril_s *)nebTendrilPtrToNum(neb, savecontents->prev);
+    savecontents->next = (struct tendril_s *)nebTendrilPtrToNum(neb, savecontents->next);
 
     SaveThisChunk(chunk);
     memFree(chunk);
@@ -2431,11 +2470,11 @@ void nebSave_nebChunk(nebulae_t* neb, nebChunk *nebchunk)
 
     for (i=0;i<NEB_MAX_TENDRILS;i++)
     {
-        savecontents->tendrils[i] = nebTendrilPtrToNum(neb, savecontents->tendrils[i]);
+        savecontents->tendrils[i] = (void *)nebTendrilPtrToNum(neb, savecontents->tendrils[i]);
     }
 
-    savecontents->spaceobj = SpaceObjRegistryGetID(savecontents->spaceobj);
-    savecontents->nebulae = nebIndexOfNeb(neb);
+    savecontents->spaceobj = (void *)SpaceObjRegistryGetID(savecontents->spaceobj);
+    savecontents->nebulae = (void *)nebIndexOfNeb(neb);
 
     SaveThisChunk(chunk);
     memFree(chunk);
@@ -2598,6 +2637,3 @@ void nebLoad_Nebula(void)
     }
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif

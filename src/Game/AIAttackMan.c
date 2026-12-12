@@ -30,10 +30,10 @@
     Outputs     :
     Return      : TRUE if the ship is one to take out
 ----------------------------------------------------------------------------*/
-static bool aiaPriorityShipsConstraints(Ship *ship)
+static bool32 aiaPriorityShipsConstraints(Ship *ship)
 {
     ShipStaticInfo *shipstatic = ship->staticinfo;
-    bool dangerous = FALSE;
+    bool32 dangerous = FALSE;
 
     if (aiuShipIsntAnEnemyMothership(ship))
     {
@@ -103,7 +103,7 @@ AITeam *aiaSendRecon(SelectCommand *ships)
 
         if (team->shipList.selection->numShips)
         {
-            team_location = team->shipList.selection->ShipPtr[0]->posinfo.position;
+            team_location = team->shipList.selection->ShipPtr[0]->obj.posinfo.position;
         }
         else
         {
@@ -151,7 +151,7 @@ void aiaArmada(void)
     AITeam *recon_team;
     AITeamMove *recon_move;
     SelectCommand *sel_target = NULL;
-    bool visibility;
+    bool32 visibility;
     udword num_armada = aitFindNumTeamsWithFlag(TEAM_ARMADA);
 
     //build up armada strength more if enemy player doesn't have many battle
@@ -258,10 +258,10 @@ ShipPtr aiaGetTakeoutTarget(void)
     Outputs     : Creates a new team or two
     Return      : void
 ----------------------------------------------------------------------------*/
-bool aiaGenerateAttackType(AITeam *newteam, AttackType attacktype, bool ForceBig)
+bool32 aiaGenerateAttackType(AITeam *newteam, AttackType attacktype, bool32 ForceBig)
 {
     ShipPtr ship;
-    bool return_value = FALSE;
+    bool32 return_value = FALSE;
 
     switch (attacktype)
     {
@@ -410,7 +410,7 @@ bool aiaGenerateAttackType(AITeam *newteam, AttackType attacktype, bool ForceBig
     Outputs     : Creates a team and an order
     Return      : TRUE if the team was created
 ----------------------------------------------------------------------------*/
-bool aiaGenerateNewAttackOrder(AttackType attacktype)
+bool32 aiaGenerateNewAttackOrder(AttackType attacktype)
 {
     sdword index = aiCurrentAIPlayer->numAttackTeams;
     aiCurrentAIPlayer->attackTeam[aiCurrentAIPlayer->numAttackTeams++] = aitCreate(AttackTeam);
@@ -440,7 +440,7 @@ void aiaGenerateNewAttackTeam(sdword AttackTeamNumber)
 {
     AttackType randomAttack;
     udword probability_of_attack;
-    bool attack_type_found = FALSE;
+    bool32 attack_type_found = FALSE;
     udword i=0;
 
     aiCurrentAIPlayer->attackTeam[AttackTeamNumber] = aitCreate(AttackTeam);
@@ -771,12 +771,12 @@ void aiaProcessReconTeams(void)
     Outputs     : Creates some orders
     Return      : void
 ----------------------------------------------------------------------------*/
-bool aiaDivideNewShips(void)
+bool32 aiaDivideNewShips(void)
 {
     SelectCommand *NewShips = aiCurrentAIPlayer->newships.selection;
     udword numShipType[TOTAL_NUM_SHIPS];
     sdword i;
-    bool done = FALSE, newteam = FALSE;
+    bool32 done = FALSE, newteam = FALSE;
 
     for (i=0;i<TOTAL_NUM_SHIPS;i++)
     {
@@ -879,7 +879,7 @@ void aiaCleanupTeams(void)
 ----------------------------------------------------------------------------*/
 void aiaAttackManager(void)
 {
-    bool newteams = FALSE;
+    bool32 newteams = FALSE;
 
     aiaCleanupTeams();
 
@@ -961,7 +961,7 @@ void aiaProcessSwarm(void)
         numNewAttackTeams, numSwarmersPerTeam, numExtraSwarmers, newTeamNum,
         numNewSwarmGroups, numAdvPerTeam, numExtraAdv, numPodsPerTeam,
         numExtraPods, i, j, k, l, m;
-    bool fuelpod = FALSE, mothership = FALSE;
+    bool32 fuelpod = FALSE, mothership = FALSE;
     ShipPtr ship;
 
     if (aiCurrentAIPlayer->newships.selection->numShips)
@@ -1007,7 +1007,7 @@ void aiaProcessSwarm(void)
                     growSelectRemoveShipIndex(&aiCurrentAIPlayer->newships, i);
                     break;
                 case P2AdvanceSwarmer:
-                    if (bitTest(ship->attributes, ATTRIBUTES_TeamLeader))
+                    if (bitTest(ship->obj.attributes, ATTRIBUTES_TeamLeader))
                     {
                         selSelectionAddSingleShip(&newLeaders, ship);
                     }
@@ -1018,7 +1018,7 @@ void aiaProcessSwarm(void)
                     growSelectRemoveShipIndex(&aiCurrentAIPlayer->newships, i);
                     break;
                 case P2Swarmer:
-                    if (bitTest(ship->attributes, ATTRIBUTES_TeamLeader))
+                    if (bitTest(ship->obj.attributes, ATTRIBUTES_TeamLeader))
                     {
                         selSelectionAddSingleShip(&newLeaders, ship);
                     }
@@ -1198,7 +1198,7 @@ void aiaP2AttackManager(void)
     Non AI Related Stuff:
 =============================================================================*/
 //temporary bug fixin'
-bool aiaPlayerCanBuildShipType(ShipType shiptype, AIPlayer *aiplayer)
+bool32 aiaPlayerCanBuildShipType(ShipType shiptype, AIPlayer *aiplayer)
 {
     ShipStaticInfo *teststatic;
     ShipRace race;
@@ -1212,7 +1212,7 @@ bool aiaPlayerCanBuildShipType(ShipType shiptype, AIPlayer *aiplayer)
     }
 
     teststatic = GetShipStaticInfo(shiptype,race);
-    if (!bitTest(teststatic->staticheader.infoFlags, IF_InfoLoaded))
+    if (!bitTest(teststatic->common.infoFlags, IF_InfoLoaded))
     {
         return FALSE;       // this ship static info not loaded, so can't build
     }
@@ -1266,7 +1266,7 @@ void aiaTeamDied(struct AIPlayer *aiplayer,struct AITeam *team)
     }
 }
 
-bool aiaShipDied(struct AIPlayer *aiplayer, ShipPtr ship)
+bool32 aiaShipDied(struct AIPlayer *aiplayer, ShipPtr ship)
 {
     if ((aiplayer->aiaArmada.targets) && (clRemoveShipFromSelection(aiplayer->aiaArmada.targets, ship)))
     {

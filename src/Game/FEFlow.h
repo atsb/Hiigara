@@ -9,6 +9,9 @@
 #ifndef ___FEFLOW_H
 #define ___FEFLOW_H
 
+#include <SDL3/SDL_scancode.h>
+#include <SDL3/SDL_keycode.h>
+
 #include "Color.h"
 #include "Region.h"
 
@@ -133,9 +136,12 @@ enum tagFIBAtomFlagsff
 #define FE_NumberLanguages      5
 
 //hot key modifiers
-#define HKM_Control         0x01
-#define HKM_Alt             0x02
-#define HKM_Shift           0x04
+#define HKM_Control         SDL_SCANCODE_LCTRL
+#define HKM_Alt             SDL_SCANCODE_LALT
+#define HKM_Shift           SDL_SCANCODE_LSHIFT
+#define HKM_RControl         SDL_SCANCODE_RCTRL
+#define HKM_RAlt             SDL_SCANCODE_RALT
+#define HKM_RShift           SDL_SCANCODE_RSHIFT
 
 /*=============================================================================
     Type definitions:
@@ -204,6 +210,54 @@ typedef struct tagfeatom
 }
 featom;
 
+#ifdef HW_PTR_64
+typedef struct tagfescreen_disk
+{
+    udword name;   // *                              //name of screen for link purposes
+    udword flags;                               //flags for this screen
+    uword nLinks;                               //number of links in this screen
+    uword nAtoms;                               //number of atoms in screen
+    udword links;    // *                //pointer to list of links
+    udword atoms;    // *                //pointer to list of atoms
+}
+fescreen_disk;
+
+
+typedef struct tagfelink_disk
+{
+    udword name;    // *                             //optional name of this link
+    udword flags;                               //flags controlling behaviour of link
+    udword linkToName;  // *                         //name of screen to link to
+}
+felink_disk;
+
+
+typedef struct tagfeatom_disk
+{
+    udword  name;   //*                               //optional name of control
+    udword flags;                               //flags to control behavior
+    udword status;                              //status flags for this atom, checked etc.
+    ubyte  type;                                //type of control (button, scroll bar, etc.)
+    ubyte  borderWidth;                         //width, in pixels, of the border
+    uword  tabstop;                             //denotes the tab ordering of UI controls
+    color  borderColor;                         //optional color of border
+    color  contentColor;                        //optional color of content
+    sword  x,      loadedX;
+    sword  y,      loadedY;
+    sword  width,  loadedWidth;
+    sword  height, loadedHeight;
+    udword pData;    //*                    //pointer to type-specific data
+    udword attribs;    //*                         //sound(button atom) or font(static text atom) reference
+    char   hotKeyModifiers;
+    char   hotKey[FE_NumberLanguages];
+    char   pad2[2];
+    udword drawstyle[2];
+    udword  region; //*
+    udword pad[2];
+}
+featom_disk;
+#endif
+
 //type of a function callback for a front end
 typedef void (*fefunction)(char *name, featom *atom);
 
@@ -255,13 +309,13 @@ extern udword feTabStop;
 extern festackentry feStack[FE_StackDepth];     //actual stack data
 extern sdword feStackIndex;                     //index of CURRENT screen on stack
 extern fescreen *feTempMenuScreen;
-extern bool   feSavingMouseCursor;
-extern bool   feRenderEverything;
+extern bool32   feSavingMouseCursor;
+extern bool32   feRenderEverything;
 extern sdword feMenuLevel;
 extern sdword feDontFlush;
 
 #if FEF_TEXTURES_DISABLABLE
-extern bool fetEnableTextures;
+extern bool32 fetEnableTextures;
 #endif
 
 /*=============================================================================
@@ -300,9 +354,7 @@ sdword feStartup(void);
 void feReset(void);
 void feShutdown(void);
 
-void feFunctionExecute(char *name, featom *atom, bool firstcall);
-
-bool feShouldSaveMouseCursor(void);
+void feFunctionExecute(char *name, featom *atom, bool32 firstcall);
 
 //load in a front end screen
 fibfileheader *feScreensLoad(char *fileName);
@@ -354,8 +406,8 @@ void feToggleButtonSet(char *name, sdword bPressed);
 //misc...
 void feScreenDisappear(char *string, featom *atom);
 void feMenuDisappear(char *string, featom *atom);
-regionhandle feRegionsAdd(regionhandle parent, fescreen *screen, bool moveToFront);
-regionhandle feFindRadioButtonRegion(regionhandle temp, bool selected);
+regionhandle feRegionsAdd(regionhandle parent, fescreen *screen, bool32 moveToFront);
+regionhandle feFindRadioButtonRegion(regionhandle temp, bool32 selected);
 
 struct uiclistwindow;
 void feWheelNegative(struct uiclistwindow *listwindow);
@@ -370,7 +422,7 @@ sdword feResRepositionCentredY(sdword y);
 sdword feResRepositionScaledX(sdword x);
 sdword feResRepositionScaledY(sdword y);
 
-bool feAllScreensReposition(void);
+bool32 feAllScreensReposition(void);
 
 udword feButtonProcess(regionhandle region, smemsize ID, udword event, udword data);
 

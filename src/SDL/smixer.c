@@ -9,6 +9,7 @@
 =============================================================================*/
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "fquant.h"
 #include "soundcmn.h"
@@ -53,7 +54,7 @@ udword mixerticks = 0;
 udword panicdur = 0L;
 udword framecount = 0L;
 
-bool panicflag=FALSE;
+bool32 panicflag=FALSE;
 sdword numvoices = 0;
 
 udword buffersize;
@@ -71,19 +72,19 @@ real32 mixbuffer1L[FQ_SIZE], mixbuffer1R[FQ_SIZE], mixbuffer2L[FQ_SIZE], mixbuff
 
 //extern LPDIRECTSOUND lpDirectSound;
 extern CHANNEL channels[];
-extern bool soundinited;
+extern bool32 soundinited;
 extern STREAM streams[];
 extern CHANNEL speechchannels[];
 extern sdword numstreams;
-extern bool bDirectSoundCertified;
+extern bool32 bDirectSoundCertified;
 extern SENTENCELUT *SentenceLUT;
 extern real32 MasterEQ[];
 
 extern SOUNDCOMPONENT	mixer;
 extern SOUNDCOMPONENT	streamer;
 
-extern bool bSoundPaused;
-extern bool bSoundDeactivated;
+extern bool32 bSoundPaused;
+extern bool32 bSoundDeactivated;
 
 extern sdword soundnumvoices;
 extern sdword soundvoicemode;
@@ -178,8 +179,8 @@ void soundPanicReset(void)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
-sdword isoundmixerinit(SDL_AudioSpec *aspec)
+----------------------------------------------------------------------------*/	
+sdword isoundmixerinit(void)
 {
 #ifndef _MACOSX_FIX_SOUND
 
@@ -218,7 +219,7 @@ sdword isoundmixerinit(SDL_AudioSpec *aspec)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 void isoundmixerrestore(void)
 {
 	mixer.timeout = 0;
@@ -231,7 +232,7 @@ void isoundmixerrestore(void)
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
+----------------------------------------------------------------------------*/	
 sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2)
 {
 #ifndef _MACOSX_FIX_SOUND
@@ -336,7 +337,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 				// save number of voices
 				numvoices=soundnumvoices;
 			}
-
+			
 			// save frame number
 			framecount=rndFrameCount;
 		}
@@ -345,13 +346,13 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 	///////////////////////
 	// end panic mode code
 	///////////////////////
-
+	
 	/* clear the mixbuffers */
 	memset(mixbuffer1L, 0, FQ_SIZE * sizeof(real32));
 	memset(mixbuffer1R, 0, FQ_SIZE * sizeof(real32));
 	memset(mixbuffer2L, 0, FQ_SIZE * sizeof(real32));
 	memset(mixbuffer2R, 0, FQ_SIZE * sizeof(real32));
-
+	
 	/* mix the speech first */
 	if (streams != NULL)
 	{
@@ -364,7 +365,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 				pstream = &streams[i];
 				pchan = &speechchannels[i];
 				pqueue = &pstream->queue[pstream->playindex];
-
+	
 				if (pstream->blockstatus[pstream->readblock] == 0)
 				{
 					if (pchan->status == SOUND_STOPPING)
@@ -376,23 +377,23 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 					}
 					continue;
 				}
-
+	
 				if (pstream->blockstatus[pstream->readblock] == 1)
 				{
 					pstream->blockstatus[pstream->readblock] = 2;
 				}
-
+	
 				amountread = isoundmixerdecodeEffect(pchan->currentpos, pchan->mixbuffer1, pchan->mixbuffer2, pchan->exponentblockL,
 								pchan->fqsize, pchan->bitrate, pqueue->effect);
 				pchan->currentpos += amountread;
 				pchan->amountread += amountread;
-
+				
 				/* figure out any volume fades, pan fades, etc */
 				if (pchan->volticksleft)
 				{
 					pchan->volume += pchan->volfade;
 					pchan->volticksleft--;
-
+					
 					if (pchan->volticksleft <= 0)
 					{
 						pchan->volfade = 0.0f;
@@ -400,17 +401,17 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 						pchan->volticksleft = 0;
 						pchan->voltarget = -1;
 					}
-
+	
 					if ((sword)pchan->volume > SOUND_VOL_MAX)
 					{
 						pchan->volume = SOUND_VOL_MAX;
 					}
-
+	
 					if ((sword)pchan->volume < SOUND_VOL_MIN)
 					{
 						pchan->volume = SOUND_VOL_MIN;
 					}
-
+	
 					if ((pchan->status == SOUND_STOPPING) && (pchan->volume == SOUND_VOL_MIN))
 					{
 						if (pstream->numqueued == 0)
@@ -434,10 +435,10 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 						pchan->status = SOUND_FREE;
 						continue;
 					}
-
+					
 					SNDcalcvolpan(pchan);
 				}
-
+	
 				/******************************************************************************/
 				/* Shane - pchan->volfactorL BELOW IS PROBABLY NOT THE PROPER VOLUME. - Janik */
 				/******************************************************************************/
@@ -454,7 +455,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 						fqMix(pchan->mixbuffer1,channels[chan].mixbuffer1, 1.0f);	//channels[chan].volfactorL);
 						fqMix(pchan->mixbuffer2,channels[chan].mixbuffer2, 1.0f);	//channels[chan].volfactorL);
 					}
-
+	
 					/* do the EQ and Delay or Acoustic Model stuff */
 					if (pqueue->eq != NULL)
 					{
@@ -465,32 +466,32 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 							fqEqualize(pchan->mixbuffer2, pqueue->eq->eq);
 						}
 					}
-
+		
 					if (pqueue->effect != NULL)
 					{
 						// Add tone
 						fqAddToneE(pchan->mixbuffer1, pqueue->effect);
 						fqAddToneE(pchan->mixbuffer2, pqueue->effect);
-
+				
 						// Generate break
 						fqAddBreakE(pchan->mixbuffer1, pqueue->effect);
 						fqAddBreakE(pchan->mixbuffer2, pqueue->effect);
-
+						
 						// Add noise
 						fqAddNoiseE(pchan->mixbuffer1, pqueue->effect);
 						fqAddNoiseE(pchan->mixbuffer2, pqueue->effect);
-
+					
 						// Limit
 						fqLimitE(pchan->mixbuffer1, pqueue->effect);
 						fqLimitE(pchan->mixbuffer2, pqueue->effect);
-
+	
 						// Filter
 						fqFilterE(pchan->mixbuffer1, pqueue->effect);
 						fqFilterE(pchan->mixbuffer2, pqueue->effect);
-
+	
 						scaleLevel = pqueue->effect->fScaleLev;
 					}
-
+		
 					if (pqueue->delay != NULL)
 					{
 						if (pqueue->delay->flags & STREAM_FLAGS_ACMODEL)
@@ -509,7 +510,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 						}
 					}
 				}
-
+	
 				/* add it to mix buffer */
 				fqMix(mixbuffer1L,pchan->mixbuffer1,pchan->volfactorL * scaleLevel);
 				fqMix(mixbuffer2L,pchan->mixbuffer2,pchan->volfactorL * scaleLevel);
@@ -531,11 +532,11 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 						// Add tone
 						fqAddToneE(pchan->mixbuffer1R, pqueue->effect);
 						fqAddToneE(pchan->mixbuffer2R, pqueue->effect);
-
+				
 						// Generate break
 						fqAddBreakE(pchan->mixbuffer1R, pqueue->effect);
 						fqAddBreakE(pchan->mixbuffer2R, pqueue->effect);
-
+						
 						// Add noise
 						fqAddNoiseE(pchan->mixbuffer1R, pqueue->effect);
 						fqAddNoiseE(pchan->mixbuffer2R, pqueue->effect);
@@ -558,13 +559,13 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 					fqMix(mixbuffer1R,pchan->mixbuffer1,pchan->volfactorR * scaleLevel);
 					fqMix(mixbuffer2R,pchan->mixbuffer2,pchan->volfactorR * scaleLevel);
 				}
-
+	
 				/* this is a clock for the fequency filtering/effects */
 				if (pqueue->effect != NULL)
 				{
 					pqueue->effect->nClockCount++;
 				}
-
+	
 				if ((pchan->currentpos == (sbyte *)(pstream->buffer + (pstream->blocksize * (pstream->readblock + 1)))) ||
 					(pchan->currentpos == (sbyte *)pstream->writepos))
 				{
@@ -574,7 +575,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 						pstream->readblock = 0;
 					}
 				}
-
+	
 				if (pchan->amountread == pqueue->size)
 				{
 					pchan->amountread = 0;
@@ -602,10 +603,10 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 							{
 								pstream->queue[pstream->playindex].mixHandle = pqueue->mixHandle;
 							}
-						}
+						}			
 					}
 				}
-
+	
 				if (pchan->currentpos >= pchan->endpos)
 				{
 					/* get the next block */
@@ -630,7 +631,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 					continue;
 				}
 			}
-
+			
 			if (pchan->status == SOUND_LOOPEND)
 			{
 				pchan->status = SOUND_PLAYING;
@@ -661,7 +662,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 			{
 				pchan->volume += pchan->volfade;
 				pchan->volticksleft--;
-
+				
 				if (pchan->volticksleft <= 0)
 				{
 					pchan->volfade = 0.0f;
@@ -685,7 +686,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 					SNDreleasebuffer(pchan);
 					continue;
 				}
-
+				
 				SNDcalcvolpan(pchan);
 			}
 
@@ -693,24 +694,24 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 			{
 				pchan->pan += pchan->panfade;
 				pchan->panticksleft--;
-
+				
 				if (pchan->panticksleft <= 0)
 				{
 					pchan->panfade = 0;
 					pchan->pan = pchan->pantarget;
 					pchan->panticksleft = 0;
 				}
-
+			
 				if (pchan->pan > SOUND_PAN_MAX)
 				{
 					pchan->pan =  SOUND_PAN_MIN + (pchan->pan - SOUND_PAN_MAX);
 				}
-
+			
 				if (pchan->pan < SOUND_PAN_MIN)
 				{
 					pchan->pan = SOUND_PAN_MAX + (pchan->pan - SOUND_PAN_MIN);
 				}
-
+				
 				SNDcalcvolpan(pchan);
 			}
 
@@ -718,7 +719,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 			{
 				pchan->pitch += pchan->pitchfade;
 				pchan->pitchticksleft--;
-
+				
 				if (pchan->pitchticksleft <= 0)
 				{
 					pchan->pitchfade = 0.0f;
@@ -726,7 +727,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 					pchan->pitchticksleft = 0;
 				}
 			}
-
+			
 			/******************************************************/
 			/* Shane - Try the pitch shift again below... - Janik */
 			/******************************************************/
@@ -742,7 +743,7 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 				fqEqualize(pchan->mixbuffer1, pchan->cardiodfilter);
 				fqEqualize(pchan->mixbuffer2, pchan->cardiodfilter);
 			}
-
+			
 			/* equalize this sucker */
 			fqEqualize(pchan->mixbuffer1, pchan->filter);
 			fqEqualize(pchan->mixbuffer2, pchan->filter);
@@ -755,9 +756,9 @@ sdword isoundmixerprocess(void *pBuf1, udword nSize1, void *pBuf2, udword nSize2
 				fqMix(mixbuffer2R,pchan->mixbuffer2,pchan->volfactorR);
 			}
 		}
-
+		
 	}
-
+	
 	fqEqualize(mixbuffer1L, MasterEQ);
 	fqEqualize(mixbuffer2L, MasterEQ);
 	fqEqualize(mixbuffer1R, MasterEQ);
@@ -804,7 +805,7 @@ sdword isoundmixerdecodeEffect(sbyte *readptr, real32 *writeptr1, real32 *writep
 
 	// Check size
 	if(size > dctsize) size=dctsize;
-
+	
 	if (effect != NULL)
 	{
 		fqGenQNoiseE((char *)tempblock, bitrate, effect);
@@ -814,7 +815,7 @@ sdword isoundmixerdecodeEffect(sbyte *readptr, real32 *writeptr1, real32 *writep
 					FQ_LEN, bitrate, size);
 
 	return (bitrate >> 3);
-#endif
+#endif 
 }
 
 /*-----------------------------------------------------------------------------
@@ -823,92 +824,81 @@ sdword isoundmixerdecodeEffect(sbyte *readptr, real32 *writeptr1, real32 *writep
 	Inputs		:
 	Outputs		:
 	Return		:
-----------------------------------------------------------------------------*/
-static Uint8 oddbuf[MIX_BLOCK_SIZE];
-static udword oddbufpos = 0;
+----------------------------------------------------------------------------*/	
 
-void isoundmixerqueueSDL(Uint8 *stream, int len)
+/* Cataclysm OpenAL output lifecycle, using SDL threads on every platform. */
+#include "cat_openal.h"
+static SDL_Thread *outputThread;
+static SDL_AtomicInt outputStop, outputInitResult;
+static SDL_Semaphore *outputReady;
+
+static int smixOpenALBlock(short *pcm, void *user)
 {
-	udword size_written = 0;
-
-	/* dbgAssertOrIgnore((len % MIX_BLOCK_SIZE) == 0); */
-
-//GE01
-//This code is different, so I'll just put my code in a different block then come back
-//to fix it once I know that sound is working....
-#ifdef _X86_64_BROKEN	// this skips and makes noise; the original code in #else works ok on X86_64
-    while (size_written + MIX_BLOCK_SIZE < len) {
-        // process 256 samples, 16-bit (independent of # of channels)
-        isoundmixerprocess(stream + size_written,
-                FQ_SIZE * sizeof(short),
-                NULL, 0);
-        /* write(adump_fd, lpvWritePtr, FQ_SIZE * sizeof(short)); */
-        size_written += MIX_BLOCK_SIZE;
-    }
-    if (size_written < len) {    //Don't have a full block, so problem with memory overwrites..
-        isoundmixerprocess(stream + size_written,
-//              FQ_SIZE * sizeof(short),
-                (len - size_written) /2,
-                NULL, 0);
-        size_written += (len - size_written);
-    }
-
-#else
-	if (oddbufpos > 0) {
-		memcpy(stream, oddbuf + oddbufpos, MIX_BLOCK_SIZE - oddbufpos);
-		size_written += MIX_BLOCK_SIZE - oddbufpos;
-		oddbufpos = 0;
-	}
-
-	while (size_written < len) {
-		// process 256 samples, 16-bit (independent of # of channels)
-		if (size_written + MIX_BLOCK_SIZE > len) {
-			isoundmixerprocess(oddbuf, FQ_SIZE * sizeof(short), NULL, 0);
-			oddbufpos = len - size_written;
-			memcpy(stream + size_written, oddbuf, oddbufpos);
-			size_written += oddbufpos;
-		} else {
-			isoundmixerprocess(stream + size_written,
-					FQ_SIZE * sizeof(short),
-					NULL, 0);
-			/* write(adump_fd, lpvWritePtr, FQ_SIZE * sizeof(short)); */
-			size_written += MIX_BLOCK_SIZE;
-		}
-	}
-#endif
+    (void)user;
+    return isoundmixerprocess(pcm, CAT_AUDIO_FRAMES * 2, NULL, 0);
 }
 
-void soundfeedercb(void *userdata, Uint8 *stream, int len)
+static int soundOpenALWorker(void *unused)
 {
-	memset(stream, 0, len);
-	if (mixer.status >= SOUND_PLAYING) {
-		isoundmixerqueueSDL(stream, len);
-	}
-	else {
-		memset(stream, 0, len);
-		if (mixer.status == SOUND_STOPPED &&
-				!bSoundPaused && !bSoundDeactivated)
-		{
-			mixer.status = SOUND_PLAYING;
-		}
-	}
-	if (mixer.status == SOUND_STOPPING)
-	{
-		/* check and see if its done yet */
-		if (mixer.timeout <= mixerticks)
-		{
-			mixer.timeout = 0;
-			mixer.status = SOUND_STOPPED;
-			SDL_PauseAudio(TRUE);
-		}
-	}
-	if (bSoundPaused && (mixer.status == SOUND_PLAYING))
-	{
-		mixer.status = SOUND_STOPPING;
-	}
-	if (bSoundDeactivated && (mixer.status == SOUND_PLAYING))
-	{
-		mixer.status = SOUND_STOPPED;
-		SDL_PauseAudio(TRUE);
-	}
+    (void)unused;
+    if (catAudioOpen(FQ_RATE) != 0) {
+        dbgMessagef("OpenAL initialization failed: %s", catAudioError());
+        SDL_SignalSemaphore(outputReady);
+        return 1;
+    }
+    mixer.status = bSoundPaused || bSoundDeactivated ? SOUND_STOPPED : SOUND_PLAYING;
+    dbgMessagef("OpenAL output ready: %s; %d Hz stereo s16", catAudioDevice(), FQ_RATE);
+    SDL_SetAtomicInt(&outputInitResult, SOUND_OK);
+    SDL_SignalSemaphore(outputReady);
+    while (!SDL_GetAtomicInt(&outputStop)) {
+        if (mixer.status >= SOUND_PLAYING) {
+            if (bSoundDeactivated) {
+                if (catAudioReset() != 0) dbgFatalf(DBG_Loc, "%s", catAudioError());
+                mixer.status = SOUND_STOPPED;
+                continue;
+            }
+            if (catAudioPump(smixOpenALBlock, NULL) != 0)
+                dbgFatalf(DBG_Loc, "%s", catAudioError());
+            if (mixer.status == SOUND_STOPPING && mixer.timeout <= mixerticks) {
+                if (catAudioReset() != 0) dbgFatalf(DBG_Loc, "%s", catAudioError());
+                mixer.timeout = 0;
+                mixer.status = SOUND_STOPPED;
+            }
+            if (bSoundPaused && mixer.status == SOUND_PLAYING)
+                mixer.status = SOUND_STOPPING;
+        } else if (mixer.status == SOUND_STOPPED && !bSoundPaused && !bSoundDeactivated) {
+            mixer.status = SOUND_PLAYING;
+        }
+        SDL_Delay(2);
+    }
+    catAudioClose();
+    mixer.status = SOUND_FREE;
+    return 0;
+}
+
+void soundOutputClose(void)
+{
+    if (outputThread) {
+        SDL_SetAtomicInt(&outputStop, 1);
+        SDL_WaitThread(outputThread, NULL);
+        outputThread = NULL;
+    }
+    if (outputReady) SDL_DestroySemaphore(outputReady);
+    outputReady = NULL;
+}
+
+sdword soundOutputOpen(void)
+{
+    SDL_SetAtomicInt(&outputStop, 0);
+    SDL_SetAtomicInt(&outputInitResult, SOUND_ERR);
+    outputReady = SDL_CreateSemaphore(0);
+    if (!outputReady) return SOUND_ERR;
+    outputThread = SDL_CreateThread(soundOpenALWorker, "Homeworld OpenAL", NULL);
+    if (!outputThread) { soundOutputClose(); return SOUND_ERR; }
+    SDL_WaitSemaphore(outputReady);
+    if (SDL_GetAtomicInt(&outputInitResult) != SOUND_OK) {
+        soundOutputClose();
+        return SOUND_ERR;
+    }
+    return SOUND_OK;
 }

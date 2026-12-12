@@ -6,6 +6,8 @@
     Copyright Relic Entertainment, Inc.  All rights reserved.
 =============================================================================*/
 
+#include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -13,17 +15,17 @@
 #include <strings.h>
 #endif
 
-#include <math.h>
 #include "Debug.h"
-#include "Memory.h"
 #include "File.h"
-#include "SpaceObj.h"
-#include "Vector.h"
 #include "Matrix.h"
-#include "Universe.h"
-#include "NIS.h"
-#include "mainrgn.h"
+#include "Memory.h"
 #include "MeshAnim.h"
+#include "NIS.h"
+#include "SpaceObj.h"
+#include "Types.h"
+#include "Universe.h"
+#include "Vector.h"
+#include "mainrgn.h"
 
 #ifdef _MSC_VER
 #define strcasecmp _stricmp
@@ -34,7 +36,7 @@
 =============================================================================*/
 #if MR_TEST_HPB
 sdword madTestHPBIndex = 0;
-extern bool mrTestHPBMode;
+extern bool32 mrTestHPBMode;
 extern real32 mrHeading, mrPitch, mrBank;
 #endif
 
@@ -48,6 +50,139 @@ static Ship *madDupeShip;
 /*=============================================================================
     Functions:
 =============================================================================*/
+
+
+#ifdef HW_PTR_64
+sdword madFileLoadAndConvertTo64Bit(char *fileName, void** loadAddress)
+{
+    int i;
+    int j;
+
+    int loopvar;
+    int loopcount;
+
+    int oldLength;
+    int newLength;
+
+    int madOpArgs=0;
+    int madOpArgsThis=0;
+
+    madheader_disk *oldHeader = NULL;
+    madheader *newHeader = NULL;
+
+    madanimation_disk *oldAnim = NULL;
+    madanimation *newAnim = NULL;
+
+    madobjpath_disk *oldMOP = NULL;
+    madobjpath *newMOP = NULL;
+
+    int madobjloop = 0;
+
+    memsize offset=0;
+    memsize loopsize=0;
+
+    ubyte *oldptr = NULL;
+    ubyte *newptr = NULL;
+    ubyte *oldbase = NULL;
+    ubyte *newbase = NULL;
+
+
+    oldLength = fileLoadAlloc(fileName, (void **)&oldbase, NonVolatile);
+    oldHeader = oldptr = oldbase;
+
+    //printf("%s size is %d\n",oldFile, oldLength);
+
+    newLength = 2*oldLength;
+
+    offset = newLength;
+
+    //newbase = malloc(2*oldLength);
+    newbase = memAlloc(2* oldLength, "mad 64bit conversion", 0); 
+    newHeader = newbase;
+    newptr =  (void*) newbase;
+
+    memset (newbase, 0 ,2*oldLength);
+  
+
+    strncpy(newHeader->identifier,oldHeader->identifier, 8);
+    newHeader->version = oldHeader->version;
+    newHeader->stringBlockLength = oldHeader->stringBlockLength;
+    newHeader->length = oldHeader->length;
+    newHeader->framesPerSecond = oldHeader->framesPerSecond;
+    newHeader->nObjects = oldHeader->nObjects;
+    newHeader->nAnimations = oldHeader->nAnimations;
+
+    oldAnim=(madanimation_disk*)&oldHeader->anim;    
+    newAnim=(madanimation*)&(newHeader->anim);    
+
+    for (loopvar = 0; loopvar < newHeader->nAnimations; loopvar++){
+        newAnim->name = (char*)(memsize)oldAnim->name;
+        newAnim->startTime = oldAnim->startTime;
+        newAnim->endTime = oldAnim->endTime;
+        newAnim->flags = oldAnim->flags;
+
+        newAnim++;
+        oldAnim++;
+    }
+        
+    newHeader->objPath=(madobjpath*)((memsize) newAnim - (memsize)newbase);
+
+    oldMOP = (madobjpath_disk*) oldAnim;
+    newMOP = (madobjpath*) newAnim;
+
+    oldptr = oldbase + oldMOP->times;
+
+    newptr = (void*) newMOP;
+    newptr += sizeof(madobjpath) * newHeader->nObjects;
+    offset = (memsize) ( (memsize)(newptr) - (memsize)(newbase));
+
+    madOpArgs=sizeof(udword) /*times*/ + sizeof(tcb) /*parameters*/
+                + sizeof(real32[6]) /*path*/;
+
+    //printf("sizeof madOpArgs= %d\n",madOpArgs);
+
+    for (madobjloop=0; madobjloop <newHeader->nObjects ; madobjloop++){
+
+        madOpArgsThis = oldMOP->nKeyframes * madOpArgs;
+
+        oldptr = oldbase + oldMOP->times;
+
+        memcpy (newptr,oldptr,madOpArgsThis);
+
+        newMOP->name = (char*)(memsize)oldMOP->name;
+        newMOP->nameCRC = oldMOP->nameCRC;
+        newMOP->animationBits = oldMOP->animationBits;
+        newMOP->nKeyframes = oldMOP->nKeyframes;
+
+        newMOP->times = (real32*)offset;
+        newMOP->parameters = (tcb*)( offset + sizeof(real32) * oldMOP->nKeyframes);
+        for (j=0; j<6 ; j++){
+        
+            newMOP->path[j] = (real32*) (offset + 
+            (sizeof(tcb) + sizeof(real32) +(sizeof(real32) * j)) 
+            * oldMOP->nKeyframes );
+        }
+
+    
+        oldMOP++;
+        newMOP++;
+        offset +=madOpArgsThis;
+        newptr +=madOpArgsThis;
+    }
+ 
+    newHeader->stringBlock = (char*)offset;
+
+    memcpy(newptr, oldbase + oldHeader->stringBlock, oldHeader->stringBlockLength);
+
+    newptr += oldHeader->stringBlockLength;
+    offset += oldHeader->stringBlockLength;
+
+    memFree(oldbase);
+    *loadAddress = newbase;
+    return offset;
+}
+#endif
+
 
 /*-----------------------------------------------------------------------------
     Name        : madFileLoad
@@ -64,20 +199,18 @@ madheader *madFileLoad(char *fileName)
     madheader header;
     madheader *newHeader;
     sdword index, j;
-    filehandle file;
     sdword fileSize;
-
-#ifdef _X86_64
-    char newFileName[80];
-    sprintf(newFileName, "%s.64",fileName);
-    fileName = newFileName;
-#endif
+    ubyte *loadAddress;
 
     dbgAssertOrIgnore(fileName != NULL);
 
-    fileSize = fileSizeGet(fileName, 0);
-    file = fileOpen(fileName, 0);
-    fileBlockRead(file, &header, madHeaderSize(0));
+#ifdef HW_PTR_64
+    fileSize = madFileLoadAndConvertTo64Bit(fileName, (void **)&loadAddress);
+#else
+    fileSize = fileLoadAlloc(fileName, (void **)&loadAddress, NonVolatile);     //load in the file
+#endif
+
+    memcpy(&header, loadAddress, madHeaderSize(0));
 
 #if FIX_ENDIAN
 	header.version           = FIX_ENDIAN_FLOAT_32( header.version );
@@ -107,12 +240,12 @@ madheader *madFileLoad(char *fileName)
 
     newHeader = memAlloc(fileSize - header.stringBlockLength, "meshAnimation", NonVolatile);
     *newHeader = header;
-    fileBlockRead(file, &newHeader->anim[0], fileSize - newHeader->stringBlockLength - madHeaderSize(0));
+    memcpy(&newHeader->anim[0], loadAddress + madHeaderSize(0), fileSize - newHeader->stringBlockLength - madHeaderSize(0));
 
     newHeader->stringBlock = memAlloc(newHeader->stringBlockLength, "madStringBlock", NonVolatile);//!!!should this be non volatile?  I guess it depends on how soon the string block is freed, if ever.
-    fileBlockRead(file, newHeader->stringBlock, newHeader->stringBlockLength);
+    memcpy(newHeader->stringBlock, loadAddress + fileSize - newHeader->stringBlockLength, newHeader->stringBlockLength);
+    memFree(loadAddress);
 
-    fileClose(file);
 #if MAD_VERBOSE_LEVEL >= 2
     dbgMessagef("madFileLoad: loaded %d animations for %d objects from '%s'", newHeader->nAnimations, newHeader->nObjects, fileName);
 #endif
@@ -197,8 +330,7 @@ void madHeaderDelete(madheader *header)
     Outputs     :
     Return      : (Matrix not updated)
 ----------------------------------------------------------------------------*/
-bool madAnimBindingPause(udword flags, hmatrix *startMatrix, hmatrix *matrixDest, void *data, sdword ID)
-{
+bool32 madAnimBindingPause(udword flags, hmatrix *startMatrix, hmatrix *matrixDest, void *data, smemsize ID) {
     return(FALSE);
 }
 
@@ -212,8 +344,7 @@ bool madAnimBindingPause(udword flags, hmatrix *startMatrix, hmatrix *matrixDest
     Outputs     : matrixDest - animated matrix
     Return      : TRUE = matrix updated
 ----------------------------------------------------------------------------*/
-bool madAnimBindingUpdate(udword flags, hmatrix *startMatrix, hmatrix *matrixDest, void *data, sdword ID)
-{
+bool32 madAnimBindingUpdate(udword flags, hmatrix *startMatrix, hmatrix *matrixDest, void *data, smemsize ID) {
     real32 timeElapsed;
     Ship *ship = (Ship *)data;
     sdword j, startPoint;
@@ -330,7 +461,7 @@ void madBindingsPost(meshdata *mesh, struct shipbindings *bindings, sdword curre
     Outputs     :
     Return      : FALSE (keep on walking)
 ----------------------------------------------------------------------------*/
-bool madBindingListCallback(meshdata *mesh, polygonobject *object, sdword iObject)
+bool32 madBindingListCallback(meshdata *mesh, polygonobject *object, sdword iObject)
 {
     sdword j;
 
@@ -370,10 +501,10 @@ foundOne:
                     bindings for all LOD's of the mesh.
     Return      : void
 ----------------------------------------------------------------------------*/
-void madAnimBindingsDupe(Ship *ship, ShipStaticInfo *staticInfo,bool LoadingGame)
+void madAnimBindingsDupe(Ship *ship, ShipStaticInfo *staticInfo,bool32 LoadingGame)
 {
     shipbindings *bindings = &ship->madBindings->bindings;
-    lodinfo *LOD = staticInfo->staticheader.LOD;
+    lodinfo *LOD = staticInfo->common.LOD;
     sdword index, j, level;
     meshdata * mesh;
     splinecurve *curve;
@@ -497,7 +628,7 @@ foundTime:
     Outputs     :
     Return      : TRUE if the animation ends
 ----------------------------------------------------------------------------*/
-bool madAnimationUpdate(Ship *ship, real32 timeElapsed)
+bool32 madAnimationUpdate(Ship *ship, real32 timeElapsed)
 {
     madanim *anim = ship->madBindings;
     madheader *header = anim->header;
@@ -589,8 +720,8 @@ sdword madAnimIndexFindByName(madheader *header, char *name)
 sdword madGunBindingIndexFindByName(ShipStaticInfo *info, char *name)
 {
     sdword index;
-    mhbinding *list = info->staticheader.LOD->level[0].hBindings;
-    meshdata *mesh = (meshdata *)info->staticheader.LOD->level[0].pData;
+    mhbinding *list = info->common.LOD->level[0].hBindings;
+    meshdata *mesh = (meshdata *)info->common.LOD->level[0].pData;
 
     dbgAssertOrIgnore(list != NULL);
     dbgAssertOrIgnore(mesh != NULL);
@@ -620,7 +751,7 @@ sdword madGunBindingIndexFindByName(ShipStaticInfo *info, char *name)
     Return      : TRUE means stop walking, take a rest
 ----------------------------------------------------------------------------*/
 /*
-bool madBindingFindCallback(meshdata *mesh, polygonobject *object, sdword iObject)
+bool32 madBindingFindCallback(meshdata *mesh, polygonobject *object, sdword iObject)
 {
     sdword j;
 
@@ -682,7 +813,7 @@ sdword madBindingIndexFindByName(madheader *header, char *name)
     Outputs     :
     Return      : void
 ----------------------------------------------------------------------------*/
-void madAnimationPause(Ship *ship, bool bFreeze)
+void madAnimationPause(Ship *ship, bool32 bFreeze)
 {
     madanim *anim = ship->madBindings;
     sdword index;
@@ -762,7 +893,7 @@ void madAnimBindingMatrix(matrix *destMatrix, vector *destPos, Ship *ship, sdwor
     }
     else
     {                                                       //no animation playing
-        lodInfo = ship->staticinfo->staticheader.LOD;
+        lodInfo = ship->staticinfo->common.LOD;
         dbgAssertOrIgnore((lodInfo->level[0].flags & LM_LODType) == LT_Mesh);//make sure right type
         mesh = (meshdata *)lodInfo->level[0].pData;
         bindingListSource = lodInfo->level[0].hBindings;    //pointer to LOD0 bindings
@@ -776,10 +907,6 @@ void madAnimBindingMatrix(matrix *destMatrix, vector *destPos, Ship *ship, sdwor
 /*=============================================================================
     Save Game Stuff:
 =============================================================================*/
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
 
 void PreFix_madBindings(Ship *ship,Ship *fixcontents)
 {
@@ -851,8 +978,3 @@ void Fix_madBindings(Ship *ship)
         ship->bindings = &madBindings->bindings;
     }
 }
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
-

@@ -8,6 +8,7 @@
 //  Created 7/5/1997 by gshaw
 // =============================================================================
 
+#include <stdio.h>
 #include "CommandLayer.h"
 
 #include "AIPlayer.h"
@@ -57,14 +58,14 @@ static void AttackCleanup(struct CommandToDo *attacktodo);
 static AttackTargets *allocateMultipleAttackTargets(Ship *ship);
 static void pickMultipleAttackTargets(Ship *ship,AttackCommand *attack);
 void ChangeOrderToHalt(CommandToDo *alreadycommand);
-bool processMoveToDo(CommandToDo *movetodo,bool passiveAttacked);
-bool processMpHyperspaceingToDo(CommandToDo *movetodo);
-bool processMoveLeaderToDo(CommandToDo *movetodo,bool passiveAttacked);
+bool32 processMoveToDo(CommandToDo *movetodo,bool32 passiveAttacked);
+bool32 processMpHyperspaceingToDo(CommandToDo *movetodo);
+bool32 processMoveLeaderToDo(CommandToDo *movetodo,bool32 passiveAttacked);
 void clMoveThese(CommandLayer *comlayer,SelectCommand *selectcom,vector from,vector to);
 void clMpHyperspaceThese(CommandLayer *comlayer,SelectCommand *selectcom,vector from,vector to);
-bool isSelectionExclusivlyStrikeCraft(SelectCommand *selection);
-bool isSelectionExclusivlyStrikeCraftorNoMoveAndAttackShips(SelectCommand *selection);
-bool selectionHasSwarmers(SelectCommand *selection);
+bool32 isSelectionExclusivlyStrikeCraft(SelectCommand *selection);
+bool32 isSelectionExclusivlyStrikeCraftorNoMoveAndAttackShips(SelectCommand *selection);
+bool32 selectionHasSwarmers(SelectCommand *selection);
 void removeShipFromMpHyperspaceing(Ship *ship);
 
 /*=============================================================================
@@ -104,7 +105,7 @@ extern sdword FIGHTER_BREAK_ANGLE_MAX;
 extern sdword FIGHTER_BREAK_VERTICAL_ANGLE_MIN;
 extern sdword FIGHTER_BREAK_VERTICAL_ANGLE_MAX;
 
-extern bool BombersUseBombingRun;
+extern bool32 BombersUseBombingRun;
 
 extern real32 FLY_INTO_WORLD_PERCENT_DIST;
 
@@ -179,7 +180,7 @@ void RemoveShipFromCommand(Ship *ship)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void PrepareShipsForCommand(CommandToDo *command,bool rowClear)
+void PrepareShipsForCommand(CommandToDo *command,bool32 rowClear)
 {
     sdword i;
     SelectCommand *selection = command->selection;
@@ -189,7 +190,7 @@ void PrepareShipsForCommand(CommandToDo *command,bool rowClear)
     {
         ship = selection->ShipPtr[i];
         ship->command = command;
-        if ((rowClear) && (ship->specialFlags & SPECIAL_rowGettingOutOfWay))
+        if ((rowClear) && (ship->shipOrDerelict.specialFlags & SPECIAL_rowGettingOutOfWay))
         {
             rowRemoveShipFromGettingOutOfWay(ship);
         }
@@ -204,10 +205,10 @@ void PrepareShipsForCommand(CommandToDo *command,bool rowClear)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void PrepareOneShipForCommand(Ship *ship,CommandToDo *command,bool rowClear)
+void PrepareOneShipForCommand(Ship *ship,CommandToDo *command,bool32 rowClear)
 {
     ship->command = command;
-    if ((rowClear) && (ship->specialFlags & SPECIAL_rowGettingOutOfWay))
+    if ((rowClear) && (ship->shipOrDerelict.specialFlags & SPECIAL_rowGettingOutOfWay))
     {
         rowRemoveShipFromGettingOutOfWay(ship);
     }
@@ -221,7 +222,7 @@ void PrepareOneShipForCommand(Ship *ship,CommandToDo *command,bool rowClear)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void InitShipsForAI(SelectCommand *selection,bool fresh)
+void InitShipsForAI(SelectCommand *selection,bool32 fresh)
 {
     sdword i;
     Ship *ship;
@@ -229,14 +230,14 @@ void InitShipsForAI(SelectCommand *selection,bool fresh)
     for (i=0;i<selection->numShips;i++)
     {
         ship = selection->ShipPtr[i];
-        ship->aistate = 0;
+        ship->shipOrDerelict.aistate = 0;
         ship->aistateattack = 0;
         if(fresh)
             ship->aistatecommand = 0;
     }
 }
 
-void InitShipsForAIDontResetAttack(SelectCommand *selection,bool fresh)
+void InitShipsForAIDontResetAttack(SelectCommand *selection,bool32 fresh)
 {
     sdword i;
     Ship *ship;
@@ -244,7 +245,7 @@ void InitShipsForAIDontResetAttack(SelectCommand *selection,bool fresh)
     for (i=0;i<selection->numShips;i++)
     {
         ship = selection->ShipPtr[i];
-        ship->aistate = 0;
+        ship->shipOrDerelict.aistate = 0;
         if(fresh)
             ship->aistatecommand = 0;
     }
@@ -267,11 +268,11 @@ real32 getRangeToClosestTarget(CommandToDo *command)
     dbgAssertOrIgnore(command->selection->numShips > 0);
     dbgAssertOrIgnore(command->ordertype.order == COMMAND_ATTACK);
 
-    commandPosition = command->selection->ShipPtr[0]->posinfo.position;
+    commandPosition = command->selection->ShipPtr[0]->obj.posinfo.position;
 
     for(i=0;i<command->attack->numTargets;i++)
     {
-        vecSub(distvec,commandPosition,command->attack->TargetPtr[0]->posinfo.position);
+        vecSub(distvec,commandPosition,command->attack->TargetPtr[0]->obj.posinfo.position);
         tempSqr = vecMagnitudeSquared(distvec);
         if(tempSqr < minDistanceSqr)
         {
@@ -289,9 +290,9 @@ real32 getRangeToClosestTarget(CommandToDo *command)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void InitShipAI(Ship *ship,bool fresh)
+void InitShipAI(Ship *ship,bool32 fresh)
 {
-    ship->aistate = 0;
+    ship->shipOrDerelict.aistate = 0;
     ship->aistateattack = 0;
     if(fresh)
         ship->aistatecommand = 0;
@@ -305,15 +306,15 @@ void InitShipAI(Ship *ship,bool fresh)
     Return      :
 ----------------------------------------------------------------------------*/
 #define COLLECTOR_STEADY_DIST   3000.0f
-void protectShip(Ship *ship,Ship *protectThisShip,bool passiveAttacked)
+void protectShip(Ship *ship, Ship *protectThisShip, bool32 passiveAttacked)
 {
     vector diff;
     real32 dist;
     real32 desiredrange;
-    real32 shipSize = ((ShipStaticInfo *)(ship->staticinfo))->staticheader.staticCollInfo.collspheresize;
-    real32 protectThisShipSize = ((ShipStaticInfo *)(protectThisShip->staticinfo))->staticheader.staticCollInfo.collspheresize;
-    bool dontrotate;
-    vector protectPoint = protectThisShip->posinfo.position;
+    real32 shipSize = ship->staticinfo->common.staticCollInfo.collspheresize;
+    real32 protectThisShipSize = protectThisShip->staticinfo->common.staticCollInfo.collspheresize;
+    bool32 dontrotate;
+    vector protectPoint = protectThisShip->obj.posinfo.position;
     vector heading;
 
     if (protectThisShipSize < shipSize)
@@ -334,16 +335,16 @@ void protectShip(Ship *ship,Ship *protectThisShip,bool passiveAttacked)
     if (ship->shiptype == ResourceController)
     {
         real32 followbehind = desiredrange * RESCONTROLLER_FOLLOW_BEHIND;      // follow behind 1.5 radii
-        matGetVectFromMatrixCol3(heading,protectThisShip->rotinfo.coordsys);
+        matGetVectFromMatrixCol3(heading,protectThisShip->rotatable.rotinfo.coordsys);
         vecSubFromScalarMultiply(protectPoint,heading,followbehind);
     }
 
-    vecSub(diff,ship->posinfo.position,protectPoint);
+    vecSub(diff,ship->obj.posinfo.position,protectPoint);
     dist = getVectDistSloppy(diff);
 
 //    ship->shipidle = FALSE;
 
-    dontrotate = ((passiveAttacked) & (bool)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate);
+    dontrotate = ((passiveAttacked) & (bool32)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate);
 
     if (ship->shiptype == DDDFrigate)
     {
@@ -352,7 +353,7 @@ void protectShip(Ship *ship,Ship *protectThisShip,bool passiveAttacked)
 
     if (protectThisShip->dockvars.dockship == ship)     // if docking with me
     {
-        if(MoveReachedDestinationVariable(ship,&protectThisShip->posinfo.position,COLLECTOR_STEADY_DIST))
+        if(MoveReachedDestinationVariable(ship,&protectThisShip->obj.posinfo.position,COLLECTOR_STEADY_DIST))
         {
             //within range of steadyness
             goto juststeady;
@@ -361,8 +362,8 @@ void protectShip(Ship *ship,Ship *protectThisShip,bool passiveAttacked)
 
     if (dist < desiredrange)
     {
-        if ((ship->specialFlags2 & SPECIAL_2_CircularGuard) ||
-            (getVectDistSloppy(protectThisShip->posinfo.velocity) < PROTECT_STILL_VELOCITY) )
+        if ((ship->shipOrDerelict.specialFlags2 & SPECIAL_2_CircularGuard) ||
+            (getVectDistSloppy(protectThisShip->obj.posinfo.velocity) < PROTECT_STILL_VELOCITY) )
         {
 juststeady:
             if (dontrotate)
@@ -380,7 +381,7 @@ juststeady:
             if (dontrotate)
             {
                 if (aishipFlyToPointAvoidingObjsWithVel(ship,NULL,AISHIP_DontFlyToObscuredPoints|AISHIP_ReturnImmedIfPointObscured,
-                                                        0.0f,&protectThisShip->posinfo.velocity) & AISHIP_FLY_OBJECT_IN_WAY)
+                                                        0.0f,&protectThisShip->obj.posinfo.velocity) & AISHIP_FLY_OBJECT_IN_WAY)
                 {
                     aitrackSteadyShipDriftOnly(ship);
                 }
@@ -388,7 +389,7 @@ juststeady:
             else
             {
                 if (aishipFlyToPointAvoidingObjsWithVel(ship,NULL,AISHIP_PointInDirectionFlying|AISHIP_DontFlyToObscuredPoints|AISHIP_ReturnImmedIfPointObscured,
-                                                        0.0f,&protectThisShip->posinfo.velocity) & AISHIP_FLY_OBJECT_IN_WAY)
+                                                        0.0f,&protectThisShip->obj.posinfo.velocity) & AISHIP_FLY_OBJECT_IN_WAY)
                 {
                     aitrackSteadyShip(ship);
                 }
@@ -401,7 +402,7 @@ juststeady:
         if (dontrotate)
         {
             if (aishipFlyToPointAvoidingObjsWithVel(ship,&protectPoint,AISHIP_DontFlyToObscuredPoints|AISHIP_ReturnImmedIfPointObscured,
-                                                   0.0f,&protectThisShip->posinfo.velocity) & AISHIP_FLY_OBJECT_IN_WAY)
+                                                   0.0f,&protectThisShip->obj.posinfo.velocity) & AISHIP_FLY_OBJECT_IN_WAY)
             {
                 aitrackSteadyShipDriftOnly(ship);
             }
@@ -409,7 +410,7 @@ juststeady:
         else
         {
             if (aishipFlyToPointAvoidingObjsWithVel(ship,&protectPoint,AISHIP_PointInDirectionFlying|AISHIP_DontFlyToObscuredPoints|AISHIP_ReturnImmedIfPointObscured,
-                0.0f,&protectThisShip->posinfo.velocity) & AISHIP_FLY_OBJECT_IN_WAY)
+                0.0f,&protectThisShip->obj.posinfo.velocity) & AISHIP_FLY_OBJECT_IN_WAY)
             {
                 aitrackSteadyShip(ship);
             }
@@ -424,34 +425,34 @@ juststeady:
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void protectShipsAvg(Ship *ship,ProtectCommand *protectShips,bool passiveAttacked)
+void protectShipsAvg(Ship *ship,ProtectCommand *protectShips,bool32 passiveAttacked)
 {
     vector diff;
     real32 dist;
     real32 desiredrange;
-    real32 shipSize = ((ShipStaticInfo *)(ship->staticinfo))->staticheader.staticCollInfo.collspheresize;
-    bool dontrotate;
+    real32 shipSize = ship->staticinfo->common.staticCollInfo.collspheresize;
+    bool32 dontrotate;
     sdword numShips = protectShips->numShips;
     vector temp,guardposition;
     sdword i;
     vector protectShipsAvgVel;
     real32 realtemp;
     real32 minx,maxx,miny,maxy,minz,maxz;
-    bool anyshipdockingwithme;
+    bool32 anyshipdockingwithme;
 
     dbgAssertOrIgnore(numShips > 1);
 
-    temp = protectShips->ShipPtr[0]->posinfo.position;
+    temp = protectShips->ShipPtr[0]->obj.posinfo.position;
     minx = maxx = temp.x;
     miny = maxy = temp.y;
     minz = maxz = temp.z;
 
-    protectShipsAvgVel = protectShips->ShipPtr[0]->posinfo.velocity;
+    protectShipsAvgVel = protectShips->ShipPtr[0]->obj.posinfo.velocity;
 
     for (i=1;i<numShips;i++)
     {
-        temp = protectShips->ShipPtr[i]->posinfo.position;
-        vecAddTo(protectShipsAvgVel,protectShips->ShipPtr[i]->posinfo.velocity);
+        temp = protectShips->ShipPtr[i]->obj.posinfo.position;
+        vecAddTo(protectShipsAvgVel,protectShips->ShipPtr[i]->obj.posinfo.velocity);
 
         if (temp.x < minx) minx = temp.x;
         else if (temp.x > maxx) maxx = temp.x;
@@ -471,7 +472,7 @@ void protectShipsAvg(Ship *ship,ProtectCommand *protectShips,bool passiveAttacke
 
     // we now have the optimum guardposition and protectShipsAvgVel
 
-    vecSub(diff,ship->posinfo.position,guardposition);
+    vecSub(diff,ship->obj.posinfo.position,guardposition);
     dist = getVectDistSloppy(diff);
 
     if(isCapitalShip(ship) || ship->shiptype == GravWellGenerator || ship->shiptype == CloakGenerator)
@@ -485,7 +486,7 @@ void protectShipsAvg(Ship *ship,ProtectCommand *protectShips,bool passiveAttacke
 
 //    ship->shipidle = FALSE;
 
-    dontrotate = ((passiveAttacked) & (bool)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate);
+    dontrotate = ((passiveAttacked) & (bool32)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate);
 
     if (ship->shiptype == DDDFrigate)
     {
@@ -513,7 +514,7 @@ void protectShipsAvg(Ship *ship,ProtectCommand *protectShips,bool passiveAttacke
 
     if (dist < desiredrange)
     {
-        if ((ship->specialFlags2 & SPECIAL_2_CircularGuard) ||
+        if ((ship->shipOrDerelict.specialFlags2 & SPECIAL_2_CircularGuard) ||
             (getVectDistSloppy(protectShipsAvgVel) < PROTECT_STILL_VELOCITY))
         {
 juststeady:
@@ -576,7 +577,7 @@ juststeady:
     Outputs     :
     Return      : returns TRUE if ship has finished launching
 ----------------------------------------------------------------------------*/
-bool processLaunchShipToDo(CommandToDo *launchtodo)
+bool32 processLaunchShipToDo(CommandToDo *launchtodo)
 {
     Ship *ship = launchtodo->selection->ShipPtr[0];
     Ship *receiverShip = launchtodo->launchship.receiverShip;
@@ -588,7 +589,7 @@ bool processLaunchShipToDo(CommandToDo *launchtodo)
     /*
     if(launchtodo->launchship.receiverShip->shipSinglePlayerGameInfo->shipHyperspaceState != SHIPHYPERSPACE_NONE)
     {
-        if(ship->collMyBlob == NULL)
+        if(ship->obj.collMyBlob == NULL)
         {
             //carrier/mothership is going into hyperspace...
             //so halt launching ships!
@@ -604,7 +605,7 @@ bool processLaunchShipToDo(CommandToDo *launchtodo)
             if(shipcommand->ordertype.order == COMMAND_MP_HYPERSPACING)
             {
                 //launching ship is hyperspaceing...
-                if(ship->collMyBlob == NULL)
+                if(ship->obj.collMyBlob == NULL)
                 {
                     //wait
                     return FALSE;
@@ -615,7 +616,7 @@ bool processLaunchShipToDo(CommandToDo *launchtodo)
     }
     else if(singlePlayerGame && singlePlayerGameInfo.hyperspaceState != NO_HYPERSPACE)
     {
-        if(ship->collMyBlob == NULL)
+        if(ship->obj.collMyBlob == NULL)
         {
             //carrier/mothership is going into hyperspace...
             //so halt launching ships!
@@ -634,13 +635,13 @@ bool processLaunchShipToDo(CommandToDo *launchtodo)
     }
 }
 
-bool isThisShipThreateningMe(SpaceObjRotImpTarg *target,Ship *me)
+bool32 isThisShipThreateningMe(SpaceObjRotImpTarg *target,Ship *me)
 {
     SpecificAttackVars *targetattackvars;
     Ship *targetsLeader;
     Ship *targetsWingman;
 
-    if (target->objtype != OBJ_ShipType)
+    if (target->header.objtype != OBJ_ShipType)
     {
         return FALSE;       // non-ship objects are not considered threatening
     }
@@ -697,7 +698,7 @@ SpaceObjRotImpTarg *FindNewThreateningTarget(Ship *ship,AttackCommand *attack,Sp
         }
         if (isThisShipThreateningMe(newtarget,ship))
         {
-            vecSub(dist,newtarget->posinfo.position,ship->posinfo.position);
+            vecSub(dist,newtarget->obj.posinfo.position,ship->obj.posinfo.position);
             distsqr = vecMagnitudeSquared(dist);
 
             if (distsqr < fighterMaxThreatDist)
@@ -728,13 +729,13 @@ SpaceObjRotImpTarg *FindNewThreateningTarget(Ship *ship,AttackCommand *attack,Sp
     Outputs     :
     Return      : returns TRUE if enemy is behind me
 ----------------------------------------------------------------------------*/
-bool EnemyIsBehindMe(SpaceObjRotImpTarg *enemy,Ship *me)
+bool32 EnemyIsBehindMe(SpaceObjRotImpTarg *enemy,Ship *me)
 {
     vector myheading;
     vector enemytome;
 
-    matGetVectFromMatrixCol3(myheading,me->rotinfo.coordsys);
-    vecSub(enemytome,me->posinfo.position,enemy->posinfo.position);
+    matGetVectFromMatrixCol3(myheading,me->rotatable.rotinfo.coordsys);
+    vecSub(enemytome,me->obj.posinfo.position,enemy->obj.posinfo.position);
 
     if (vecDotProduct(myheading,enemytome) > 0.0f)
     {
@@ -754,14 +755,14 @@ bool EnemyIsBehindMe(SpaceObjRotImpTarg *enemy,Ship *me)
     Outputs     :
     Return      : returns TRUE if special has been completed
 ----------------------------------------------------------------------------*/
-bool processSpecialToDo(CommandToDo *todo)
+bool32 processSpecialToDo(CommandToDo *todo)
 {
     SelectCommand *selection = todo->selection;
     sdword numShips = selection->numShips;
     Ship *ship;
     ShipStaticInfo *shipstaticinfo;
-    bool alldone = TRUE;
-    bool shipdone;
+    bool32 alldone = TRUE;
+    bool32 shipdone;
     sdword i;
 
     dbgAssertOrIgnore(numShips > 0);
@@ -815,18 +816,18 @@ bool processSpecialToDo(CommandToDo *todo)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool processHaltToDo(CommandToDo *command,bool passiveAttacked)
+bool32 processHaltToDo(CommandToDo *command,bool32 passiveAttacked)
 {
     SelectCommand *selection = command->selection;
     sdword numShips = selection->numShips;
-    bool done = TRUE;
+    bool32 done = TRUE;
     sdword i;
     Ship *ship;
 
     for (i=0;i<numShips;i++)
     {
         ship = selection->ShipPtr[i];
-        if ((passiveAttacked) & (bool)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate)
+        if ((passiveAttacked) & (bool32)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate)
         {
             done &= aitrackSteadyShipDriftOnly(ship);
         }
@@ -846,7 +847,7 @@ bool processHaltToDo(CommandToDo *command,bool passiveAttacked)
     Outputs     :
     Return      : returns TRUE if ships being attacked are out of selection's passive attack range
 ----------------------------------------------------------------------------*/
-bool ShipsInPassiveAttackRange(SelectCommand *selection,AttackCommand *attack)
+bool32 ShipsInPassiveAttackRange(SelectCommand *selection,AttackCommand *attack)
 {
     sdword numShips = selection->numShips;
     sdword numShipsToAttack = attack->numTargets;
@@ -856,7 +857,7 @@ bool ShipsInPassiveAttackRange(SelectCommand *selection,AttackCommand *attack)
     vector diff;
     real32 retaliateZone;
     real32 negRetaliateZone;
-    bool aShipInRange = FALSE;
+    bool32 aShipInRange = FALSE;
     real32 temp;
 
     dbgAssertOrIgnore(numShips > 0);
@@ -864,7 +865,7 @@ bool ShipsInPassiveAttackRange(SelectCommand *selection,AttackCommand *attack)
 
     for (i=0;i<numShipsToAttack;i++)
     {
-        vecAddTo(avgposition,attack->TargetPtr[i]->posinfo.position);
+        vecAddTo(avgposition,attack->TargetPtr[i]->obj.posinfo.position);
     }
 
     vecDivideByScalar(avgposition,(real32)numShipsToAttack,temp);
@@ -875,7 +876,7 @@ bool ShipsInPassiveAttackRange(SelectCommand *selection,AttackCommand *attack)
         retaliateZone = ship->staticinfo->passiveRetaliateZone;
         negRetaliateZone = -retaliateZone;
 
-        vecSub(diff,ship->posinfo.position,avgposition);
+        vecSub(diff,ship->obj.posinfo.position,avgposition);
 
         if (isBetweenExclusive(diff.x,negRetaliateZone,retaliateZone) &&
             isBetweenExclusive(diff.y,negRetaliateZone,retaliateZone) &&
@@ -895,7 +896,7 @@ bool ShipsInPassiveAttackRange(SelectCommand *selection,AttackCommand *attack)
     Outputs     :
     Return      : returns TRUE if passive attack has been completed
 ----------------------------------------------------------------------------*/
-bool processPassiveAttackToDo(CommandToDo *attacktodo)
+bool32 processPassiveAttackToDo(CommandToDo *attacktodo)
 {
     SelectCommand *selection = attacktodo->selection;
     AttackCommand *attack = attacktodo->attack;
@@ -906,7 +907,7 @@ bool processPassiveAttackToDo(CommandToDo *attacktodo)
     SpecificAttackVars *attackvars;
     SpaceObjRotImpTarg *target;
     sdword i;
-    bool rotate;
+    bool32 rotate;
 
     dbgAssertOrIgnore(numShips > 0);
 
@@ -954,7 +955,7 @@ bool processPassiveAttackToDo(CommandToDo *attacktodo)
         {
             dbgAssertOrIgnore(shipstaticinfo->canTargetMultipleTargets);
 
-            if ((universe.univUpdateCounter % (MULTIPLETARGETS_RETARGET_RATE * UNIVERSE_UPDATE_RATE_FACTOR)) == (ship->shipID.shipNumber & MULTIPLETARGETS_RETARGET_RATE))
+            if (UNIVERSE_WOODPECKER(MULTIPLETARGETS_RETARGET_RATE, ship->shipID.shipNumber & MULTIPLETARGETS_RETARGET_RATE))
             {
                 pickMultipleAttackTargets(ship,attack);
             }
@@ -965,7 +966,7 @@ bool processPassiveAttackToDo(CommandToDo *attacktodo)
             if(rotate == TRUE)
             {
                 vector dir;
-                vecSub(dir,target->posinfo.position,ship->posinfo.position);
+                vecSub(dir,target->obj.posinfo.position,ship->obj.posinfo.position);
                 vecNormalize(&dir);
                 aitrackHeading(ship,&dir,0.999f);
             }
@@ -974,7 +975,7 @@ bool processPassiveAttackToDo(CommandToDo *attacktodo)
 
         if (shipstaticinfo->custshipheader.CustShipAttackPassive)
         {
-            //dbgAssertOrIgnore(target->objtype == OBJ_ShipType);     // only target SHIPs should be passive attacked
+            //dbgAssertOrIgnore(target->header.objtype == OBJ_ShipType);     // only target SHIPs should be passive attacked
             shipstaticinfo->custshipheader.CustShipAttackPassive(ship,(Ship *)target,rotate);
         }
         attackvars->attackevents = 0;       // clear any events we received
@@ -989,7 +990,7 @@ bool processPassiveAttackToDo(CommandToDo *attacktodo)
     Outputs     :
     Return      : returns TRUE if attack has been completed
 ----------------------------------------------------------------------------*/
-bool processAttackToDo(CommandToDo *attacktodo)
+bool32 processAttackToDo(CommandToDo *attacktodo)
 {
     sdword i;
     SelectCommand *selection = attacktodo->selection;
@@ -999,11 +1000,11 @@ bool processAttackToDo(CommandToDo *attacktodo)
     Ship *ship;
     ShipStaticInfo *shipstaticinfo;
     SpecificAttackVars *attackvars;
-    bool alldone;
+    bool32 alldone;
     SpaceObjRotImpTarg *target;
     udword checkbogeyrate;
     SpaceObjRotImpTarg *newtarget;
-    bool fighterpair;
+    bool32 fighterpair;
     udword flightman;
     Ship *myLeader;
     sdword attackAndMoving;
@@ -1019,12 +1020,12 @@ bool processAttackToDo(CommandToDo *attacktodo)
             //use leaders heading for holding pattern
             attacktodo->turnAroundTimes = 0;
             //use leaders heading for holding pattern
-            matGetVectFromMatrixCol3(attacktodo->holdingPatternVec,selection->ShipPtr[0]->rotinfo.coordsys);
+            matGetVectFromMatrixCol3(attacktodo->holdingPatternVec,selection->ShipPtr[0]->rotatable.rotinfo.coordsys);
             vecScalarMultiply(attacktodo->holdingPatternVec,attacktodo->holdingPatternVec,TW_HOLDING_PATTERN_PATH_DISTANCE);
             for (i=0;i<selection->numShips;i++)
             {
                 //save individual positions
-                attacktodo->selection->ShipPtr[i]->holdingPatternPos = selection->ShipPtr[i]->posinfo.position;
+                attacktodo->selection->ShipPtr[i]->holdingPatternPos = selection->ShipPtr[i]->obj.posinfo.position;
                 soundEventBurstStop(selection->ShipPtr[i],NULL);
             }
             ////////////////////
@@ -1048,7 +1049,7 @@ bool processAttackToDo(CommandToDo *attacktodo)
         for (i=0;i<selection->numShips;i++)
         {
             //save individual positions
-            attacktodo->selection->ShipPtr[i]->holdingPatternPos = selection->ShipPtr[i]->posinfo.position;
+            attacktodo->selection->ShipPtr[i]->holdingPatternPos = selection->ShipPtr[i]->obj.posinfo.position;
             soundEventBurstStop(selection->ShipPtr[i],NULL);
         }
         if (attacktodo->ordertype.attributes)
@@ -1115,7 +1116,7 @@ bool processAttackToDo(CommandToDo *attacktodo)
             {
                 dbgAssertOrIgnore(shipstaticinfo->canTargetMultipleTargets);
 
-                if ((universe.univUpdateCounter % (MULTIPLETARGETS_RETARGET_RATE * UNIVERSE_UPDATE_RATE_FACTOR)) == (ship->shipID.shipNumber & MULTIPLETARGETS_RETARGET_RATE))
+                if (UNIVERSE_WOODPECKER(MULTIPLETARGETS_RETARGET_RATE, ship->shipID.shipNumber & MULTIPLETARGETS_RETARGET_RATE))
                 {
                     pickMultipleAttackTargets(ship,attack);
                 }
@@ -1155,7 +1156,7 @@ bool processAttackToDo(CommandToDo *attacktodo)
             if ((myLeader = attackvars->myLeaderIs) != NULL)
             {
                 SpaceObjRotImpTarg *myLeaderTarget;
-                bool shouldrotate = TRUE;
+                bool32 shouldrotate = TRUE;
 
                 dbgAssertOrIgnore(attackvars->myWingmanIs == NULL);
 
@@ -1173,8 +1174,8 @@ bool processAttackToDo(CommandToDo *attacktodo)
                             vector leadhead;
                             vector othervec;
 
-                            matGetVectFromMatrixCol3(leadhead,myLeader->rotinfo.coordsys);
-                            vecSub(othervec,ship->posinfo.position,myLeaderTarget->posinfo.position);
+                            matGetVectFromMatrixCol3(leadhead,myLeader->rotatable.rotinfo.coordsys);
+                            vecSub(othervec,ship->obj.posinfo.position,myLeaderTarget->obj.posinfo.position);
                             if(vecDotProduct(othervec,leadhead) < 0)
                             {
                                 shipstaticinfo->custshipheader.CustShipAttackPassive(ship,(Ship *)myLeaderTarget,TRUE);
@@ -1207,7 +1208,7 @@ bool processAttackToDo(CommandToDo *attacktodo)
 
             if (target != NULL)
             {
-                if ((universe.univUpdateCounter % (checkbogeyrate * UNIVERSE_UPDATE_RATE_FACTOR)) == (CHECKBOGEY_FRAME & checkbogeyrate))
+                if (UNIVERSE_WOODPECKER(checkbogeyrate, CHECKBOGEY_FRAME & checkbogeyrate))
                 {
                     if (!isThisShipThreateningMe(target,ship))
                     {
@@ -1276,7 +1277,7 @@ bool processAttackToDo(CommandToDo *attacktodo)
                     else
                     {
                         // ship is threatening me, perhaps a token pure evasive maneuver if we are in Evasive tactics?
-                        if ((ship->tacticstype == Evasive) && ((universe.univUpdateCounter % (FLIGHTMAN_TOKEN_EVASIVEPURE_CHECKRATE * UNIVERSE_UPDATE_RATE_FACTOR)) == FLIGHTMAN_TOKEN_EVASIVEPURE_CHECKFRAME))
+                        if ((ship->tacticstype == Evasive) && (UNIVERSE_WOODPECKER(FLIGHTMAN_TOKEN_EVASIVEPURE_CHECKRATE, FLIGHTMAN_TOKEN_EVASIVEPURE_CHECKFRAME)))
                         {
                             if ((gamerand() & 255) < FLIGHTMAN_TOKEN_EVASIVEPURE_PROB)
                             {
@@ -1341,7 +1342,7 @@ bool processAttackToDo(CommandToDo *attacktodo)
                     attackvars->attacktarget = target = AttackClosestOpponent(ship,attack);
                     InitShipAI(ship,FALSE);
 
-                    if ((fighterpair) && (target->objtype == OBJ_ShipType) &&
+                    if ((fighterpair) && (target->header.objtype == OBJ_ShipType) &&
                         ((((Ship *)target)->attackvars.myWingmanIs == NULL) && (((Ship *)target)->attackvars.myLeaderIs == NULL)) &&
                         ((gamerand() & 255) < FLIGHTMAN_SANDWICH_PROB[ship->tacticstype]) )
                     {
@@ -1381,7 +1382,7 @@ bool processAttackToDo(CommandToDo *attacktodo)
 doattack:
         if(attackAndMoving)
         {
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1392,7 +1393,7 @@ doattack:
         }
         else
         {
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1537,7 +1538,7 @@ void formGroups(SelectCommand *selection,SelectCommand *selectionDefenders,Selec
 #define CAPITALS        12
 #define CORVETTES       13
 
-bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectCommand *globalselection)
+bool32 delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectCommand *globalselection)
 {
     sdword i;
     SelectCommand *selection = attacktodo->selection;
@@ -1554,7 +1555,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
     Ship *formationLeader;
     vector leadhead,othervec;
     real32 maxdist;
-    bool attackAndMoving;
+    bool32 attackAndMoving;
 
     formationLeader = selection->ShipPtr[0];   //set leader ship
 
@@ -1578,7 +1579,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
 
         if(doform && !attackAndMoving)
         {
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1589,7 +1590,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
         }
         else
         {
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1637,7 +1638,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
 #ifdef bpasechn
     #ifdef DEBUG_TACTICS
                     if(ship->flightman == FLIGHTMAN_NULL)
-                        _asm int 3
+                        dbgNonFatal(DBG_Loc,"FLIGHTMAN_NULL Detected.");
     #endif
 #endif
 
@@ -1663,7 +1664,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
                     }
                     ship->formationcommand->formation.needFix = FALSE;
 
-                    //negate this bool value so the formation status is uptodate.
+                    //negate this bool32 value so the formation status is uptodate.
                     ship->formationcommand->formation.flipState = !ship->formationcommand->formation.flipState;
                 }
             }
@@ -1686,7 +1687,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
 #ifdef bpasechn
     #ifdef DEBUG_TACTICS
                 if(ship->flightman == FLIGHTMAN_NULL)
-                    _asm int 3
+                    dbgNonFatal(DBG_Loc,"FLIGHTMAN_NULL Detected.");
 #endif
                 if(ship->flightman != FLIGHTMAN_NULL)
 #endif
@@ -1702,7 +1703,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
                     continue;
                 }
             }
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1717,8 +1718,8 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
                 }
                 else
                 {
-                    matGetVectFromMatrixCol3(leadhead,formationLeader->rotinfo.coordsys);
-                    vecSub(othervec,ship->posinfo.position,target->posinfo.position);
+                    matGetVectFromMatrixCol3(leadhead,formationLeader->rotatable.rotinfo.coordsys);
+                    vecSub(othervec,ship->obj.posinfo.position,target->obj.posinfo.position);
                     if(vecDotProduct(othervec,leadhead) < 0)
                     {
                         shipstaticinfo->custshipheader.CustShipAttackPassive(ship,(Ship *)target,TRUE);
@@ -1806,7 +1807,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
         {
             dbgAssertOrIgnore(shipstaticinfo->canTargetMultipleTargets);
 
-            if ((universe.univUpdateCounter % (MULTIPLETARGETS_RETARGET_RATE * UNIVERSE_UPDATE_RATE_FACTOR)) == (ship->shipID.shipNumber & MULTIPLETARGETS_RETARGET_RATE))
+            if (UNIVERSE_WOODPECKER(MULTIPLETARGETS_RETARGET_RATE, ship->shipID.shipNumber & MULTIPLETARGETS_RETARGET_RATE))
             {
                 pickMultipleAttackTargets(ship,attack);
             }
@@ -1815,7 +1816,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
         maxdist = tacticsMaxDistToTarget(selection,target);
         if(doform && !attackAndMoving)
         {
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1826,7 +1827,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
         }
         else
         {
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1845,7 +1846,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
             attackvars = &ship->attackvars;
             target = attackvars->attacktarget;
 
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1887,7 +1888,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
 
         if(doform && !attackAndMoving)
         {
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1898,7 +1899,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
         }
         else
         {
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1916,7 +1917,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
             attackvars = &ship->attackvars;
             target = attackvars->attacktarget;
 
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1928,7 +1929,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
             }
             else if(shipstaticinfo->shiptype == MinelayerCorvette)
             {
-                bitSet(ship->specialFlags,SPECIAL_BrokenFormation);
+                bitSet(ship->shipOrDerelict.specialFlags,SPECIAL_BrokenFormation);
                 shipstaticinfo->custshipheader.CustShipAttack(ship,target,ship->staticinfo->bulletRange[ship->tacticstype]);
             }
             attackvars->attackevents = 0;       // clear any events we received
@@ -1967,7 +1968,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
         {
             dbgAssertOrIgnore(shipstaticinfo->canTargetMultipleTargets);
 
-            if ((universe.univUpdateCounter % (MULTIPLETARGETS_RETARGET_RATE * UNIVERSE_UPDATE_RATE_FACTOR)) == (ship->shipID.shipNumber & MULTIPLETARGETS_RETARGET_RATE))
+            if (UNIVERSE_WOODPECKER(MULTIPLETARGETS_RETARGET_RATE, ship->shipID.shipNumber & MULTIPLETARGETS_RETARGET_RATE))
             {
                 pickMultipleAttackTargets(ship,attack);
             }
@@ -1976,7 +1977,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
         maxdist = tacticsMaxDistToTarget(selection,target);
         if(doform && !attackAndMoving)
         {
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -1987,7 +1988,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
         }
         else
         {
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -2006,7 +2007,7 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
             attackvars = &ship->attackvars;
             target = attackvars->attacktarget;
 
-            if(bitTest(ship->specialFlags,SPECIAL_Kamikaze))
+            if(bitTest(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze))
             {
                 doKamikazeAttack(ship,target);
             }
@@ -2041,11 +2042,11 @@ bool delegateCommand(CommandToDo *attacktodo,sdword group,sdword doform, SelectC
     Return      : returns TRUE if ships target is out of gun range
 ----------------------------------------------------------------------------*/
 
-bool targetIsntNearShip(Ship *ship,SpaceObjRotImpTarg *target)
+bool32 targetIsntNearShip(Ship *ship,SpaceObjRotImpTarg *target)
 {
     vector distvect;
     real32 dist;
-    vecSub(distvect,target->posinfo.position,ship->posinfo.position);
+    vecSub(distvect,target->obj.posinfo.position,ship->obj.posinfo.position);
     dist = vecMagnitudeSquared(distvect);
     dist = fsqrt(dist);
 
@@ -2060,7 +2061,7 @@ bool targetIsntNearShip(Ship *ship,SpaceObjRotImpTarg *target)
     Outputs     :
     Return      : returns TRUE if attack has been completed
 ----------------------------------------------------------------------------*/
-bool processAttackToDoInFormation(CommandToDo *attacktodo)
+bool32 processAttackToDoInFormation(CommandToDo *attacktodo)
 {
     sdword donness = 0;
     CommandToDo fakeCommand;
@@ -2068,14 +2069,14 @@ bool processAttackToDoInFormation(CommandToDo *attacktodo)
     AttackCommand *attack = attacktodo->attack;
     sdword numShipsToAttack = attack->numTargets;
     SelectCommand *selection = attacktodo->selection;
-    bool alldone;
+    bool32 alldone;
     ShipStaticInfo *shipstaticinfo = NULL;
     Ship *ship = NULL;
     SpaceObjRotImpTarg *target = NULL;
     SpaceObjRotImpTarg *leadertarget = NULL;
     sdword i;
     sdword should = TRUE;
-    bool focusfire = FALSE;
+    bool32 focusfire = FALSE;
 
     SpecificAttackVars *attackvars;
 
@@ -2094,12 +2095,12 @@ bool processAttackToDoInFormation(CommandToDo *attacktodo)
             //use leaders heading for holding pattern
             attacktodo->turnAroundTimes = 0;
             //use leaders heading for holding pattern
-            matGetVectFromMatrixCol3(attacktodo->holdingPatternVec,selection->ShipPtr[0]->rotinfo.coordsys);
+            matGetVectFromMatrixCol3(attacktodo->holdingPatternVec,selection->ShipPtr[0]->rotatable.rotinfo.coordsys);
             vecScalarMultiply(attacktodo->holdingPatternVec,attacktodo->holdingPatternVec,TW_HOLDING_PATTERN_PATH_DISTANCE);
             for (i=0;i<selection->numShips;i++)
             {
                 //save individual positions
-                attacktodo->selection->ShipPtr[i]->holdingPatternPos = selection->ShipPtr[i]->posinfo.position;
+                attacktodo->selection->ShipPtr[i]->holdingPatternPos = selection->ShipPtr[i]->obj.posinfo.position;
                 soundEventBurstStop(selection->ShipPtr[i],NULL);
             }
             ////////////////////
@@ -2125,7 +2126,7 @@ bool processAttackToDoInFormation(CommandToDo *attacktodo)
         for (i=0;i<selection->numShips;i++)
         {
             //save individual positions
-            attacktodo->selection->ShipPtr[i]->holdingPatternPos = selection->ShipPtr[i]->posinfo.position;
+            attacktodo->selection->ShipPtr[i]->holdingPatternPos = selection->ShipPtr[i]->obj.posinfo.position;
             soundEventBurstStop(selection->ShipPtr[i],NULL);
         }
         if (attacktodo->ordertype.attributes)
@@ -2189,7 +2190,7 @@ bool processAttackToDoInFormation(CommandToDo *attacktodo)
 
                 if ( leadertarget &&
                      (
-                     ( ((leadertarget->objtype != OBJ_ShipType) || (((Ship *)leadertarget)->formationcommand == NULL)) ) ||
+                     ( ((leadertarget->header.objtype != OBJ_ShipType) || (((Ship *)leadertarget)->formationcommand == NULL)) ) ||
                      (focusfire)
                      )
                    )
@@ -2207,7 +2208,7 @@ bool processAttackToDoInFormation(CommandToDo *attacktodo)
         if(i >= 1)
         {
             if ( leadertarget &&
-                 ((leadertarget->objtype != OBJ_ShipType) || (((Ship *)leadertarget)->formationcommand == NULL)) )
+                 ((leadertarget->header.objtype != OBJ_ShipType) || (((Ship *)leadertarget)->formationcommand == NULL)) )
             {
                 attackvars->attacktarget = leadertarget;    // override with leadertarget if we are attacking a ship that isn't in formation
             }
@@ -2215,7 +2216,7 @@ bool processAttackToDoInFormation(CommandToDo *attacktodo)
             if(attacktodo->formation.formationtype == SPHERE_FORMATION)
             {
                 //do this check infrequently
-                if ((universe.univUpdateCounter % (SPHERE_CHECK_TARGET_MASK * UNIVERSE_UPDATE_RATE_FACTOR)) == SPHERE_CHECK_TARGET_FRAME)
+                if (UNIVERSE_WOODPECKER(SPHERE_CHECK_TARGET_MASK, SPHERE_CHECK_TARGET_FRAME))
                 {
                     if(targetIsntNearShip(ship,ship->attackvars.attacktarget))
                     {
@@ -2230,7 +2231,7 @@ bool processAttackToDoInFormation(CommandToDo *attacktodo)
         {
             dbgAssertOrIgnore(shipstaticinfo->canTargetMultipleTargets);
 
-            if ((universe.univUpdateCounter % (MULTIPLETARGETS_RETARGET_RATE * UNIVERSE_UPDATE_RATE_FACTOR)) == (ship->shipID.shipNumber & MULTIPLETARGETS_RETARGET_RATE))
+            if (UNIVERSE_WOODPECKER(MULTIPLETARGETS_RETARGET_RATE, ship->shipID.shipNumber & MULTIPLETARGETS_RETARGET_RATE))
             {
                 pickMultipleAttackTargets(ship,attack);
             }
@@ -2317,7 +2318,7 @@ bool processAttackToDoInFormation(CommandToDo *attacktodo)
     Outputs     :
     Return      : TRUE if the ping times out.
 ----------------------------------------------------------------------------*/
-bool hyperspaceOutPingTimeOut(struct ping *hellaPing, SpaceObj *user, ubyte *userData, bool bRemoveReferences)
+bool32 hyperspaceOutPingTimeOut(struct ping *hellaPing, SpaceObj *user, ubyte *userData, bool32 bRemoveReferences)
 {
     if (bRemoveReferences)
     {
@@ -2328,7 +2329,7 @@ bool hyperspaceOutPingTimeOut(struct ping *hellaPing, SpaceObj *user, ubyte *use
         return(FALSE);
     }
 
-    if(((Ship *)user)->flags & SOF_Hyperspace)
+    if(user->header.flags & SOF_Hyperspace)
     {
         return(TRUE);
     }
@@ -2344,7 +2345,7 @@ bool hyperspaceOutPingTimeOut(struct ping *hellaPing, SpaceObj *user, ubyte *use
     Outputs     :
     Return      : TRUE if the ping times out.
 ----------------------------------------------------------------------------*/
- bool hyperspaceInPingTimeOut(struct ping *hellaPing, SpaceObj *user, ubyte *userData, bool bRemoveReferences)
+ bool32 hyperspaceInPingTimeOut(struct ping *hellaPing, SpaceObj *user, ubyte *userData, bool32 bRemoveReferences)
 {
     if (bRemoveReferences)
     {
@@ -2361,7 +2362,7 @@ bool hyperspaceOutPingTimeOut(struct ping *hellaPing, SpaceObj *user, ubyte *use
     return(FALSE);
 }
 
-bool needToWaitForThisShip(Ship *ship)
+bool32 needToWaitForThisShip(Ship *ship)
 {
     Node *node;
     CommandToDo *command;
@@ -2400,7 +2401,7 @@ bool needToWaitForThisShip(Ship *ship)
             {
                 if(command->launchship.receiverShip == ship)
                 {
-                    if(ship->collMyBlob != NULL)
+                    if(ship->obj.collMyBlob != NULL)
                     {
                         //ship hsing is launchiong a ship and that ship is outside...so finish it off.
                         return TRUE;        //need to wait for this ship!
@@ -2425,7 +2426,7 @@ bool needToWaitForThisShip(Ship *ship)
             {
                 if(command->launchship.receiverShip == ship)
                 {
-                    if(command->selection->ShipPtr[0]->collMyBlob != NULL)
+                    if(command->selection->ShipPtr[0]->obj.collMyBlob != NULL)
                     {
                         //ship hsing is launchiong a ship and that ship is outside...so finish it off.
                         return TRUE;        //need to wait for this ship!
@@ -2449,17 +2450,17 @@ bool needToWaitForThisShip(Ship *ship)
 ----------------------------------------------------------------------------*/
 #define HW_ETHER_WAIT       TW_MULTIPLAYER_HYPERSPACE_WAIT_IN_ETHER_TIME
 
-bool processMpHyperspaceingToDo(CommandToDo *movetodo)
+bool32 processMpHyperspaceingToDo(CommandToDo *movetodo)
 {
     sdword i,j,donehsflag;
     vector shipheading,othervector;
     real32 dotproduct;
     real32 timefraction;
     sdword shipslice;
-    bool dontgoyet=FALSE;
+    bool32 dontgoyet=FALSE;
     for(i=0;i<movetodo->selection->numShips;i++)
     {
-       SET_MOVING_LINEARLY(movetodo->selection->ShipPtr[i]->posinfo.isMoving);
+       SET_MOVING_LINEARLY(movetodo->selection->ShipPtr[i]->obj.posinfo.isMoving);
     }
     switch(movetodo->hyperspaceState)
     {
@@ -2471,12 +2472,12 @@ bool processMpHyperspaceingToDo(CommandToDo *movetodo)
             if(aitrackZeroRotationAnywhere(movetodo->selection->ShipPtr[i])
                && aitrackZeroVelocity(movetodo->selection->ShipPtr[i]))
             {
-                movetodo->selection->ShipPtr[i]->rotinfo.rotspeed.x=0.0f;
-                movetodo->selection->ShipPtr[i]->rotinfo.rotspeed.y=0.0f;
-                movetodo->selection->ShipPtr[i]->rotinfo.rotspeed.z=0.0f;
-                movetodo->selection->ShipPtr[i]->posinfo.velocity.x=0.0f;
-                movetodo->selection->ShipPtr[i]->posinfo.velocity.y=0.0f;
-                movetodo->selection->ShipPtr[i]->posinfo.velocity.z=0.0f;
+                movetodo->selection->ShipPtr[i]->rotatable.rotinfo.rotspeed.x=0.0f;
+                movetodo->selection->ShipPtr[i]->rotatable.rotinfo.rotspeed.y=0.0f;
+                movetodo->selection->ShipPtr[i]->rotatable.rotinfo.rotspeed.z=0.0f;
+                movetodo->selection->ShipPtr[i]->obj.posinfo.velocity.x=0.0f;
+                movetodo->selection->ShipPtr[i]->obj.posinfo.velocity.y=0.0f;
+                movetodo->selection->ShipPtr[i]->obj.posinfo.velocity.z=0.0f;
                 continue;
             }
             dontgoyet=TRUE;
@@ -2530,7 +2531,7 @@ bool processMpHyperspaceingToDo(CommandToDo *movetodo)
 
                     movetodo->selection->ShipPtr[j]->hyperspacePing=TRUE;
                     //create ping HERE!
-                    newPing = pingCreate(NULL, (SpaceObj *)movetodo->selection->ShipPtr[j], (pingeval)hyperspaceOutPingTimeOut, NULL, 0, movetodo->selection->ShipPtr[j]);
+                    newPing = pingCreate(NULL, (SpaceObj *)movetodo->selection->ShipPtr[j], (pingeval)hyperspaceOutPingTimeOut, NULL, 0, (SpaceObj *)movetodo->selection->ShipPtr[j]);
                     newPing->c = TW_HW_PING_COLOUR_OUT;
                     newPing->size = TW_HW_PING_MAX_SIZE_OUT;
                     newPing->minScreenSize = primScreenToGLScaleX(2);
@@ -2544,7 +2545,7 @@ bool processMpHyperspaceingToDo(CommandToDo *movetodo)
                     ///////////////////////////////
                 }
             }
-            if(!(movetodo->selection->ShipPtr[0]->flags & SOF_Hyperspace))
+            if(!(movetodo->selection->ShipPtr[0]->header.flags & SOF_Hyperspace))
             {
                 return(FALSE);
             }
@@ -2569,7 +2570,7 @@ bool processMpHyperspaceingToDo(CommandToDo *movetodo)
             movetoplace.y = movetodo->move.destination.y;
             movetoplace.z = movetodo->move.destination.z;
 
-            matGetVectFromMatrixCol3(shipheading,movetodo->selection->ShipPtr[0]->rotinfo.coordsys);
+            matGetVectFromMatrixCol3(shipheading,movetodo->selection->ShipPtr[0]->rotatable.rotinfo.coordsys);
             vecSet(othervector,1.0f,0.0f,0.0f);
 
             dotproduct = vecDotProduct(shipheading,othervector);
@@ -2613,7 +2614,7 @@ bool processMpHyperspaceingToDo(CommandToDo *movetodo)
                 //ship isn't a local players ship...
                 if(battleCanChatterAtThisTime(BCE_COMM_F_HyperspaceDetected, movetodo->selection->ShipPtr[i]))
                 {
-                    battleChatterFleetAttempt(SOUND_EVENT_DEFAULT, BCE_COMM_F_HyperspaceDetected, SOUND_EVENT_DEFAULT, &movetodo->selection->ShipPtr[i]->posinfo.position);
+                    battleChatterFleetAttempt(SOUND_EVENT_DEFAULT, BCE_COMM_F_HyperspaceDetected, SOUND_EVENT_DEFAULT, &movetodo->selection->ShipPtr[i]->obj.posinfo.position);
                 }
             }
 
@@ -2626,7 +2627,7 @@ bool processMpHyperspaceingToDo(CommandToDo *movetodo)
                     ping *newPing;
                     movetodo->selection->ShipPtr[j]->hyperspacePing=TRUE;
                     //create ping HERE!
-                    newPing = pingCreate(NULL, (SpaceObj *)movetodo->selection->ShipPtr[j], (pingeval)hyperspaceInPingTimeOut, NULL, 0, movetodo->selection->ShipPtr[j]);
+                    newPing = pingCreate(NULL, (SpaceObj *)movetodo->selection->ShipPtr[j], (pingeval)hyperspaceInPingTimeOut, NULL, 0, (SpaceObj *)movetodo->selection->ShipPtr[j]);
                     newPing->c = TW_HW_PING_COLOUR_IN;
                     newPing->size = TW_HW_PING_MAX_SIZE_IN;
                     newPing->minScreenSize = primScreenToGLScaleX(2);
@@ -2648,7 +2649,7 @@ bool processMpHyperspaceingToDo(CommandToDo *movetodo)
             else
             {
                 //individual ship is out of hyperspace...make it selectable!
-                bitSet(movetodo->selection->ShipPtr[i]->flags,SOF_Selectable);
+                bitSet(movetodo->selection->ShipPtr[i]->header.flags,SOF_Selectable);
             }
         }
         if(donehsflag == FALSE)
@@ -2663,7 +2664,7 @@ bool processMpHyperspaceingToDo(CommandToDo *movetodo)
         for(i=0;i<movetodo->selection->numShips;i++)
         {
             //make selectable again!
-            bitSet(movetodo->selection->ShipPtr[i]->flags,SOF_Selectable);
+            bitSet(movetodo->selection->ShipPtr[i]->header.flags,SOF_Selectable);
         }
         return(TRUE);
         break;
@@ -2708,18 +2709,18 @@ real32 hyperspaceCost(real32 distance,SelectCommand *selection)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool processMoveToDo(CommandToDo *movetodo,bool passiveAttacked)
+bool32 processMoveToDo(CommandToDo *movetodo,bool32 passiveAttacked)
 {
     sdword i;
     SelectCommand *selection = movetodo->selection;
     sdword numShips = selection->numShips;
     Ship *ship;
-    bool thisShipDone;
-    bool allDone = TRUE;
+    bool32 thisShipDone;
+    bool32 allDone = TRUE;
     ShipStaticInfo *shipstatic;
     udword aiflags;
     sdword j;
-    bool dontrotate;
+    bool32 dontrotate;
     real32 MOVE_ARRIVE_TOLERANCE;
 
     dbgAssertOrIgnore(numShips > 0);
@@ -2731,13 +2732,13 @@ bool processMoveToDo(CommandToDo *movetodo,bool passiveAttacked)
 
         if(ship->shiptype == ResearchShip)
         {
-            if(ship->flags & SOF_Slaveable)
+            if(ship->header.flags & SOF_Slaveable)
             {
                 dontrotate = TRUE;
             }
             else
             {
-                dontrotate = (passiveAttacked & (bool)shipstatic->rotateToRetaliate);
+                dontrotate = (passiveAttacked & (bool32)shipstatic->rotateToRetaliate);
             }
         }
         else
@@ -2748,7 +2749,7 @@ bool processMoveToDo(CommandToDo *movetodo,bool passiveAttacked)
             }
             else
             {
-                dontrotate = (passiveAttacked & (bool)shipstatic->rotateToRetaliate);
+                dontrotate = (passiveAttacked & (bool32)shipstatic->rotateToRetaliate);
             }
         }
 
@@ -2806,7 +2807,7 @@ bool processMoveToDo(CommandToDo *movetodo,bool passiveAttacked)
 state1:
             case 1:
                 if ((dontrotate) ||
-                    ((shipstatic->pitchdescend != 0.0f) && (ship->aidescend < 0.0f)))   // -ve aidescend indicates ship is primarily moving down
+                    ((shipstatic->shipOrDerelict.pitchdescend != 0.0f) && (ship->aidescend < 0.0f)))   // -ve aidescend indicates ship is primarily moving down
                 {
                     thisShipDone = aitrackSteadyShipDriftOnly(ship);
                 }
@@ -2815,7 +2816,7 @@ state1:
                     vector trackthisheading;
                     vecSet(trackthisheading,movetodo->move.heading.x,movetodo->move.heading.y,0.0f);
                     vecNormalize(&trackthisheading);
-                    thisShipDone = (aitrackSteadyShipDriftOnly(ship) & aitrackHeadingWithBank(ship,&trackthisheading,FLYSHIP_HEADINGACCURACY,shipstatic->sinbank));
+                    thisShipDone = (aitrackSteadyShipDriftOnly(ship) & aitrackHeadingWithBank(ship,&trackthisheading,FLYSHIP_HEADINGACCURACY,shipstatic->shipOrDerelict.sinbank));
                 }
                 break;
         }
@@ -2835,12 +2836,12 @@ state1:
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool processMoveLeaderToDo(CommandToDo *movetodo,bool passiveAttacked)
+bool32 processMoveLeaderToDo(CommandToDo *movetodo,bool32 passiveAttacked)
 {
     Ship *ship;
     SelectCommand *selection = movetodo->selection;
     ShipStaticInfo *shipstatic;
-    bool dontrotate;
+    bool32 dontrotate;
     udword aiflags;
     sdword j;
     udword moveresult;
@@ -2853,18 +2854,18 @@ bool processMoveLeaderToDo(CommandToDo *movetodo,bool passiveAttacked)
 
     if(ship->shiptype == ResearchShip)
     {
-        if(ship->flags & SOF_Slaveable)
+        if(ship->header.flags & SOF_Slaveable)
         {
             dontrotate = TRUE;
         }
         else
         {
-            dontrotate = (passiveAttacked & (bool)shipstatic->rotateToRetaliate);
+            dontrotate = (passiveAttacked & (bool32)shipstatic->rotateToRetaliate);
         }
     }
     else
     {
-        dontrotate = (passiveAttacked & (bool)shipstatic->rotateToRetaliate);
+        dontrotate = (passiveAttacked & (bool32)shipstatic->rotateToRetaliate);
     }
 
     switch (ship->aistatecommand)
@@ -2921,7 +2922,7 @@ bool processMoveLeaderToDo(CommandToDo *movetodo,bool passiveAttacked)
 state1:
         case 1:
             if ((dontrotate) ||
-                ((shipstatic->pitchdescend != 0.0f) && (ship->aidescend < 0.0f)))   // -ve aidescend indicates ship is primarily moving down
+                ((shipstatic->shipOrDerelict.pitchdescend != 0.0f) && (ship->aidescend < 0.0f)))   // -ve aidescend indicates ship is primarily moving down
             {
                 return aitrackSteadyShipDriftOnly(ship);
             }
@@ -2930,7 +2931,7 @@ state1:
                 vector trackthisheading;
                 vecSet(trackthisheading,movetodo->move.heading.x,movetodo->move.heading.y,0.0f);
                 vecNormalize(&trackthisheading);
-                return (aitrackSteadyShipDriftOnly(ship) & aitrackHeadingWithBank(ship,&trackthisheading,FLYSHIP_HEADINGACCURACY,shipstatic->sinbank));
+                return (aitrackSteadyShipDriftOnly(ship) & aitrackHeadingWithBank(ship,&trackthisheading,FLYSHIP_HEADINGACCURACY,shipstatic->shipOrDerelict.sinbank));
             }
     }
     return FALSE;
@@ -2940,7 +2941,7 @@ void SalCapCancelOrder(Ship *ship);
 
 void RemoveShipFromSpecial(Ship *shiptoremove)
 {
-    if (shiptoremove->specialFlags & SPECIAL_IsASalvager)
+    if (shiptoremove->shipOrDerelict.specialFlags & SPECIAL_IsASalvager)
     {
         SalCapCancelOrder(shiptoremove);
         SalCapOrderChangedCleanUp(shiptoremove);
@@ -3218,7 +3219,7 @@ void RemoveShipsFromDoingStuff(CommandLayer *comlayer,SelectCommand *selectcom)
     for (i=0;i<selectcom->numShips;i++)
     {
         shiptoremove = selectcom->ShipPtr[i];
-        if (shiptoremove->specialFlags & SPECIAL_rowGettingOutOfWay)
+        if (shiptoremove->shipOrDerelict.specialFlags & SPECIAL_rowGettingOutOfWay)
         {
             rowRemoveShipFromGettingOutOfWay(shiptoremove);
         }
@@ -3845,7 +3846,7 @@ void RemoveShipFromBeingTargeted(CommandLayer *comlayer,ShipPtr shiptoremove,udw
             {
                 SelectCommand *selection = todo->selection;
                 sdword numShips = selection->numShips;
-                bool removefromdocking;
+                bool32 removefromdocking;
                 Ship *ship;
                 sdword i;
                 for (i=0;i<numShips;i++)
@@ -4214,7 +4215,7 @@ CommandToDo *IsSelectionAlreadyDoingSomething(CommandLayer *comlayer,SelectComma
 }
 
 //returns TRUE if a strike craft is in the selection <corvette or fighter>
-bool selectionHasStrikeCraft(SelectCommand *selection)
+bool32 selectionHasStrikeCraft(SelectCommand *selection)
 {
     sdword i;
 
@@ -4229,7 +4230,7 @@ bool selectionHasStrikeCraft(SelectCommand *selection)
     return FALSE;
 }
 
-bool isSelectionExclusivlyStrikeCraft(SelectCommand *selection)
+bool32 isSelectionExclusivlyStrikeCraft(SelectCommand *selection)
 {
     sdword i;
 
@@ -4244,7 +4245,7 @@ bool isSelectionExclusivlyStrikeCraft(SelectCommand *selection)
     return TRUE;
 }
 
-bool isSelectionExclusivlyStrikeCraftorNoMoveAndAttackShips(SelectCommand *selection)
+bool32 isSelectionExclusivlyStrikeCraftorNoMoveAndAttackShips(SelectCommand *selection)
 {
     sdword i;
 
@@ -4260,7 +4261,7 @@ bool isSelectionExclusivlyStrikeCraftorNoMoveAndAttackShips(SelectCommand *selec
     return TRUE;
 }
 
-bool selectionHasSwarmers(SelectCommand *selection)
+bool32 selectionHasSwarmers(SelectCommand *selection)
 {
     sdword i;
     Ship *ship;
@@ -4319,7 +4320,7 @@ void CalculateMoveToPoints(SelectCommand *selection,vector from,vector to)
 {
     sdword numShips = selection->numShips;
     ShipMoveCalcs stackMoveCalcs[NUM_STACK_MOVECALCS];
-    bool moveCalcsAllocated = FALSE;
+    bool32 moveCalcsAllocated = FALSE;
     ShipMoveCalcs *movecalcs;
     sdword i;
     vector d,r;
@@ -4353,7 +4354,7 @@ void CalculateMoveToPoints(SelectCommand *selection,vector from,vector to)
 
     for (i=0;i<numShips;i++)
     {
-        vecSub(r,selection->ShipPtr[i]->posinfo.position,from);
+        vecSub(r,selection->ShipPtr[i]->obj.posinfo.position,from);
         movecalcs[i].fromtoship = r;
         movecalcs[i].totoship = r;
 
@@ -4409,7 +4410,7 @@ void CalculateMoveToPoints(SelectCommand *selection,vector from,vector to)
         memFree(movecalcs);
     }
 }
-bool selectionHasOtherForceNoAttackAndMoveShips(SelectCommand *selection)
+bool32 selectionHasOtherForceNoAttackAndMoveShips(SelectCommand *selection)
 {
     sdword i;
     for(i=0;i<selection->numShips;i++)
@@ -4477,7 +4478,7 @@ void ChangeOrderToMove(CommandToDo *alreadycommand,vector from,vector to)
         {
 StillDoAttackMoveWithCapitals:
             //just capital ships in selection
-            if(!bitTest(alreadycommand->selection->ShipPtr[0]->specialFlags,SPECIAL_ATTACKMOVECANCEL))
+            if(!bitTest(alreadycommand->selection->ShipPtr[0]->shipOrDerelict.specialFlags,SPECIAL_ATTACKMOVECANCEL))
             {
                 alreadycommand->ordertype.attributes |= COMMAND_MASK_ATTACKING_AND_MOVING;
                 alreadycommand->move.destination = to;
@@ -4491,13 +4492,13 @@ StillDoAttackMoveWithCapitals:
                 for (i=0;i<selectcom->numShips;i++)
                 {
                     //selectcom->ShipPtr[i]->moveTo = to;
-                    selectcom->ShipPtr[i]->moveFrom = selectcom->ShipPtr[i]->posinfo.position;
+                    selectcom->ShipPtr[i]->moveFrom = selectcom->ShipPtr[i]->obj.posinfo.position;
                     //soundEventStartEngine(selectcom->ShipPtr[i]);
                 }
                 PrepareShipsForCommand(alreadycommand,TRUE);
                 return;
             }
-            bitClear(alreadycommand->selection->ShipPtr[0]->specialFlags,SPECIAL_ATTACKMOVECANCEL);
+            bitClear(alreadycommand->selection->ShipPtr[0]->shipOrDerelict.specialFlags,SPECIAL_ATTACKMOVECANCEL);
         }
     }
 
@@ -4536,7 +4537,7 @@ StillDoAttackMoveWithCapitals:
     for (i=0;i<selectcom->numShips;i++)
     {
         //selectcom->ShipPtr[i]->moveTo   = to;
-        selectcom->ShipPtr[i]->moveFrom = selectcom->ShipPtr[i]->posinfo.position;
+        selectcom->ShipPtr[i]->moveFrom = selectcom->ShipPtr[i]->obj.posinfo.position;
         soundEventStartEngine(selectcom->ShipPtr[i]);
     }
 
@@ -4620,7 +4621,7 @@ void clMoveThese(CommandLayer *comlayer,SelectCommand *selectcom,vector from,vec
                     MaxSelection tempSelection;
                     MaxAnySelection targetSelection;
                     TypeOfFormation formation = NO_FORMATION;
-                    bool needFormation;
+                    bool32 needFormation;
                     sdword j;
 
                     tempSelection.numShips = 0;
@@ -4693,7 +4694,7 @@ void clMoveThese(CommandLayer *comlayer,SelectCommand *selectcom,vector from,vec
     for (i=0;i<numShips;i++)
     {
         //selection->ShipPtr[i]->moveTo = to;
-        selection->ShipPtr[i]->moveFrom = selection->ShipPtr[i]->posinfo.position;
+        selection->ShipPtr[i]->moveFrom = selection->ShipPtr[i]->obj.posinfo.position;
         soundEventStartEngine(selectcom->ShipPtr[i]);
     }
 
@@ -4843,7 +4844,7 @@ void ChangeOrderToHyperSpace(CommandToDo *alreadycommand,vector from,vector to)
     //for (i=0;i<selectcom->numShips;i++)
     //{
     //    //selectcom->ShipPtr[i]->moveTo   = to;
-    //    selectcom->ShipPtr[i]->moveFrom = selectcom->ShipPtr[i]->posinfo.position;
+    //    selectcom->ShipPtr[i]->moveFrom = selectcom->ShipPtr[i]->obj.posinfo.position;
     //    //soundEventStartEngine(selectcom->ShipPtr[i]);
     //}
     alreadycommand->hyperSpaceingTime = 0.0f;
@@ -4913,7 +4914,7 @@ void clMpHyperspaceThese(CommandLayer *comlayer,SelectCommand *selectcom,vector 
       for (i=0;i<numShips;i++)
     {
         //selection->ShipPtr[i]->moveTo = to;
-        selection->ShipPtr[i]->moveFrom = selection->ShipPtr[i]->posinfo.position;
+        selection->ShipPtr[i]->moveFrom = selection->ShipPtr[i]->obj.posinfo.position;
         soundEventStartEngine(selectcom->ShipPtr[i]);
     }
     */
@@ -4940,11 +4941,11 @@ void getNewHyperspaceingDestination(vector *newTo,vector *from,vector *to,Select
     //groupPos.z=0.0f;
     //for(i=0;i<selection->numShips;i++)
     //{
-    //    vecAddTo(groupPos,selection->ShipPtr[i]->posinfo.position);
+    //    vecAddTo(groupPos,selection->ShipPtr[i]->obj.posinfo.position);
     //}
     //vecDivideByScalar(groupPos,((float)selection->numShips),temp);
     //grouppos is the average posiiton of the group
-    vecSub(*newTo,selection->ShipPtr[0]->posinfo.position,*from);
+    vecSub(*newTo,selection->ShipPtr[0]->obj.posinfo.position,*from);
     //add the offset to the desired desitination
     vecAddTo(*newTo,*to);
 }
@@ -5089,7 +5090,7 @@ SpaceObjRotImpTarg *AttackClosestOpponent(Ship *ship,AttackCommand *attack)
     {
         attackme = attack->TargetPtr[i];
 
-        vecSub(dist,ship->posinfo.position,attackme->posinfo.position);
+        vecSub(dist,ship->obj.posinfo.position,attackme->obj.posinfo.position);
         distsqr = vecMagnitudeSquared(dist);
 
         if (distsqr < mindist)
@@ -5127,7 +5128,7 @@ void RemoveShipFromAttacking(Ship *ship)
     ship->attackvars.myLeaderIs = NULL;
     ship->attackvars.myWingmanIs = NULL;
     ship->shipisattacking = FALSE;
-    bitClear(ship->specialFlags,SPECIAL_Kamikaze|SPECIAL_BrokenFormation|SPECIAL_AttackFromAbove);
+    bitClear(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze|SPECIAL_BrokenFormation|SPECIAL_AttackFromAbove);
     if (ship->flightman != FLIGHTMAN_NULL)
     {
         flightmanClose(ship);
@@ -5155,7 +5156,7 @@ void AttackCleanup(struct CommandToDo *attacktodo)
     sdword i;
     SelectCommand *selection = attacktodo->selection;
     sdword numShips = selection->numShips;
-    bool clearmove = TRUE;
+    bool32 clearmove = TRUE;
 
     if (bitTest(attacktodo->ordertype.attributes,COMMAND_MASK_ATTACKING_AND_MOVING))
     {
@@ -5192,7 +5193,7 @@ void AttackCleanup(struct CommandToDo *attacktodo)
             vecZeroVector(selection->ShipPtr[i]->moveTo);
             vecZeroVector(selection->ShipPtr[i]->moveFrom);
         }
-        bitClear(selection->ShipPtr[i]->specialFlags,SPECIAL_BrokenFormation);
+        bitClear(selection->ShipPtr[i]->shipOrDerelict.specialFlags,SPECIAL_BrokenFormation);
 
 
     }
@@ -5275,7 +5276,7 @@ void removeShipFromMpHyperspaceing(Ship *ship)
 {
     vecZeroVector(ship->moveTo);
     vecZeroVector(ship->moveFrom);
-    bitSet(ship->flags,SOF_Selectable);
+    bitSet(ship->header.flags,SOF_Selectable);
 }
 
 /*-----------------------------------------------------------------------------
@@ -5461,7 +5462,7 @@ void pickMultipleAttackTargets(Ship *ship,AttackCommand *attack)
         target = attack->TargetPtr[i];
 
         aishipGetTrajectory(ship,target,&targetInWorldCoordSys);
-        matMultiplyVecByMat(&thisTargetInfo->targetInShipCoordSys,&targetInWorldCoordSys,&ship->rotinfo.coordsys);
+        matMultiplyVecByMat(&thisTargetInfo->targetInShipCoordSys,&targetInWorldCoordSys,&ship->rotatable.rotinfo.coordsys);
         thisTargetInfo->pickedMe = 1.0f;
     }
     if(ship->staticinfo->shipclass == CLASS_Fighter)
@@ -5480,7 +5481,7 @@ void pickMultipleAttackTargets(Ship *ship,AttackCommand *attack)
     if (ship->staticinfo->shipclass == CLASS_Frigate)
     {
         target = ship->attackvars.attacktarget;
-        if (target->objtype == OBJ_ShipType)
+        if (target->header.objtype == OBJ_ShipType)
         {
            if (((Ship *)target)->staticinfo->shipclass == CLASS_Corvette)
            {
@@ -5661,7 +5662,7 @@ void BreakupIntoLeaderWingman(SelectCommand *selection)
                 break;
             }
 
-            vecSub(dist,leader->posinfo.position,compareto->posinfo.position);
+            vecSub(dist,leader->obj.posinfo.position,compareto->obj.posinfo.position);
             distsqr = vecMagnitudeSquared(dist);
 
             if (distsqr >= WINGMAN_JOIN_MAX_DIST)
@@ -5708,7 +5709,7 @@ typedef struct
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void InitExtraAttackInfo(SelectCommand *selection,AttackCommand *attack,bool findwingmen)
+void InitExtraAttackInfo(SelectCommand *selection,AttackCommand *attack,bool32 findwingmen)
 {
     sdword numShips = selection->numShips;
     sdword numTargetsToAttack = attack->numTargets;
@@ -5728,7 +5729,7 @@ void InitExtraAttackInfo(SelectCommand *selection,AttackCommand *attack,bool fin
     vector diff;
     real32 temp;
     Ship *leader = selection->ShipPtr[0];
-    bool focusfire = FALSE;
+    bool32 focusfire = FALSE;
 
     dbgAssertOrIgnore(numShips > 0);
     dbgAssertOrIgnore(numTargetsToAttack > 0);
@@ -5749,18 +5750,18 @@ void InitExtraAttackInfo(SelectCommand *selection,AttackCommand *attack,bool fin
         ship->attackvars.flightmansLeft = 0;
         ship->attackvars.attacksituation = 0;
         ship->attackvars.attackevents = 0;
-        bitClear(ship->specialFlags,SPECIAL_Kamikaze|SPECIAL_BrokenFormation|SPECIAL_AttackFromAbove);
+        bitClear(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze|SPECIAL_BrokenFormation|SPECIAL_AttackFromAbove);
 
         ship->tacticsNeedToFlightMan = FALSE;
         ship->tacticsTalk = 0;
 
-        vecAddTo(avgposSelection,ship->posinfo.position);
+        vecAddTo(avgposSelection,ship->obj.posinfo.position);
     }
 
     for (i=0;i<numTargetsToAttack;i++)
     {
         target = attack->TargetPtr[i];
-        vecAddTo(avgposTargets,target->posinfo.position);
+        vecAddTo(avgposTargets,target->obj.posinfo.position);
     }
 
     vecDivideByScalar(avgposSelection,((real32)numShips),temp);
@@ -5774,7 +5775,7 @@ void InitExtraAttackInfo(SelectCommand *selection,AttackCommand *attack,bool fin
         for (i=0;i<numShips;i++)
         {
             ship = selection->ShipPtr[i];
-            bitSet(ship->specialFlags,SPECIAL_AttackFromAbove);
+            bitSet(ship->shipOrDerelict.specialFlags,SPECIAL_AttackFromAbove);
         }
     }
 
@@ -5821,7 +5822,7 @@ void InitExtraAttackInfo(SelectCommand *selection,AttackCommand *attack,bool fin
 
                 target = attack->TargetPtr[j];
 
-                vecSub(dist,ship->posinfo.position,target->posinfo.position);
+                vecSub(dist,ship->obj.posinfo.position,target->obj.posinfo.position);
                 distsqr = vecMagnitudeSquared(dist);
 
                 if (distsqr < mindist)
@@ -5878,7 +5879,7 @@ void ChangeOrderToAttack(CommandToDo *alreadycommand,AttackCommand *attackcom)
     AttackCommand *attack;
     udword sizeofattack;
     SelectCommand *selection = alreadycommand->selection;
-    bool dontresetattack = FALSE;
+    bool32 dontresetattack = FALSE;
 
     if (alreadycommand->ordertype.attributes & COMMAND_MASK_PASSIVE_ATTACKING)
     {
@@ -6125,7 +6126,7 @@ void clAttack(CommandLayer *comlayer,SelectCommand *selectcom,AttackCommand *att
     Outputs     :
     Return      : returns TRUE if alreadycommand can passive attack
 ----------------------------------------------------------------------------*/
-bool canChangeOrderToPassiveAttack(CommandToDo *alreadycommand,AttackCommand *attack)
+bool32 canChangeOrderToPassiveAttack(CommandToDo *alreadycommand,AttackCommand *attack)
 {
     if (alreadycommand->ordertype.attributes & COMMAND_MASK_HOLDING_PATTERN)
     {
@@ -6372,7 +6373,7 @@ void ChangeOrderToSpecial(CommandToDo *alreadycommand,SpecialCommand *targets)
     PrepareShipsForCommand(alreadycommand,TRUE);
 }
 
-bool ShipsAreSalCapCorvettes(Ship *ship)
+bool32 ShipsAreSalCapCorvettes(Ship *ship)
 {
     if (ship->shiptype == SalCapCorvette)
     {
@@ -6673,7 +6674,7 @@ void clSetKamikaze(CommandLayer *comlayer,SelectCommand *selectcom)
             {
                 if(ship->shiptype == SalCapCorvette)
                 {
-                    bitSet(ship->specialFlags,SPECIAL_Kamikaze|SPECIAL_BrokenFormation);
+                    bitSet(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze|SPECIAL_BrokenFormation);
                     continue;
                 }
             }
@@ -6691,7 +6692,7 @@ void clSetKamikaze(CommandLayer *comlayer,SelectCommand *selectcom)
          }
          else
          {
-            bitSet(ship->specialFlags,SPECIAL_Kamikaze|SPECIAL_BrokenFormation);
+            bitSet(ship->shipOrDerelict.specialFlags,SPECIAL_Kamikaze|SPECIAL_BrokenFormation);
          }
      }
 }
@@ -6759,7 +6760,7 @@ void clHaltThese(CommandLayer *comlayer,SelectCommand *selectcom)
                 command->ordertype.order == COMMAND_LAUNCH_SHIP)
             {
                 //if docking ship is NULL, we can assume some stuff...
-                if (selectcom->ShipPtr[i]->dockingship != NULL)
+                if (selectcom->ShipPtr[i]->shipOrDerelict.dockingship != NULL)
                 {
                     if(selectcom->ShipPtr[i]->shiptype != ResearchShip)
                     {
@@ -6837,7 +6838,7 @@ void clHalt(CommandLayer *comlayer,SelectCommand *selectcom)
     sdword numShips = selectcom->numShips;
     sdword i;
     Ship *ship;
-    bool stoppassiveattacking;
+    bool32 stoppassiveattacking;
 
     if (numShips == 0)
     {
@@ -6964,7 +6965,7 @@ void clLaunchShip(CommandLayer *comlayer,SelectCommand *selectcom,ShipPtr receiv
     dbgAssertOrIgnore(receiverShip != NULL);
     dbgAssertOrIgnore(receiverShipStaticInfo->canReceiveShips|receiverShipStaticInfo->canReceiveShipsPermanently);
 
-    if (ship->specialFlags & SPECIAL_Launching)
+    if (ship->shipOrDerelict.specialFlags & SPECIAL_Launching)
     {
         return;         // already launching
     }
@@ -7033,7 +7034,7 @@ void clLaunchMultipleShips(CommandLayer *comlayer,SelectCommand *selectcom,ShipP
     selectone.numShips = 1;
     for (i=0;i<numShips;i++)
     {
-        if (!(selectcom->ShipPtr[i]->attributes & ATTRIBUTES_Defector))      // don't let the defector launch
+        if (!(selectcom->ShipPtr[i]->obj.attributes & ATTRIBUTES_Defector))      // don't let the defector launch
         {
             selectone.ShipPtr[0] = selectcom->ShipPtr[i];
             clLaunchShip(comlayer,&selectone,launchFrom);
@@ -7056,7 +7057,7 @@ void LaunchAllInternalShipsOfPlayerThatMustBeLaunched(struct Player *player)
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (ship->playerowner == player)
         {
@@ -7069,10 +7070,10 @@ void LaunchAllInternalShipsOfPlayerThatMustBeLaunched(struct Player *player)
                 while (insidenode != NULL)
                 {
                     insideship = (InsideShip *)listGetStructOfNode(insidenode);
-                    dbgAssertOrIgnore(insideship->ship->objtype == OBJ_ShipType);
+                    dbgAssertOrIgnore(insideship->ship->header.objtype == OBJ_ShipType);
 
                         // make defector launch
-                    if ((insideship->ship->attributes & ATTRIBUTES_Defector) || (ShipHasToLaunch(ship,insideship->ship)))
+                    if ((insideship->ship->obj.attributes & ATTRIBUTES_Defector) || (ShipHasToLaunch(ship,insideship->ship)))
                     {
                         selectone.numShips = 1;
                         selectone.ShipPtr[0] = insideship->ship;
@@ -7142,7 +7143,7 @@ sdword LaunchAllInternalShipsOfPlayer(struct Player *player, udword carriermask)
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         if (ship->playerowner == player)
         {
@@ -7161,9 +7162,9 @@ sdword LaunchAllInternalShipsOfPlayer(struct Player *player, udword carriermask)
                     while (insidenode != NULL)
                     {
                         insideship = (InsideShip *)listGetStructOfNode(insidenode);
-                        dbgAssertOrIgnore(insideship->ship->objtype == OBJ_ShipType);
+                        dbgAssertOrIgnore(insideship->ship->header.objtype == OBJ_ShipType);
 
-                        if (!(insideship->ship->attributes & ATTRIBUTES_Defector))      // don't let the defector launch
+                        if (!(insideship->ship->obj.attributes & ATTRIBUTES_Defector))      // don't let the defector launch
                         {
                             selectone.numShips = 1;
                             selectone.ShipPtr[0] = insideship->ship;
@@ -7196,7 +7197,7 @@ sdword LaunchAllInternalShipsOfPlayer(struct Player *player, udword carriermask)
 void clAutoLaunch(udword OnOff,udword playerIndex)
 {
     Player *player = &universe.players[playerIndex];
-    bool speechevent = FALSE;
+    bool32 speechevent = FALSE;
     sdword i;
     udword bit = BIT0;
 
@@ -7252,7 +7253,7 @@ void clSetResearch(udword type, udword playernum, udword labnum, udword tech)
     }
 }
 
-bool ShipHasToLaunch(Ship *InsideShip, Ship *ship)
+bool32 ShipHasToLaunch(Ship *InsideShip, Ship *ship)
 {
     if (singlePlayerGame)
     {
@@ -7262,7 +7263,7 @@ bool ShipHasToLaunch(Ship *InsideShip, Ship *ship)
         }
     }
 
-    if (ship->specialFlags & SPECIAL_STAY_TILL_EXPLICITLAUNCH)
+    if (ship->shipOrDerelict.specialFlags & SPECIAL_STAY_TILL_EXPLICITLAUNCH)
     {
         return FALSE;
     }
@@ -7352,7 +7353,7 @@ Ship *clCreateShip(CommandLayer *comlayer,ShipType shipType,ShipRace shipRace,uw
     dbgAssertOrIgnore(playerIndex < universe.numPlayers);
 
     // create ship
-    ship = univCreateShip(shipType,shipRace,&creator->posinfo.position,&universe.players[playerIndex],1);
+    ship = univCreateShip(shipType,shipRace,&creator->obj.posinfo.position,&universe.players[playerIndex],1);
 
     gameStatsAddShip(ship,playerIndex);
 
@@ -7399,7 +7400,7 @@ Ship *clCreateShip(CommandLayer *comlayer,ShipType shipType,ShipRace shipRace,uw
     Outputs     :
     Return      : TRUE if command is done
 ----------------------------------------------------------------------------*/
-bool processBuildingShipToDo(CommandToDo *command)
+bool32 processBuildingShipToDo(CommandToDo *command)
 {
     Player *player;
     Ship *creator;
@@ -7529,14 +7530,14 @@ void clBuildShip(CommandLayer *comlayer,ShipType shipType,ShipRace shipRace,uwor
     Return      : returns TRUE if terminating condition was finding that shipsWereGuarding are directly or
                   indirectly guarding us - returns FALSE if terminating condition is we can't find any more ships we're guarding
 ----------------------------------------------------------------------------*/
-bool FindShipsWereGuarding(CommandToDo *originalus,SelectCommand *us,GrowSelection *shipsWereGuarding,sdword iteration)
+bool32 FindShipsWereGuarding(CommandToDo *originalus,SelectCommand *us,GrowSelection *shipsWereGuarding,sdword iteration)
 {
     sdword i,j;
     sdword usnumShips = us->numShips;
     Ship *ship;
     CommandToDo *shipcommand;
     GrowSelection newshipsWereGuarding;
-    bool result;
+    bool32 result;
 
     if (iteration > 10)
     {
@@ -7596,7 +7597,7 @@ void CheckCircularGuard(CommandToDo *command)
 
         for (i=0;i<selection->numShips;i++)
         {
-            bitSet(selection->ShipPtr[i]->specialFlags2,SPECIAL_2_CircularGuard);
+            bitSet(selection->ShipPtr[i]->shipOrDerelict.specialFlags2,SPECIAL_2_CircularGuard);
         }
     }
     else
@@ -7606,7 +7607,7 @@ void CheckCircularGuard(CommandToDo *command)
 
         for (i=0;i<selection->numShips;i++)
         {
-            bitClear(selection->ShipPtr[i]->specialFlags2,SPECIAL_2_CircularGuard);
+            bitClear(selection->ShipPtr[i]->shipOrDerelict.specialFlags2,SPECIAL_2_CircularGuard);
         }
     }
 
@@ -7792,7 +7793,7 @@ void AddShipToFormationGroup(ShipPtr ship,CommandToDo *group)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool thereareothercompatibleresearchships(Ship *ship)
+bool32 thereareothercompatibleresearchships(Ship *ship)
 {
     Node *resnode;
     Ship *resship;
@@ -7911,7 +7912,7 @@ void GroupShip(CommandLayer *comlayer,ShipPtr ship,ShipPtr aroundShip)
     {
         selection.numShips = 1;
         selection.ShipPtr[0] = ship;
-        bitClear(ship->flags,SOF_Selectable);
+        bitClear(ship->header.flags,SOF_Selectable);
         clDock(comlayer, &selection, DOCK_FOR_RESEARCH, NULL);
         return;
     }
@@ -7967,7 +7968,7 @@ void clShipDied(CommandLayer *comlayer,ShipPtr deadship)
     Outputs     :
     Return      : returns TRUE if ship within attack range of target
 ----------------------------------------------------------------------------*/
-bool TargetWithinAttackRange(Ship *ship,SpaceObjRotImpTarg *target)
+bool32 TargetWithinAttackRange(Ship *ship,SpaceObjRotImpTarg *target)
 {
     vector trajectory;
     real32 range;
@@ -8049,8 +8050,8 @@ void putCapitalsInSelection(MaxSelection *dst,MaxSelection *src)
 
 void clHoldingPattern(CommandLayer *comlayer,CommandToDo *command)
 {
-    bool needToPassiveAttack = FALSE;
-    bool needToProtect = FALSE;
+    bool32 needToPassiveAttack = FALSE;
+    bool32 needToProtect = FALSE;
     MaxSelection passiveAttackSelection;
     MaxSelection protectSelection;
     MaxSelection fighters,corvettes,capitals;
@@ -8154,7 +8155,7 @@ void clHoldingPattern(CommandLayer *comlayer,CommandToDo *command)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool salCapCorvettesInSelectionCantDoFormation(SelectCommand *selection)
+bool32 salCapCorvettesInSelectionCantDoFormation(SelectCommand *selection)
 {
     sdword i;
 
@@ -8162,7 +8163,7 @@ bool salCapCorvettesInSelectionCantDoFormation(SelectCommand *selection)
     {
         if(selection->ShipPtr[i]->shiptype == SalCapCorvette)
         {
-            if(selection->ShipPtr[i]->specialFlags & SPECIAL_BrokenFormation)
+            if(selection->ShipPtr[i]->shipOrDerelict.specialFlags & SPECIAL_BrokenFormation)
             {
                 return TRUE;
             }
@@ -8177,7 +8178,7 @@ bool salCapCorvettesInSelectionCantDoFormation(SelectCommand *selection)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool processHoldingPattern(CommandToDo *command,SelectCommand *selection)
+bool32 processHoldingPattern(CommandToDo *command,SelectCommand *selection)
 {
     sdword i,count;
     vector destination,heading,right;
@@ -8191,8 +8192,8 @@ bool processHoldingPattern(CommandToDo *command,SelectCommand *selection)
     {
         //turn right
         command->holdingStartTime = universe.totaltimeelapsed;
-        matGetVectFromMatrixCol2(right,selection->ShipPtr[0]->rotinfo.coordsys);
-        matGetVectFromMatrixCol3(heading,selection->ShipPtr[0]->rotinfo.coordsys);
+        matGetVectFromMatrixCol2(right,selection->ShipPtr[0]->rotatable.rotinfo.coordsys);
+        matGetVectFromMatrixCol3(heading,selection->ShipPtr[0]->rotatable.rotinfo.coordsys);
         vecScalarMultiply(right,right,TW_HOLDING_PATTERN_RIGHT_COEFFICIENT);
         vecScalarMultiply(heading,heading,TW_HOLDING_PATTERN_HEADING_COEFFICIENT);
         vecAdd(command->holdingPatternVec,right,heading);
@@ -8226,8 +8227,8 @@ void clProcess(CommandLayer *comlayer)
     Node *curnode = comlayer->todolist.head;
     CommandToDo *command;
     Node *nextnode;
-    bool passiveAttacked;
-    bool done;
+    bool32 passiveAttacked;
+    bool32 done;
 
     Ship *ship;
     Ship *target;
@@ -8254,7 +8255,7 @@ void clProcess(CommandLayer *comlayer)
             for (i=0;i<commandselection->numShips;i++)
             {
                 ship = commandselection->ShipPtr[i];
-                if (ship->flags & (SOF_Hyperspace|SOF_Crazy))
+                if (ship->header.flags & (SOF_Hyperspace|SOF_Crazy))
                 {
                     goto nextcommand;       // don't process command if any ships in hyperspace ether or Crazy
                 }
@@ -8267,7 +8268,7 @@ void clProcess(CommandLayer *comlayer)
             for (i=0;i<commandselection->numShips;i++)
             {
                 ship = commandselection->ShipPtr[i];
-                if (ship->flags & (SOF_Crazy))
+                if (ship->header.flags & (SOF_Crazy))
                 {
                     goto nextcommand;       // don't process command if any ships  Crazy
                 }
@@ -8296,7 +8297,7 @@ void clProcess(CommandLayer *comlayer)
                                     if(command->ordertype.attributes & COMMAND_MASK_ATTACKING_AND_MOVING &&
                                         command->selection->ShipPtr[0]->aistatecommand == 0)
                                     {
-                                        bitSet(command->selection->ShipPtr[0]->specialFlags,SPECIAL_ATTACKMOVECANCEL);
+                                        bitSet(command->selection->ShipPtr[0]->shipOrDerelict.specialFlags,SPECIAL_ATTACKMOVECANCEL);
                                         ChangeOrderToMove(command,command->selection->ShipPtr[0]->moveFrom,command->selection->ShipPtr[0]->moveTo);
                                     }
                                     else
@@ -8311,13 +8312,13 @@ void clProcess(CommandLayer *comlayer)
                                 {
                                     if(command->ordertype.attributes & COMMAND_MASK_ATTACKING_AND_MOVING)
                                     {
-                                        if((universe.univUpdateCounter % (CHECK_ATTACKMOVE_TO_MOVE_RATE * UNIVERSE_UPDATE_RATE_FACTOR))==CHECK_ATTACKMOVE_TO_MOVE_FRAME)
+                                        if(UNIVERSE_WOODPECKER(CHECK_ATTACKMOVE_TO_MOVE_RATE, CHECK_ATTACKMOVE_TO_MOVE_FRAME))
                                         if(getRangeToClosestTarget(command) >= tacticsInfo.movingAttackTurnsIntoMoveCommandDistanceSqr)
                                         {
                                             if(command->selection->ShipPtr[0]->aistatecommand == 0)
                                             {
                                                 //it is at this distance that the group of ships turns and hitails it out of there...
-                                                bitSet(command->selection->ShipPtr[0]->specialFlags,SPECIAL_ATTACKMOVECANCEL);
+                                                bitSet(command->selection->ShipPtr[0]->shipOrDerelict.specialFlags,SPECIAL_ATTACKMOVECANCEL);
                                                 ChangeOrderToMove(command,command->selection->ShipPtr[0]->moveFrom,command->selection->ShipPtr[0]->moveTo);
                                                 break;
                                             }
@@ -8352,7 +8353,7 @@ void clProcess(CommandLayer *comlayer)
                                         command->selection->ShipPtr[0]->aistatecommand == 0)
                                     {
                                         //attacking and moving and HAVEN'T reached destination!
-                                        bitSet(command->selection->ShipPtr[0]->specialFlags,SPECIAL_ATTACKMOVECANCEL);
+                                        bitSet(command->selection->ShipPtr[0]->shipOrDerelict.specialFlags,SPECIAL_ATTACKMOVECANCEL);
                                         ChangeOrderToMove(command,command->selection->ShipPtr[0]->moveFrom,command->selection->ShipPtr[0]->moveTo);
                                     }
                                     else
@@ -8367,13 +8368,13 @@ void clProcess(CommandLayer *comlayer)
                                 {
                                     if(command->ordertype.attributes & COMMAND_MASK_ATTACKING_AND_MOVING)
                                     {
-                                        if((universe.univUpdateCounter % (CHECK_ATTACKMOVE_TO_MOVE_RATE * UNIVERSE_UPDATE_RATE_FACTOR))==CHECK_ATTACKMOVE_TO_MOVE_FRAME)
+                                        if(UNIVERSE_WOODPECKER(CHECK_ATTACKMOVE_TO_MOVE_RATE, CHECK_ATTACKMOVE_TO_MOVE_FRAME))
                                         if(getRangeToClosestTarget(command) >= tacticsInfo.movingAttackTurnsIntoMoveCommandDistanceSqr)
                                         {
                                             if(command->selection->ShipPtr[0]->aistatecommand == 0)
                                             {
                                                 //it is at this distance that the group of ships turns and hitails it out of there...
-                                                bitSet(command->selection->ShipPtr[0]->specialFlags,SPECIAL_ATTACKMOVECANCEL);
+                                                bitSet(command->selection->ShipPtr[0]->shipOrDerelict.specialFlags,SPECIAL_ATTACKMOVECANCEL);
                                                 ChangeOrderToMove(command,command->selection->ShipPtr[0]->moveFrom,command->selection->ShipPtr[0]->moveTo);
                                                 break;
                                             }
@@ -8481,7 +8482,7 @@ processdock:
                     }
 
                     ship = command->selection->ShipPtr[0];
-                    if ((passiveAttacked) & (bool)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate)
+                    if ((passiveAttacked) & (bool32)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate)
                     {
                         done = aitrackSteadyShipDriftOnly(ship);
                     }
@@ -8527,7 +8528,7 @@ processdock:
                             else
                             {
                                 protectShip(command->selection->ShipPtr[0],command->protect->ShipPtr[0],passiveAttacked);
-                                processFormationToDo(command,!command->protect->ShipPtr[0]->posinfo.isMoving,passiveAttacked);
+                                processFormationToDo(command,!command->protect->ShipPtr[0]->obj.posinfo.isMoving,passiveAttacked);
                             }
                         }
                     }
@@ -8553,7 +8554,7 @@ processdock:
                         else
                         {
                             ship = command->selection->ShipPtr[0];
-                            if ((passiveAttacked) & (bool)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate)
+                            if ((passiveAttacked) & (bool32)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate)
                             {
                                 //if(ship->tacticstype != Evasive)
                                     aitrackSteadyShipDriftOnly(ship);
@@ -8640,7 +8641,7 @@ processdock:
                         {
                             if(command->ordertype.attributes & COMMAND_MASK_ATTACKING_AND_MOVING)
                             {
-                                bitSet(command->selection->ShipPtr[0]->specialFlags,SPECIAL_ATTACKMOVECANCEL);
+                                bitSet(command->selection->ShipPtr[0]->shipOrDerelict.specialFlags,SPECIAL_ATTACKMOVECANCEL);
                                 ChangeOrderToMove(command,command->selection->ShipPtr[0]->moveFrom,command->selection->ShipPtr[0]->moveTo);
                             }
                             else
@@ -8662,7 +8663,7 @@ processdock:
                             */
                             if(command->ordertype.attributes & COMMAND_MASK_ATTACKING_AND_MOVING)
                             {
-                                bitSet(command->selection->ShipPtr[0]->specialFlags,SPECIAL_ATTACKMOVECANCEL);
+                                bitSet(command->selection->ShipPtr[0]->shipOrDerelict.specialFlags,SPECIAL_ATTACKMOVECANCEL);
                                 ChangeOrderToMove(command,command->selection->ShipPtr[0]->moveFrom,command->selection->ShipPtr[0]->moveTo);
                             }
                             else
@@ -8679,11 +8680,11 @@ processdock:
                     {
                         if(command->ordertype.attributes & COMMAND_MASK_ATTACKING_AND_MOVING)
                         {
-                            if((universe.univUpdateCounter % (CHECK_ATTACKMOVE_TO_MOVE_RATE * UNIVERSE_UPDATE_RATE_FACTOR))==CHECK_ATTACKMOVE_TO_MOVE_FRAME)
+                            if(UNIVERSE_WOODPECKER(CHECK_ATTACKMOVE_TO_MOVE_RATE, CHECK_ATTACKMOVE_TO_MOVE_FRAME))
                             if(getRangeToClosestTarget(command) >= tacticsInfo.movingAttackTurnsIntoMoveCommandDistanceSqr)
                             {
                                 //it is at this distance that the group of ships turns and hitails it out of there...
-                                bitSet(command->selection->ShipPtr[0]->specialFlags,SPECIAL_ATTACKMOVECANCEL);
+                                bitSet(command->selection->ShipPtr[0]->shipOrDerelict.specialFlags,SPECIAL_ATTACKMOVECANCEL);
                                 ChangeOrderToMove(command,command->selection->ShipPtr[0]->moveFrom,command->selection->ShipPtr[0]->moveTo);
                                 break;
                             }
@@ -8974,7 +8975,7 @@ processdock:
                             bitClear(command->ordertype.attributes,COMMAND_MASK_HOLDING_PATTERN);
 
                             ship = command->selection->ShipPtr[0];
-                            if ((bool)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate)
+                            if ((bool32)((ShipStaticInfo *)ship->staticinfo)->rotateToRetaliate)
                             {
                                 if(ship->tacticstype != Evasive)
                                     aitrackSteadyShipDriftOnly(ship);
@@ -9119,7 +9120,7 @@ CommandToDo *getShipAndItsCommand(CommandLayer *comlayer,ShipPtr ship)
     Outputs     :
     Return      : Returns allocated command containing the ship
 ----------------------------------------------------------------------------*/
-SelectCommand *getShipAndItsCommandSelection(CommandLayer *comlayer,ShipPtr ship,bool *parade)
+SelectCommand *getShipAndItsCommandSelection(CommandLayer *comlayer,ShipPtr ship,bool32 *parade)
 {
     CommandToDo *command = getShipAndItsCommand(comlayer,ship);
     SelectCommand *returnselect;
@@ -9257,7 +9258,7 @@ SelectCommand *getShipAndItsFormation(CommandLayer *comlayer,ShipPtr ship)
     Outputs     :
     Return      : returns TRUE if searchfor is in comlayer
 ----------------------------------------------------------------------------*/
-bool CommandInCommandLayer(CommandLayer *comlayer,CommandToDo *searchfor)
+bool32 CommandInCommandLayer(CommandLayer *comlayer,CommandToDo *searchfor)
 {
     Node *curnode = comlayer->todolist.head;
     CommandToDo *command;
@@ -9331,7 +9332,7 @@ void binwriteanyselection(udword header,SelectAnyCommand *selection)
         for (i=0;i<sel.numTargets;i++)
         {
             target = selection->TargetPtr[i];
-            objtype = target->objtype;
+            objtype = target->header.objtype;
             id = 0;
 
             switch (objtype)
@@ -9393,7 +9394,7 @@ void clChecksum(void)
         {
             header = makenetcheckHeader('F','O','R','M');
             fwrite(&header,sizeof(header),1,netlogfile);
-            fwrite(&command->formation,sizeof(TypeOfFormation)+sizeof(bool),1,netlogfile);
+            fwrite(&command->formation,sizeof(TypeOfFormation)+sizeof(bool32),1,netlogfile);
             fwrite(&command->formation.tacticalState,44,1,netlogfile);
         }
 
@@ -9463,3 +9464,4 @@ void clChecksum(void)
 }
 
 #endif
+

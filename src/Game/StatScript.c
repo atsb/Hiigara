@@ -8,7 +8,6 @@
 
 #include "StatScript.h"
 
-#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -252,7 +251,7 @@ void CheckValidTacticsClass(TacticsType tactic,ShipClass shipclass,char *field)
 }
 #endif
 
-void scriptSetReal32CB_ARRAY(char *directory, char *field, void *dataToFillIn)
+void scriptSetReal32CB_ARRAY(char *directory, char *field, real32 *dataToFillIn)
 {
     char tactic_buffer[32];
     char class_buffer[64];
@@ -272,9 +271,10 @@ void scriptSetReal32CB_ARRAY(char *directory, char *field, void *dataToFillIn)
     CheckValidTacticsClass(tactic,shipclass,field);
 #endif
 
-    dataToFillIn = (tactic * (NUM_CLASSES + 1)) + shipclass + (real32*)dataToFillIn;
-    *(real32*)dataToFillIn = value;
+    dataToFillIn += (tactic * (NUM_CLASSES + 1)) + shipclass;
+    *dataToFillIn = value;
 }
+
 void scriptSetShipProbCB(char *directory, char *field, real32 *dataToFillIn)
 {
     char shipname[64];
@@ -289,7 +289,7 @@ void scriptSetShipProbCB(char *directory, char *field, real32 *dataToFillIn)
     *dataToFillIn = prob;
 }
 
-void scriptSetHyperspaceCostCB(char *directory, char *field, real32 *dataToFillIn)
+void scriptSetHyperspaceCostCB(char *directory, char *field, void *dataToFillIn)
 {
     char shipname[200];
     real32 mincost,slopecost,maxcost,mindistance;
@@ -309,7 +309,7 @@ void scriptSetHyperspaceCostCB(char *directory, char *field, real32 *dataToFillI
     costData->canMpHyperspace = TRUE;
 }
 
-void scriptSetSpecialDoorOffsetCB(char *directory, char *field, real32 *dataToFillIn)
+void scriptSetSpecialDoorOffsetCB(char *directory, char *field, void *dataToFillIn)
 {
     char shipname[200];
     char racename[50];
@@ -334,8 +334,6 @@ void scriptSetSpecialDoorOffsetCB(char *directory, char *field, real32 *dataToFi
     mstatic->specialDoorOffset[race][shiptype].y = offsetZ;
     mstatic->specialDoorOrientationHeading[race][shiptype] = headingSdword;
     mstatic->specialDoorOrientationUp[race][shiptype] = upSdword;
-
-
 }
 
 
@@ -408,12 +406,12 @@ void scriptSetUdwordCB(char *directory,char *field,void *dataToFillIn)
 
 /*-----------------------------------------------------------------------------
     Name        : scriptStringToBool
-    Description : Convert a string to a bool.  Looks for nonzero numbers, "TRUE" or "YES"
+    Description : Convert a string to a bool32.  Looks for nonzero numbers, "TRUE" or "YES"
     Inputs      : boolString - string to convert
     Outputs     :
     Return      : TRUE or FALSE
 ----------------------------------------------------------------------------*/
-bool scriptStringToBool(char *boolString)
+bool32 scriptStringToBool(char *boolString)
 {
     while (*boolString && strchr(" \t,\n", *boolString))
     {                                                       //strip the leading fluff characters
@@ -438,7 +436,7 @@ void scriptSetBool8(char *directory,char *field,void *dataToFillIn)
 
 void scriptSetBool(char *directory,char *field,void *dataToFillIn)
 {
-    *((bool *)dataToFillIn) = scriptStringToBool(field);
+    *((bool32 *)dataToFillIn) = scriptStringToBool(field);
 }
 
 void scriptSetBitUdword(char *directoryy,char *field,void *dataToFillIn)
@@ -493,7 +491,7 @@ void scriptSetCosAngSqrCB(char *directory,char *field,void *dataToFillIn)
     *((real32 *)dataToFillIn) = cosine*cosine;
 }
 
-void scriptSetCosAngCB_ARRAY(char *directory, char *field, void *dataToFillIn)
+void scriptSetCosAngCB_ARRAY(char *directory, char *field, real32 *dataToFillIn)
 {
     char tactic_buffer[32];
     char class_buffer[64];
@@ -513,8 +511,8 @@ void scriptSetCosAngCB_ARRAY(char *directory, char *field, void *dataToFillIn)
     CheckValidTacticsClass(tactic,shipclass,field);
 #endif
 
-    dataToFillIn = (tactic * (NUM_CLASSES + 1)) + shipclass + (real32*)dataToFillIn;
-    *(real32*)dataToFillIn = (real32)cos(DEG_TO_RAD(value));
+    dataToFillIn += (tactic * (NUM_CLASSES + 1)) + shipclass;
+    *dataToFillIn = (real32)cos(DEG_TO_RAD(value));
 }
 
 void scriptSetSinAngCB(char *directory,char *field,void *dataToFillIn)
@@ -691,7 +689,7 @@ void StripTrailingSpaces(char *value)
     Outputs     : returnName, returnValue
     Return      : TRUE if returnName, returnValue were found and set, FALSE otherwise
 ----------------------------------------------------------------------------*/
-bool parseLine(char *line,char **returnName,char **returnValue)
+bool32 parseLine(char *line,char **returnName,char **returnValue)
 {
     char *name;
     char *value;
@@ -705,6 +703,12 @@ bool parseLine(char *line,char **returnName,char **returnValue)
     do
     {
         length = strlen(line);
+
+        if (length == 0)
+        {
+            return FALSE;
+        }
+
         if (line[length - 1] == ' ' || line[length - 1] == '\t')
         {
             line[length - 1] = 0;
@@ -776,8 +780,7 @@ bool parseLine(char *line,char **returnName,char **returnValue)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void scriptSetStruct(char *directory,char *filename,scriptStructEntry info[],ubyte *structureToFillIn)
-{
+void scriptSetStruct(char *directory, char *filename, scriptStructEntry info[], void *structureToFillIn) {
     filehandle fh;
     char line[MAX_LINE_CHARS];
     char *name, *value;
@@ -812,7 +815,8 @@ void scriptSetStruct(char *directory,char *filename,scriptStructEntry info[],uby
             if (foundentry != NULL)
             {
                 strcpy(globalScriptFileName,filename);
-                foundentry->setVarCB(directory,value,structureToFillIn + (foundentry->offset1 - foundentry->offset2) );
+
+                foundentry->setVarCB(directory, value, (char*)structureToFillIn + (foundentry->offset1 - foundentry->offset2));
             }
         }
     }
@@ -1544,13 +1548,13 @@ done:
 
 void scriptSetSalvageStatCB(char *directory,char *field,void *dataToFillIn)
 {
-    StaticInfoHealthGuidanceShipDerelict *statinfo = (StaticInfoHealthGuidanceShipDerelict *)dataToFillIn;
+    StaticInfoShipOrDerelict *statinfo = (StaticInfoShipOrDerelict *)dataToFillIn;
 
     scriptSetSalvageStatics(directory,globalScriptFileName,statinfo);
 
     if (statinfo->salvageStaticInfo != NULL)
     {
-        mexGetSalvageStaticInfo(statinfo->salvageStaticInfo,statinfo->staticheader.pMexData);
+        mexGetSalvageStaticInfo(statinfo->salvageStaticInfo,statinfo->common.pMexData);
     }
 }
 
@@ -1587,7 +1591,7 @@ void scriptSetSalvagePointCB(char *directory,char *field,void *dataToFillIn)
     Return      :
 ----------------------------------------------------------------------------*/
 
-void scriptSetSalvageStatics(char *directory,char *filename,struct StaticInfoHealthGuidanceShipDerelict *statinfo)
+void scriptSetSalvageStatics(char *directory,char *filename,struct StaticInfoShipOrDerelict *statinfo)
 {
     filehandle fh;
     char line[MAX_LINE_CHARS];
@@ -1998,3 +2002,4 @@ void mgGameTypeScriptInit()
         break;
     }
 }
+

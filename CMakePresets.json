@@ -1,0 +1,8 @@
+{
+  "version": 6,
+  "configurePresets": [
+    { "name": "release", "generator": "Ninja", "binaryDir": "${sourceDir}/build-cmake/release", "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"} },
+    { "name": "debug", "inherits": "release", "binaryDir": "${sourceDir}/build-cmake/debug", "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug"} }
+  ],
+  "buildPresets": [ {"name": "release", "configurePreset": "release"}, {"name": "debug", "configurePreset": "debug"} ]
+}

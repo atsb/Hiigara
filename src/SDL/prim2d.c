@@ -19,7 +19,6 @@
 #include "rglu.h"
 
 #ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
     #include <windows.h>
 #endif
 
@@ -111,7 +110,7 @@ void primTriSolid2(triangle *tri, color c)
 void primTriOutline2(triangle *tri, sdword thickness, color c)
 {
     GLfloat linewidth;
-    //glGetFloatv(GL_LINE_WIDTH, &linewidth);
+    glGetFloatv(GL_LINE_WIDTH, &linewidth);
     glLineWidth((GLfloat)thickness);
     glBegin(GL_LINE_LOOP);
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
@@ -121,7 +120,7 @@ void primTriOutline2(triangle *tri, sdword thickness, color c)
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
     glVertex2f(primScreenToGLX(tri->x2), primScreenToGLY(tri->y2));
     glEnd();
-    //glLineWidth(linewidth);
+    glLineWidth(linewidth);
 }
 
 /*-----------------------------------------------------------------------------
@@ -136,7 +135,6 @@ void primTriOutline2(triangle *tri, sdword thickness, color c)
     glVertex2f(primScreenToGLX(X), primScreenToGLY(Y));
 void primRectSolidTextured2(rectangle *rect)
 {
-
     rndTextureEnvironment(RTE_Replace);
     rndTextureEnable(TRUE);
 
@@ -156,7 +154,6 @@ void primRectSolidTextured2(rectangle *rect)
 }
 void primRectSolidTexturedFullRect2(rectangle *rect)
 {
-
     rndTextureEnvironment(RTE_Replace);
     rndTextureEnable(TRUE);
 
@@ -176,7 +173,6 @@ void primRectSolidTexturedFullRect2(rectangle *rect)
 }
 void primRectSolidTexturedFullRectC2(rectangle *rect, color c)
 {
-
     rndTextureEnable(TRUE);
 
     glBegin(GL_TRIANGLE_STRIP);
@@ -213,7 +209,7 @@ void primRectSolid2(rectangle *rect, color c)
     glVertex2f(primScreenToGLX(rect->x1), primScreenToGLY(rect->y0));
     glColor4ub(colRed(c), colGreen(c), colBlue(c), colAlpha(c));
     glVertex2f(primScreenToGLX(rect->x1), primScreenToGLY(rect->y1));
-    glEnd();
+    glEnd(); 
 }
 
 /*-----------------------------------------------------------------------------
@@ -230,7 +226,6 @@ void primRectTranslucent2(rectangle* rect, color c)
 
     blendOn = glIsEnabled(GL_BLEND);
     if (!blendOn) glEnable(GL_BLEND);
-
     glBegin(GL_TRIANGLE_STRIP);
     glColor4ub(colRed(c), colGreen(c), colBlue(c), colAlpha(c));
     glVertex2f(primScreenToGLX(rect->x0), primScreenToGLY(rect->y0));
@@ -241,7 +236,7 @@ void primRectTranslucent2(rectangle* rect, color c)
     glColor4ub(colRed(c), colGreen(c), colBlue(c), colAlpha(c));
     glVertex2f(primScreenToGLX(rect->x1), primScreenToGLY(rect->y1));
     glEnd();
-
+    
     if (!blendOn) glDisable(GL_BLEND);
 }
 
@@ -258,8 +253,7 @@ void primRectOutline2(rectangle *rect, sdword thickness, color c)
 {
     sdword bottom = rect->y1 - 1;
     GLfloat linewidth;
-    //glGetFloatv(GL_LINE_WIDTH, &linewidth);
-
+    glGetFloatv(GL_LINE_WIDTH, &linewidth);
 
     glLineWidth((GLfloat)thickness);
 
@@ -274,7 +268,7 @@ void primRectOutline2(rectangle *rect, sdword thickness, color c)
     glVertex2f(primScreenToGLX(rect->x0), primScreenToGLY(bottom));
     glEnd();
 
-    //glLineWidth(linewidth);
+    glLineWidth(linewidth);
 }
 
 /*-----------------------------------------------------------------------------
@@ -369,7 +363,7 @@ void primOvalArcOutline2(oval *o, real32 radStart, real32 radEnd, sdword thickne
     real32 centreX, centreY, width, height;
     real32 x, y;
     GLfloat linewidth;
-    //glGetFloatv(GL_LINE_WIDTH, &linewidth);
+    glGetFloatv(GL_LINE_WIDTH, &linewidth);
 
     centreX = primScreenToGLX(o->centreX);                  //get floating-point version of oval attributes
     centreY = primScreenToGLY(o->centreY);
@@ -379,16 +373,15 @@ void primOvalArcOutline2(oval *o, real32 radStart, real32 radEnd, sdword thickne
     segment = (sdword)(radStart * (real32)segments / (2.0f * PI));//get starting segment
     endSegment = (sdword)(radEnd * (real32)segments / (2.0f * PI) - 0.01f);//get ending segment
 
-
     glLineWidth((GLfloat)thickness);
     glBegin(GL_LINE_STRIP);
 
     x = centreX + (real32)sin((double)radStart) * width;    //first vertex
     y = centreY + (real32)cos((double)radStart) * height;
-
+    
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
     glVertex2f(x, y);
-
+    
     segment++;
     angle = (real32)segment * (2.0f * PI / (real32)segments);
     angleInc = (2.0f * PI / (real32)segments);
@@ -400,7 +393,7 @@ void primOvalArcOutline2(oval *o, real32 radStart, real32 radEnd, sdword thickne
 
         glColor3ub(colRed(c), colGreen(c), colBlue(c));
         glVertex2f(x, y);
-
+        
         angle += angleInc;                                  //update angle
     }
     x = centreX + (real32)sin((double)radEnd) * width;
@@ -408,9 +401,9 @@ void primOvalArcOutline2(oval *o, real32 radStart, real32 radEnd, sdword thickne
 
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
     glVertex2f(x, y);                                       //draw last vertex
-
+    
     glEnd();
-    //glLineWidth(linewidth);
+    glLineWidth(linewidth);
 }
 
 /*-----------------------------------------------------------------------------
@@ -469,7 +462,7 @@ void primErrorMessagePrintFunction(char *file, sdword line)
 ----------------------------------------------------------------------------*/
 void primLine2(sdword x0, sdword y0, sdword x1, sdword y1, color c)
 {
-    bool blendon;
+    bool32 blendon;
 
     blendon = glIsEnabled(GL_BLEND);
     if (!blendon) glEnable(GL_BLEND);
@@ -514,7 +507,7 @@ void primNonAALine2(sdword x0, sdword y0, sdword x1, sdword y1, color c)
 void primLineThick2(sdword x0, sdword y0, sdword x1, sdword y1, sdword thickness, color c)
 {
     GLfloat linewidth;
-    //glGetFloatv(GL_LINE_WIDTH, &linewidth);
+    glGetFloatv(GL_LINE_WIDTH, &linewidth);
     glLineWidth((GLfloat)thickness);
     glBegin(GL_LINES);
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
@@ -522,7 +515,7 @@ void primLineThick2(sdword x0, sdword y0, sdword x1, sdword y1, sdword thickness
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
     glVertex2f(primScreenToGLX(x1), primScreenToGLY(y1));
     glEnd();
-    //glLineWidth(linewidth);
+    glLineWidth(linewidth);
 }
 
 /*-----------------------------------------------------------------------------
@@ -534,11 +527,11 @@ void primLineThick2(sdword x0, sdword y0, sdword x1, sdword y1, sdword thickness
     Note        : Must be matched with a primLineLoopEnd2 and have only
                     primLineLoopPoint calls inbetween
 ----------------------------------------------------------------------------*/
-static bool LLblendon;
+static bool32 LLblendon;
 static GLfloat LLlinewidth;
-void primLineLoopStart2(real32 thickness, color c)
+void primLineLoopStart2(sdword thickness, color c)
 {
-    //glGetFloatv(GL_LINE_WIDTH, &LLlinewidth);
+    glGetFloatv(GL_LINE_WIDTH, &LLlinewidth);
     LLblendon = glIsEnabled(GL_BLEND);
     glEnable(GL_LINE_SMOOTH);
     if (!LLblendon) glEnable(GL_BLEND);
@@ -569,7 +562,7 @@ void primLineLoopPoint3F(real32 x, real32 y)
 void primLineLoopEnd2(void)
 {
     glEnd();
-    //glLineWidth(LLlinewidth);
+    glLineWidth(LLlinewidth);
     if (!LLblendon) glDisable(GL_BLEND);
     glDisable(GL_LINE_SMOOTH);
 }
@@ -655,8 +648,7 @@ void primSeriesOfRects(rectangle *rect, uword width,
 ----------------------------------------------------------------------------*/
 void primBeveledRectSolid(rectangle *rect, color c, uword xb, uword yb)
 {
-    bool cull;
-
+    bool32 cull;
 
     cull = glIsEnabled(GL_CULL_FACE) ? TRUE : FALSE;
     glDisable(GL_CULL_FACE);
@@ -695,7 +687,7 @@ void primBeveledRectOutline(rectangle *rect, sdword thickness, color c,
                             uword xb, uword yb)
 {
     GLfloat linewidth;
-    //glGetFloatv(GL_LINE_WIDTH, &linewidth);
+    glGetFloatv(GL_LINE_WIDTH, &linewidth);
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
     glLineWidth((GLfloat)thickness);
     glBegin(GL_LINE_LOOP);
@@ -708,7 +700,7 @@ void primBeveledRectOutline(rectangle *rect, sdword thickness, color c,
     glVertex2f(SX(X0), SY(Y1-yb));
     glVertex2f(SX(X0), SY(Y0+yb));
     glEnd();
-    //glLineWidth(linewidth);
+    glLineWidth(linewidth);
 }
 
 /*-----------------------------------------------------------------------------
@@ -725,7 +717,7 @@ void primRoundRectOutline(rectangle *rect, sdword thickness, color c, uword xb, 
     oval o;
     sdword segs = SEGS;
     GLfloat linewidth;
-    //glGetFloatv(GL_LINE_WIDTH, &linewidth);
+    glGetFloatv(GL_LINE_WIDTH, &linewidth);
 
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
     glLineWidth((GLfloat)thickness);
@@ -779,7 +771,7 @@ void primMaskedRoundRectOutline(rectangle *rect, sdword thickness, color c,
     oval o;
     sdword segs = SEGS;
     GLfloat linewidth;
-    //glGetFloatv(GL_LINE_WIDTH, &linewidth);
+    glGetFloatv(GL_LINE_WIDTH, &linewidth);
 
     glColor3ub(colRed(c), colGreen(c), colBlue(c));
     glLineWidth((GLfloat)thickness);
@@ -937,7 +929,7 @@ void primCircleSolid2(sdword x, sdword y, sdword rad, sdword nSlices, color c)
     double theta;
     vector centre;
     real32 radiusX, radiusY;
-    bool cull;
+    bool32 cull;
 
     cull = glIsEnabled(GL_CULL_FACE) ? TRUE : FALSE;
 
@@ -946,24 +938,22 @@ void primCircleSolid2(sdword x, sdword y, sdword rad, sdword nSlices, color c)
     radiusX = primScreenToGLScaleX(rad);
     radiusY = primScreenToGLScaleY(rad);
 
-
+    glColor4ub(colRed(c), colGreen(c),
+               colBlue(c), colAlpha(c));
     v[0] = centre.x;
     v[1] = centre.y;
     glDisable(GL_CULL_FACE);
     glBegin(GL_TRIANGLE_FAN);
-    glColor4ub(colRed(c), colGreen(c), colBlue(c), colAlpha(c));
     glVertex2f(v[0], v[1]);
     for (index = 0, theta = 0.0; index < nSlices; index++)
     {
         v[0] = centre.x + (real32)(sin(theta)) * radiusX;
         v[1] = centre.y + (real32)(cos(theta)) * radiusY;
         theta += 2.0 * PI / (double)nSlices;
-        glColor4ub(colRed(c), colGreen(c), colBlue(c), colAlpha(c));
         glVertex2f(v[0], v[1]);
     }
     v[0] = centre.x;
     v[1] = centre.y + radiusY;
-    glColor4ub(colRed(c), colGreen(c), colBlue(c), colAlpha(c));
     glVertex2f(v[0], v[1]);
     glEnd();
     if (cull)
@@ -985,9 +975,7 @@ void primCircleSolid2(sdword x, sdword y, sdword rad, sdword nSlices, color c)
     Outputs     :
     Return      : void
 ----------------------------------------------------------------------------*/
-#ifdef _WIN32_FIX_ME
- #pragma optimize("", off)   //intel compiler pukes on this function so compile it without optimizations
-#endif
+
 void primCircleBorder(sdword x, sdword y, sdword radInner, sdword radOuter, sdword nSlices, color colInner)
 {
     sdword index;
@@ -1020,8 +1008,10 @@ void primCircleBorder(sdword x, sdword y, sdword radInner, sdword radOuter, sdwo
     for (index = 0; index < nSlices; index++)
     {
         glBegin(GL_TRIANGLE_FAN);
+        
         glColor4ub(red, green, blue, 255);
         glVertex2f(x0, y0);                                 //2 common points
+
         glColor4ub(red, green, blue, 255);
         glVertex2f(centreX, centreY);
 
@@ -1030,14 +1020,16 @@ void primCircleBorder(sdword x, sdword y, sdword radInner, sdword radOuter, sdwo
 
         x0 = centreX + sinTheta * radXInner;
         y0 = centreY + cosTheta * radYInner;
+
         glColor4ub(red, green, blue, 255);
         glVertex2f(x0, y0);                                 //complete
 
-
         x1 = centreX + sinTheta * radXOuter;
         y1 = centreY + cosTheta * radYOuter;
+
         glColor4ub(red, green, blue, 0);
         glVertex2f(x1, y1);                                 //complete
+        
         glColor4ub(red, green, blue, 0);
         glVertex2f(x2, y2);
         x2 = x1;
@@ -1049,9 +1041,7 @@ void primCircleBorder(sdword x, sdword y, sdword radInner, sdword radOuter, sdwo
     glDisable(GL_BLEND);
     glShadeModel(GL_FLAT);
 }
-#ifdef _WIN32_FIX_ME
- #pragma optimize("", on)
-#endif
+
 
 /*-----------------------------------------------------------------------------
     Name        : primBlurryPoint2
@@ -1163,3 +1153,4 @@ real32 primPointLineIntersection(real32 xp, real32 yp, real32 x0, real32 y0, rea
 {
     return((y0 - y1) * xp + (x1 - x0) * yp + (x0 * y1 - y0 * x1));
 }
+

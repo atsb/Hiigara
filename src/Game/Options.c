@@ -1,3 +1,4 @@
+#include "ui_scale.h"
 /*=============================================================================
     Name    : options.c
     Purpose : Logic for the Options screen
@@ -15,7 +16,6 @@
 #include "AutoLOD.h"
 #include "Battle.h"
 #include "Debug.h"
-#include "devstats.h"
 #include "FEColour.h"
 #include "FEFlow.h"
 #include "FontReg.h"
@@ -48,16 +48,11 @@
     Definitions:
 =============================================================================*/
 
-extern udword gDevcaps;
-extern udword gDevcaps2;
-static udword opDevcaps;
-static udword opDevcaps2;
-
-bool   opTimerActive = FALSE;
+bool32   opTimerActive = FALSE;
 real32 opTimerStart;
 real32 opTimerLength = 22.0f;
 
-bool opReloading = FALSE;
+bool32 opReloading = FALSE;
 
 static char lastDev[64] = "";
 
@@ -93,12 +88,11 @@ sdword speechEventCleanup(void);
 
 #define OP_SMOOTHIE_RATE        0.01f
 
-#define NUM_EQ_BANDS            8
-
+#define NUM_EQ_BANDS SOUND_EQ_SIZE
 
 #if(0)
 
-bool smoothiesactive = FALSE;
+bool32 smoothiesactive = FALSE;
 
 real32 smoothmusicvol;
 real32 smoothsfxvol;
@@ -121,7 +115,7 @@ region *nchannelsregion;
 Smoothie *SmoothieArray[NUM_SMOOTHIES];
 
 
-bool opSmoothiesBabyFunction(udword num, void *data, struct BabyCallBack *baby);
+bool32 opSmoothiesBabyFunction(udword num, void *data, struct BabyCallBack *baby);
 void AddSmoothie(Smoothie *smoo);
 void RemoveSmoothie(Smoothie *smoo);
 void DoSmoothies(void);
@@ -160,8 +154,8 @@ void opRenderListLoad(void);
     Data:
 =============================================================================*/
 
-bool opCustomEffectsToggled;
-bool opEqualizerToggled;
+bool32 opCustomEffectsToggled;
+bool32 opEqualizerToggled;
 
 sword opKeySelected=-1;
 sword opKeyBeingDefined=-1;
@@ -371,7 +365,7 @@ fonthandle opKeyboardFont;
 
 //use #define to modify a variable directly without modifying function
 
-extern void mgDrawArrow(regionhandle region, bool leftArrow, bool human);
+extern void mgDrawArrow(regionhandle region, bool32 leftArrow, bool32 human);
 
 sdword opNoPalMaxMB = 128;
 sdword opNoPalMinMB = 16;
@@ -380,8 +374,6 @@ sdword opNoPalMB = 64;
 
 static regionhandle opNoPalDrawRegion = NULL;
 
-static udword opOldDevcaps;
-static udword opOldDevcaps2;
 static sdword opOldDeviceIndex;
 
 udword opDeviceCRC = 0;
@@ -422,12 +414,13 @@ sdword opSaveDetailThresholdVal;
 udword opDetailThresholdVal = 100;
 sdword opSaveBrightnessVal;
 sdword opBrightnessVal = 30;
-sdword opNoLODVal = 1;
+sdword opNoLODVal = 0;
 sdword opSaveNoLODVal;
 
 sdword opSaveMAIN_WindowWidth;
 sdword opSaveMAIN_WindowHeight;
 sdword opSaveMAIN_WindowDepth;
+static bool32 opSaveWindowed;
 sdword opSaveRenderDevice;
 
 
@@ -488,6 +481,7 @@ sdword opResCurrentSelected;
 typedef struct opres
 {
     sdword width, height, depth;
+    bool32 windowed;
 } opres;
 
 opres* opRes = NULL;
@@ -607,7 +601,7 @@ void opKeyboardDraw(featom *atom, regionhandle region)
     rectangle rect = region->rect, select;
     color c;
     fonthandle currentFont;
-    bool hl = FALSE;
+    bool32 hl = FALSE;
 
     keyboardregion = region;
 
@@ -757,7 +751,7 @@ udword opSelectKey(regionhandle region, sdword ID, udword event, udword data)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool opHighlightBabyFunction(udword num, void* data, struct BabyCallBack* baby)
+bool32 opHighlightBabyFunction(udword num, void* data, struct BabyCallBack* baby)
 {
     sdword i;
 
@@ -848,7 +842,7 @@ void opKeyAssign(uword func, keyindex key)
 {
     uword i;
     sword oldfunc = -1;
-    bool oldfuncsecondkey = FALSE;
+    bool32 oldfuncsecondkey = FALSE;
 
 
     //find function key was previously assigned to
@@ -974,7 +968,7 @@ char* opKeyToNiceString(keyindex key)
     Outputs     :
     Return      :
 -------------------------------------------------------------------------------*/
-bool opValidKey(keyindex key)
+bool32 opValidKey(keyindex key)
 {
     sdword i;
 
@@ -1048,7 +1042,7 @@ char ConvertSliderToAIPlayerDifficulty(sdword sliderval)
     return AI_ADVANCED;
 }
 
-bool opResHackSupported(void)
+bool32 opResHackSupported(void)
 {
     rmode* mode;
     int width, height, depth;
@@ -1072,7 +1066,7 @@ bool opResHackSupported(void)
     return FALSE;
 }
 
-bool opResResSupported(opres* res)
+bool32 opResResSupported(opres* res)
 {
     rdevice* dev;
     rmode* mode;
@@ -1099,11 +1093,12 @@ bool opResResSupported(opres* res)
     return FALSE;
 }
 
-bool opResChanged(void)
+bool32 opResChanged(void)
 {
     if (opSaveMAIN_WindowWidth  != MAIN_WindowWidth ||
         opSaveMAIN_WindowHeight != MAIN_WindowHeight ||
-        opSaveMAIN_WindowDepth  != MAIN_WindowDepth)
+        opSaveMAIN_WindowDepth  != MAIN_WindowDepth ||
+        opSaveWindowed != !fullScreen)
     {
         return TRUE;
     }
@@ -1135,6 +1130,7 @@ void opCountdownYes(char* name, featom* atom)
     opTimerActive = FALSE;
     feScreenDisappear(NULL, NULL);
     opGLCStart();
+    utyOptionsFileWrite();
 }
 
 void opCountdownNo(char* name, featom* atom)
@@ -1144,14 +1140,11 @@ void opCountdownNo(char* name, featom* atom)
     {
         feScreenDisappear(NULL, NULL);
     }
-    soundEventShutdown();
+    /* Video changes leave the independent OpenAL output running. */
     opGLCStop();
     mainShutdownRenderer();
-    gDevcaps  = opOldDevcaps;
-    gDevcaps2 = opOldDevcaps2;
     mainRestoreRender();
     opGLCStart();
-    soundEventRestart();
     opDeviceIndex = opOldDeviceIndex;
 }
 
@@ -1236,6 +1229,7 @@ void opOptionsAcceptHelper(char* name, featom* atom, char* linkName)
                 mainWindowWidth  = opRes[i].width;
                 mainWindowHeight = opRes[i].height;
                 mainWindowDepth  = opRes[i].depth;
+                opSaveWindowed = opRes[i].windowed;
                 break;
             }
         }
@@ -1256,13 +1250,25 @@ void opOptionsAcceptHelper(char* name, featom* atom, char* linkName)
 
     opOptionsEndHelper(linkName);
 
+#ifdef __ANDROID__
+    {
+        opOptionsSaveSettings();
+        utyOptionsFileWrite();
+        return;
+    }
+#endif
     if (gameIsRunning)
     {
-        return;     // don't allow render switches in game!
+        // In-game settings can be accepted, but render switches are blocked.
+        opOptionsSaveSettings();
+        utyOptionsFileWrite();
+        return;
     }
 
     if (opRnd == NULL)
     {
+        opOptionsSaveSettings();
+        utyOptionsFileWrite();
         return;
     }
 
@@ -1276,25 +1282,19 @@ void opOptionsAcceptHelper(char* name, featom* atom, char* linkName)
 
     opReloading = TRUE;
     opOldDeviceIndex = opDeviceIndex;
-    opOldDevcaps  = gDevcaps;
-    opOldDevcaps2 = gDevcaps2;
 
     if (opResChanged() || opDeviceIndex != opRenderCurrentSelected)
     {
         if (opResHackSupported())
         {
-            soundEventShutdown();
             mainSaveRender();
+            fullScreen = !opSaveWindowed;
             opGLCStop();
 
             MAIN_WindowWidth  = opSaveMAIN_WindowWidth;
             MAIN_WindowHeight = opSaveMAIN_WindowHeight;
             MAIN_WindowDepth  = opSaveMAIN_WindowDepth;
 
-            opDevcaps  = gDevcaps;
-            opDevcaps2 = gDevcaps2;
-            gDevcaps  = rnd->dev->devcaps;
-            gDevcaps2 = rnd->dev->devcaps2;
             if (mainLoadGL(rnd->data))
             {
                 opDeviceIndex = opRenderCurrentSelected;
@@ -1302,13 +1302,10 @@ void opOptionsAcceptHelper(char* name, featom* atom, char* linkName)
             }
             else
             {
-                gDevcaps  = opDevcaps;
-                gDevcaps2 = opDevcaps2;
                 mainRestoreRender();
                 opModeswitchFailed();
             }
 
-            soundEventRestart();
             SDL_Delay(20);
             opGLCStart();
         }
@@ -1319,8 +1316,13 @@ void opOptionsAcceptHelper(char* name, featom* atom, char* linkName)
     alodGetTargetPolys(&opDetailThresholdVal, &temp);
     opDetailThresholdVal /= OP_DETAIL_DIVISOR;
 
-    //update saved settings
+    // Capture accepted settings. Video mode changes are not committed until
+    // the user confirms the resolution countdown (opCountdownYes).
     opOptionsSaveSettings();
+    if (!opTimerActive)
+    {
+        utyOptionsFileWrite();
+    }
 }
 
 void opOptionsAccept(char* name, featom* atom)
@@ -1364,7 +1366,7 @@ real32 normalizeSmoothie(sdword val)
     return fval;
 }
 
-void opUpdateAudioSettings()
+void opUpdateAudioSettings(void)
 {
     sdword min, max;
 
@@ -1384,7 +1386,7 @@ void opUpdateAudioSettings()
     soundMixerSetMode(opSoundQuality);
 }
 
-void opRestoreSavedEqualizerSettings()
+void opRestoreSavedEqualizerSettings(void)
 {
     sdword i;
 
@@ -1399,7 +1401,7 @@ void opRestoreSavedEqualizerSettings()
     soundEventMasterEQ((real32*)opEQReal);
 }
 
-void opRestoreSavedCustomEffectsSettings()
+void opRestoreSavedCustomEffectsSettings(void)
 {
     opEffectsVal = opSaveEffectsVal;
     texLinearFiltering = savetexLinearFiltering;
@@ -1416,7 +1418,7 @@ void opRestoreSavedCustomEffectsSettings()
     etgBulletEffectsEnabled = saveBulletEffects;
 }
 
-void opRestoreSavedSettings()
+void opRestoreSavedSettings(void)
 {
     //copy audio back
 
@@ -1625,10 +1627,10 @@ void EqualizerSmoothieCallback(real32 data, Smoothie* smoo)
 #endif
 
 /*
-void soundEventSetActor(sdword actornum, bool bOn);
+void soundEventSetActor(sdword actornum, bool32 bOn);
     actornum is 1, 2 or 3
     bOn is TRUE if checked FALSE if not
-void soundEventVocalSettings(bool bCommandsOn, bool bStatusOn, bool bChatterOn);
+void soundEventVocalSettings(bool32 bCommandsOn, bool32 bStatusOn, bool32 bChatterOn);
  */
 
 void opOptionsSaveEqualizerSettings(void)
@@ -1730,6 +1732,7 @@ void opOptionsSaveSettings(void)
     opSaveMAIN_WindowWidth  = MAIN_WindowWidth;
     opSaveMAIN_WindowHeight = MAIN_WindowHeight;
     opSaveMAIN_WindowDepth  = MAIN_WindowDepth;
+    opSaveWindowed = !fullScreen;
 
     opRenderListLoad();
 
@@ -1749,8 +1752,8 @@ void opOptionsSaveSettings(void)
 
     kbSaveSettings();
 
-    // save settings to .cfg file
-    utyOptionsFileWrite();
+    // Only snapshot in-memory values here. This function also runs during
+    // startup and when opening Options, neither of which is a save request.
     if (DebugWindow)
     {
         if (utyTest(SSA_DebugWindow))
@@ -2464,6 +2467,7 @@ void opResItemDraw(rectangle* rect, listitemhandle data)
         opSaveMAIN_WindowWidth  = res->width;
         opSaveMAIN_WindowHeight = res->height;
         opSaveMAIN_WindowDepth  = res->depth;
+        opSaveWindowed = res->windowed;
 
         c = FEC_ListItemSelected;
     }
@@ -2484,14 +2488,19 @@ void opResItemDraw(rectangle* rect, listitemhandle data)
         }
     }
 
-    x = rect->x0 + ((rect->x1 - rect->x0) / 2) + 9;
+    x = rect->x0 + ((rect->x1 - rect->x0) / 2) + catUIScaleLength(9);
     y = rect->y0;
 
-    sprintf(temp, "%dx%d", res->width, res->height);
-    fontPrint(x - fontWidth(temp), y, c, temp);
-
-    sprintf(temp, "%d bit", res->depth);
-    fontPrint(x + fontWidth("I"), y, c, temp);
+    sprintf(temp, "%dx%d%s", res->width, res->height, res->windowed ? " (win)" : "");
+    x = rect->x0 + catUIScaleLength(5);
+    fontPrint(x, y, c, temp);
+    {
+        char bits[24];
+        sdword bitsX;
+        sprintf(bits, "%d bit", res->depth);
+        bitsX = rect->x1 - fontWidth(bits) - catUIScaleLength(5);
+        if (bitsX > x + fontWidth(temp) + catUIScaleLength(3)) fontPrint(bitsX, y, c, bits);
+    }
 
     fontMakeCurrent(oldfont);
 }
@@ -2511,22 +2520,22 @@ void opResListSet(rdevice* dev)
     fonthandle oldfont;
 
     mode = dev->modes;
-
+	
     nModes = 0;
     while (mode != NULL)
     {
         nModes++;
         mode = mode->next;
     }
-
-    opResNumber = nModes;
+	
+    opResNumber = nModes * 2;
     opResCurrentSelected = 0;
 
     if (opRes != NULL)
     {
         memFree(opRes);
     }
-    opRes = memAlloc(nModes * sizeof(opres), "res list", NonVolatile);
+    opRes = memAlloc(opResNumber * sizeof(opres), "res list", NonVolatile);
 
     mode = dev->modes;
     res = opRes;
@@ -2535,6 +2544,12 @@ void opResListSet(rdevice* dev)
         res->width  = mode->width;
         res->height = mode->height;
         res->depth  = mode->depth;
+        res->windowed = FALSE;
+        res++;
+        res->width = mode->width;
+        res->height = mode->height;
+        res->depth = mode->depth;
+        res->windowed = TRUE;
         res++;
         mode = mode->next;
     }
@@ -2543,7 +2558,8 @@ void opResListSet(rdevice* dev)
     {
         if (opSaveMAIN_WindowWidth  == opRes[index].width &&
             opSaveMAIN_WindowHeight == opRes[index].height &&
-            opSaveMAIN_WindowDepth  == opRes[index].depth)
+            opSaveMAIN_WindowDepth  == opRes[index].depth &&
+            opSaveWindowed == opRes[index].windowed)
         {
             opResCurrentSelected = index;
             break;
@@ -2674,14 +2690,11 @@ void opRenderItemDraw(rectangle* rect, listitemhandle data)
 
     oldfont = fontMakeCurrent(opRenderListFont);
 
-    if (bitTest(data->flags, UICLI_Selected))
+    c0 = c1 = FEC_ListItemSelected;
+    if (opRndSelected != rnd || opRes == NULL)
     {
-        c0 = c1 = FEC_ListItemSelected;
-        if (opRndSelected != rnd || opRes == NULL)
-        {
-            opRndSelected = rnd;
-            opResListSet(rnd->dev);
-        }
+        opRndSelected = rnd;
+        opResListSet(rnd->dev);
         opSaveRndSelected = rnd;
     }
     else
@@ -2690,19 +2703,8 @@ void opRenderItemDraw(rectangle* rect, listitemhandle data)
         c1 = FEC_ListItemStandard;
     }
 
-    x = rect->x0 + fontWidth("(OGL)");
+    x = rect->x0;
     y = rect->y0;
-
-    switch (rnd->type)
-    {
-    case RIN_TYPE_OPENGL:
-        sprintf(temp, "(GL)");
-        break;
-    default:
-        sprintf(temp, "(SW)");
-    }
-
-    fontPrint(x - fontWidth(temp), y, c0, temp);
 
     sprintf(temp, "%s", rnd->name);
     opSqueezeString(temp, rect, x - rect->x0);
@@ -3490,7 +3492,7 @@ void DoSmoothies(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool opSmoothiesBabyFunction(udword num, void* data, struct BabyCallBack* baby)
+bool32 opSmoothiesBabyFunction(udword num, void* data, struct BabyCallBack* baby)
 {
     DoSmoothies();
     return !smoothiesactive;

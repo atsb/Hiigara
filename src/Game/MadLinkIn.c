@@ -25,24 +25,6 @@
 #define DEBUG_MESH_ANIMATIONS  0
 
 //Variables in ship structure to support mesh animations (amongst others)
-//
-//    udword madAnimationFlags;        //general purpose flags for mad animations
-//    real32 madAnimationTime;        //general purpose variable for counting
-//    udword cuedAnimation[MAD_MAX_CUEABLE];            //Animation index waiting in the wings to be played
-
-/*-----------------------------------------------------------------------------
-    Name        : madLinkInInit
-    Description : Loads in mad script file
-    Inputs      :
-    Outputs     :
-    Return      :
-----------------------------------------------------------------------------*/
-void madLinkInInit()
-{
-
-}
-
-
 //    udword madAnimationFlags;        //general purpose flags for mad animations
 //    real32 madAnimationTime;        //general purpose variable for counting
 //    udword cuedAnimation[MAD_MAX_CUEABLE];            //Animation index waiting in the wings to be played
@@ -322,7 +304,7 @@ void madOpenGunsShip(Ship *ship)
         //signal that an animation has been added to the ships cue
         bitSet(ship->madAnimationFlags,MAD_ANIMATION_NEED_PROC);
 
-        if(ship->health*ship->staticinfo->oneOverMaxHealth < ship->staticinfo->madGunOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numGunOpenDamagedIndexes > 0)
+        if(ship->targetable.health*ship->staticinfo->health.oneOverMaxHealth < ship->staticinfo->madGunOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numGunOpenDamagedIndexes > 0)
         {
             //ships health is below threshold
             //and ship has damaged animations as well
@@ -409,7 +391,7 @@ void madLinkInCloseGunsShip(Ship *ship)
         //signal that an animation has been added to the ships cue
         bitSet(ship->madAnimationFlags,MAD_ANIMATION_NEED_PROC);
 
-        if(ship->health*ship->staticinfo->oneOverMaxHealth < ship->staticinfo->madGunOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numGunCloseDamagedIndexes > 0)
+        if(ship->targetable.health*ship->staticinfo->health.oneOverMaxHealth < ship->staticinfo->madGunOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numGunCloseDamagedIndexes > 0)
         {
             //ships health is below threshold
             //and ship has damaged animations as well
@@ -485,7 +467,7 @@ void madLinkInPostDockingShip(Ship *ship)
         //signal that an animation has been added to the ships cue
         bitSet(ship->madAnimationFlags,MAD_ANIMATION_NEED_PROC);
 
-        if(ship->health*ship->staticinfo->oneOverMaxHealth < ship->staticinfo->madWingOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numPostDockDamagedIndexes > 0)
+        if(ship->targetable.health*ship->staticinfo->health.oneOverMaxHealth < ship->staticinfo->madWingOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numPostDockDamagedIndexes > 0)
         {
             //ships health is below threshold
             //and ship has damaged animations as well
@@ -560,7 +542,7 @@ void madLinkInPreDockingShip(Ship *ship)
         //signal that an animation has been added to the ships cue
         bitSet(ship->madAnimationFlags,MAD_ANIMATION_NEED_PROC);
 
-        if(ship->health*ship->staticinfo->oneOverMaxHealth < ship->staticinfo->madWingOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numDockDamagedIndexes > 0)
+        if(ship->targetable.health*ship->staticinfo->health.oneOverMaxHealth < ship->staticinfo->madWingOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numDockDamagedIndexes > 0)
         {
             //ships health is below threshold
             //and ship has damaged animations as well
@@ -681,7 +663,7 @@ void madLinkInCloseDoor(Ship *ship)
     Return      :
 ----------------------------------------------------------------------------*/
 
-bool madLinkInGetDoorInfo(Ship *ship, matrix *coordsys, vector *position)
+bool32 madLinkInGetDoorInfo(Ship *ship, matrix *coordsys, vector *position)
 {
     sdword madIndex, gunIndex;
     vector positiont;
@@ -693,10 +675,10 @@ bool madLinkInGetDoorInfo(Ship *ship, matrix *coordsys, vector *position)
     dbgAssertOrIgnore(gunIndex != -1);
     madAnimBindingMatrix(&coordsyst,&positiont,ship,gunIndex, madIndex);
 
-    matMultiplyMatByMat(coordsys,&ship->rotinfo.coordsys,&coordsyst);
-    //matMultiplyVecByMat(position,&positionSS,&ship->rotinfo.coordsys);
-    matMultiplyMatByVec(position,&ship->rotinfo.coordsys,&positiont);
-    vecAddTo(*position,ship->posinfo.position);
+    matMultiplyMatByMat(coordsys,&ship->rotatable.rotinfo.coordsys,&coordsyst);
+    //matMultiplyVecByMat(position,&positionSS,&ship->rotatable.rotinfo.coordsys);
+    matMultiplyMatByVec(position,&ship->rotatable.rotinfo.coordsys,&positiont);
+    vecAddTo(*position,ship->obj.posinfo.position);
     return TRUE;
 }
 
@@ -738,7 +720,7 @@ void madLinkInOpenSpecialShip(Ship *ship)
         //signal that an animation has been added to the ships cue
         bitSet(ship->madAnimationFlags,MAD_ANIMATION_NEED_PROC);
 
-        if(ship->health*ship->staticinfo->oneOverMaxHealth < ship->staticinfo->madGunOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numSpecialOpenDamagedIndexes > 0)
+        if(ship->targetable.health*ship->staticinfo->health.oneOverMaxHealth < ship->staticinfo->madGunOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numSpecialOpenDamagedIndexes > 0)
         {
             //ships health is below threshold
             //and ship has damaged animations as well
@@ -796,7 +778,7 @@ void madLinkInCloseSpecialShip(Ship *ship)
         //signal that an animation has been added to the ships cue
         bitSet(ship->madAnimationFlags,MAD_ANIMATION_NEED_PROC);
 
-        if(ship->health*ship->staticinfo->oneOverMaxHealth < ship->staticinfo->madGunOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numSpecialCloseDamagedIndexes > 0)
+        if(ship->targetable.health*ship->staticinfo->health.oneOverMaxHealth < ship->staticinfo->madGunOpenDamagedHealthThreshold && ship->staticinfo->madStatic->numSpecialCloseDamagedIndexes > 0)
         {
             //ships health is below threshold
             //and ship has damaged animations as well

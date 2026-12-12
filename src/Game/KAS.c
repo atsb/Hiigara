@@ -105,13 +105,13 @@ real32 subMessageReturnedFalseTime = 0;
 
 // need some closing stuff for kas - global variables need to be
 // made NULL etc.
-void kasClose()
+void kasClose(void)
 {
     kasUnpausedTeam = NULL;
     subMessageReturnedFalseTime = 0.0f;
 }
 
-void kasInit()
+void kasInit(void)
 {
     subMessageReturnedFalseTime = 0.0f;
 }
@@ -1048,22 +1048,22 @@ void kasDebugDraw(void)
         {
             Ship *m0p = aiuFindEnemyMothership(&universe.players[0]),
                  *m1p = aiuFindEnemyMothership(&universe.players[1]);
-            primCircleOutline3(&m0p->posinfo.position,
+            primCircleOutline3(&m0p->obj.posinfo.position,
                                10000,
                                32, 4, KAS_DEBUG_TEXTCOLOR, X_AXIS);
-            primCircleOutline3(&m0p->posinfo.position,
+            primCircleOutline3(&m0p->obj.posinfo.position,
                                10000,
                                32, 4, KAS_DEBUG_TEXTCOLOR, Y_AXIS);
-            primCircleOutline3(&m0p->posinfo.position,
+            primCircleOutline3(&m0p->obj.posinfo.position,
                                10000,
                                32, 8, KAS_DEBUG_TEXTCOLOR, Z_AXIS);
-            primCircleOutline3(&m1p->posinfo.position,
+            primCircleOutline3(&m1p->obj.posinfo.position,
                                10000,
                                32, 0, KAS_DEBUG_TEXTCOLOR, X_AXIS);
-            primCircleOutline3(&m1p->posinfo.position,
+            primCircleOutline3(&m1p->obj.posinfo.position,
                                10000,
                                32, 0, KAS_DEBUG_TEXTCOLOR, Y_AXIS);
-            primCircleOutline3(&m1p->posinfo.position,
+            primCircleOutline3(&m1p->obj.posinfo.position,
                                10000,
                                32, 8, KAS_DEBUG_TEXTCOLOR, Z_AXIS);
 
@@ -1161,7 +1161,7 @@ void SaveKasSelection(KasSelection *kasselection)
     SaveGrowSelection(&kasselection->shipList);
 }
 
-KasSelection *LoadKasSelection()
+KasSelection *LoadKasSelection(void)
 {
     KasSelection *kasselection = LoadStructureOfSize(sizeof(KasSelection));
     LoadGrowSelectionAndFix(&kasselection->shipList);
@@ -1174,7 +1174,7 @@ void SaveLabelledPath(LabelledPath *labelledpath)
     SavePath(labelledpath->path);
 }
 
-LabelledPath *LoadLabelledPath()
+LabelledPath *LoadLabelledPath(void)
 {
     LabelledPath *labelledpath = LoadStructureOfSize(sizeof(LabelledPath));
     labelledpath->path = LoadPath();
@@ -1187,7 +1187,7 @@ void SaveLabelledVector(LabelledVector *labelledvector)
     SaveStructureOfSize(labelledvector->hvector,sizeof(hvector));
 }
 
-LabelledVector *LoadLabelledVector()
+LabelledVector *LoadLabelledVector(void)
 {
     LabelledVector *labelledvector = LoadStructureOfSize(sizeof(LabelledVector));
     labelledvector->hvector = LoadStructureOfSize(sizeof(hvector));
@@ -1200,7 +1200,7 @@ void SaveLabelledVolume(LabelledVolume *labelledvolume)
     SaveStructureOfSize(labelledvolume->volume,sizeof(Volume));
 }
 
-LabelledVolume *LoadLabelledVolume()
+LabelledVolume *LoadLabelledVolume(void)
 {
     LabelledVolume *labelledvolume = LoadStructureOfSize(sizeof(LabelledVolume));
     labelledvolume->volume = LoadStructureOfSize(sizeof(Volume));
@@ -1429,9 +1429,12 @@ void *kasConvertOffsetToFuncPtr(sdword offset)
             ? FunctionListSize(spGetCurrentMission())
             : 0);
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wincompatible-pointer-types"
         return ((udword)offset < func_list_size
             ? func_list[offset]
             : NULL);
+#pragma GCC diagnostic pop
     }
 }
 

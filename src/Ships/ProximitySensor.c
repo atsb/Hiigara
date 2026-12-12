@@ -24,7 +24,7 @@ ProximitySensorStatics ProximitySensorStaticRace1;
 ProximitySensorStatics ProximitySensorStaticRace2;
 
 sdword proxGetBlipRadius(Ship *ship);
-bool proxShouldDrawOverlay(Ship *ship);
+bool32 proxShouldDrawOverlay(Ship *ship);
 udword proxBlipColor(Ship *ship);
 sdword proxBlipThickness(Ship *ship);
 
@@ -75,7 +75,7 @@ void proxInFocusSelection(SelectCommand *focus)
     }
 }
 
-bool proxShouldDrawOverlay(Ship *ship)
+bool32 proxShouldDrawOverlay(Ship *ship)
 {
     ProximitySensorSpec *spec = (ProximitySensorSpec *)ship->ShipSpecifics;
     if(ship->playerowner == universe.curPlayerPtr)      //draw because it is local players...
@@ -119,7 +119,7 @@ void proximityPlayerSeesShip(Ship *ship,Ship *enemy)
     if(ship->playerowner->playerIndex == universe.curPlayerIndex)
     {
         //local machines ship
-        if(enemy->flags & SOF_Cloaked)
+        if(enemy->header.flags & SOF_Cloaked)
         {
             //enemy is cloaked
             ////////////////////
@@ -128,7 +128,7 @@ void proximityPlayerSeesShip(Ship *ship,Ship *enemy)
             //battle chatter!
             if (battleCanChatterAtThisTime(BCE_STAT_F_CloakedShipsDetected, ship))
             {
-                battleChatterFleetAttempt(SOUND_EVENT_DEFAULT, BCE_STAT_F_CloakedShipsDetected, SOUND_EVENT_DEFAULT, &enemy->posinfo.position);
+                battleChatterFleetAttempt(SOUND_EVENT_DEFAULT, BCE_STAT_F_CloakedShipsDetected, SOUND_EVENT_DEFAULT, &enemy->obj.posinfo.position);
             }
 
             ///////////////
@@ -163,7 +163,7 @@ void proximityPlayerCantSeeShip(Ship *ship,Ship *enemy)
     Return      :
 ----------------------------------------------------------------------------*/
 
-bool proximityCanPlayerSeeShip(Player *player,Ship *shipInQuestion)
+bool32 proximityCanPlayerSeeShip(Player *player,Ship *shipInQuestion)
 {
     sdword mask = 0x01;
     if(player == NULL)
@@ -186,11 +186,11 @@ bool proximityCanPlayerSeeShip(Player *player,Ship *shipInQuestion)
     Return      : TRUE if enemy ships nearby
 ----------------------------------------------------------------------------*/
 
-bool DetectShips(Ship *ship)
+bool32 DetectShips(Ship *ship)
 {
     Ship *enemy;
     vector dist;
-    bool returnval;
+    bool32 returnval;
     ProximitySensorStatics *proximitysensorstatics;
     SelectCommand *selection;
     sdword numShips;
@@ -201,12 +201,12 @@ bool DetectShips(Ship *ship)
     //Optimize detection...
     //Use collision avoidence to 'tell' proximity sensors of ships near it???
 
-    if(ship->collMyBlob == NULL)
+    if(ship->obj.collMyBlob == NULL)
     {
         return FALSE;   //not outside...so don't detect anything
     }
 
-    selection = ship->collMyBlob->blobShips;
+    selection = ship->obj.collMyBlob->blobShips;
     numShips = selection->numShips;
 
     i=0;
@@ -218,7 +218,7 @@ bool DetectShips(Ship *ship)
 
         if(!allianceIsShipAlly(enemy, ship->playerowner))
         {    //Enemy ship...later add check here for ALLIANCE
-            vecSub(dist,enemy->posinfo.position,ship->posinfo.position);
+            vecSub(dist,enemy->obj.posinfo.position,ship->obj.posinfo.position);
             if(vecMagnitudeSquared(dist) < proximitysensorstatics->SearchRadiusSqr)
             {   //enemy is within detection radius
                 proximityPlayerSeesShip(ship,enemy);
@@ -245,7 +245,7 @@ sdword proxGetBlipRadius(Ship *ship)
     Outputs     :
     Return      : TRUE if the ping times out.
 ----------------------------------------------------------------------------*/
-bool ProximitySensorPingTimeout(struct ping *hellaPing, SpaceObj *user, char *userData, bool bRemoveReferences)
+bool32 ProximitySensorPingTimeout(struct ping *hellaPing, SpaceObj *user, char *userData, bool32 bRemoveReferences)
 {
     ProximitySensorSpec *spec = (ProximitySensorSpec *)((Ship *)user)->ShipSpecifics;
 
@@ -291,10 +291,10 @@ void ProximitySensorHouseKeep(Ship *ship)
     //    return;                                         //if this prox sensor isn't the local users
                                                         // don't do anything
     //deal with the mesh animations cleverlike!
-    if(IS_MOVING_LINEARLY(ship->posinfo.isMoving))
+    if(IS_MOVING_LINEARLY(ship->obj.posinfo.isMoving))
     {
         //if prox is going above a reasonable speed..and not just being moved a bit!
-        if(vecMagnitudeSquared(ship->posinfo.velocity) > 40000.0f)
+        if(vecMagnitudeSquared(ship->obj.posinfo.velocity) > 40000.0f)
         {
             if(ship->madSpecialStatus == MAD_STATUS_SPECIAL_OPEN)
             {
@@ -328,7 +328,7 @@ void ProximitySensorHouseKeep(Ship *ship)
         spec->sensorState = SENSOR_SENSE;
         break;
     case SENSOR_SENSE:
-        if((universe.univUpdateCounter % (TW_ProximitySensorSearchRate * UNIVERSE_UPDATE_RATE_FACTOR)) == TW_ProximitySensorSearchFrame)
+        if(UNIVERSE_WOODPECKER(TW_ProximitySensorSearchRate, TW_ProximitySensorSearchFrame))
         {   //its time to search for ships in vicinity
            if(DetectShips(ship))
            {    //enemy detected in vicinity....notifiy user..later through in # of Enemies?
@@ -344,9 +344,16 @@ void ProximitySensorHouseKeep(Ship *ship)
                     //speechEventFleetSpec(ship, STAT_F_ProxSensor_Detection, 0, ship->playerowner->playerIndex);
                     if(battleCanChatterAtThisTime(BCE_STAT_F_ProxSensor_Detection, ship))
                     {
-                        battleChatterFleetAttempt(SOUND_EVENT_DEFAULT, BCE_STAT_F_ProxSensor_Detection, SOUND_EVENT_DEFAULT, &ship->posinfo.position);
+                        battleChatterFleetAttempt(SOUND_EVENT_DEFAULT, BCE_STAT_F_ProxSensor_Detection, SOUND_EVENT_DEFAULT, &ship->obj.posinfo.position);
                     }
-                    newPing = pingCreate(NULL, (SpaceObj *)ship, ProximitySensorPingTimeout, NULL, 0, ship);
+                    newPing = pingCreate(
+                        NULL,
+                        (SpaceObj *)ship,
+                        ProximitySensorPingTimeout,
+                        NULL,
+                        0,
+                        (SpaceObj *)ship
+                    );
                     newPing->c = proxBlipColor(ship);
                     newPing->size = proximitysensorstatics->SearchRadius;
                     newPing->minScreenSize = primScreenToGLScaleX(2);
@@ -370,7 +377,7 @@ void ProximitySensorHouseKeep(Ship *ship)
         if(spec->blipRadius >= (real32) proximitysensorstatics->SensorCircleRadius)
             spec->blipRadius = 0.0f;
 
-        if((universe.univUpdateCounter % (TW_ProximitySensorSearchRate * UNIVERSE_UPDATE_RATE_FACTOR)) == TW_ProximitySensorSearchFrame)
+        if(UNIVERSE_WOODPECKER(TW_ProximitySensorSearchRate, TW_ProximitySensorSearchFrame))
         {   //its time to search and see if Enemies STILL in vicinity...or if relief has come?
            if(!DetectShips(ship))
            {   //Enemies No longer being Detected

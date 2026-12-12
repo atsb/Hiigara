@@ -17,7 +17,6 @@
 #include "Clouds.h"
 #include "CommandDefs.h"
 #include "Debug.h"
-#include "devstats.h"
 #include "FastMath.h"
 #include "glinc.h"
 #include "main.h"
@@ -46,8 +45,6 @@
 #define HMATCOPY(D,S) memcpy(D, S, sizeof(hmatrix))
 
 #define TRAIL_LINE_CUTOFF_LOD 2
-
-extern udword gDevcaps2;
 
 sdword bTrailRender = 1;
 sdword bTrailDraw = 1;
@@ -130,7 +127,7 @@ scriptEntry TrailTweaks[] =
     makeEntry(TRAIL_GLOW_2_GREEN, scriptSetSdwordCB),
     makeEntry(TRAIL_GLOW_2_BLUE, scriptSetSdwordCB),
     makeEntry(TRAIL_EXPANSION_TICKS, scriptSetSdwordCB),
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -520,14 +517,14 @@ void trailGetNozzleOffset(real32* vec, shiptrail* trail)
 void trailGetCoordsys(real32* mat, shiptrail* trail)
 {
     Ship* ship = (Ship*)trail->vship;
-    MATCOPY(mat, &ship->rotinfo.coordsys);
+    MATCOPY(mat, &ship->rotatable.rotinfo.coordsys);
 }
 
 //convenience fn.  copies ship.position into provided vector
 void trailGetTranslation(real32* trans, shiptrail* trail)
 {
     Ship* ship = (Ship*)trail->vship;
-    VECCOPY(trans, &ship->posinfo.position);
+    VECCOPY(trans, &ship->obj.posinfo.position);
 }
 
 //random real 0->n
@@ -789,12 +786,13 @@ void trailDrawCapitalGlow(shiptrail* trail, sdword LOD)
 {
     Ship* ship = (Ship*)trail->vship;
     ShipStaticInfo* shipstaticinfo = (ShipStaticInfo*)ship->staticinfo;
+    hvector shipPosition, shipCameraSpace;
     real32 maxvel, mag, velratio;
     vector vel, pos;
     hmatrix coordMatrixForGL;
     real32 scaleFactor;
     real32 scale[3];
-    bool moshipGlow;
+    bool32 moshipGlow;
     extern bool8 g_NoMatSwitch;
 
     if (trail->width == -1.0f || trail->state == TRAIL_CONTRACTED)
@@ -811,6 +809,16 @@ void trailDrawCapitalGlow(shiptrail* trail, sdword LOD)
         moshipGlow = FALSE;
     }
 
+    /* selCameraSpace is a shared scratch value updated while the main render
+       list is traversed. Trails are drawn later, so it can belong to a
+       different ship (and produce wildly incorrect scale-cap beam sizes).
+       Recompute this ship's camera-space depth from the active view. */
+    shipPosition.x = ship->impactable.collInfo.collPosition.x;
+    shipPosition.y = ship->impactable.collInfo.collPosition.y;
+    shipPosition.z = ship->impactable.collInfo.collPosition.z;
+    shipPosition.w = 1.0f;
+    hmatMultiplyHMatByHVec(&shipCameraSpace, &rndCameraMatrix, &shipPosition);
+
     if (shipstaticinfo->shiprace == P1 &&
         shipstaticinfo->shipclass == CLASS_Mothership)
     {
@@ -820,9 +828,9 @@ void trailDrawCapitalGlow(shiptrail* trail, sdword LOD)
         trail->ribbonadjust = 1.0f;
     }
 
-//    maxvel = ship->staticinfo->staticheader.maxvelocity;
+//    maxvel = ship->staticinfo->common.maxvelocity;
     maxvel = tacticsGetShipsMaxVelocity(ship);
-    VECCOPY(&vel, &ship->posinfo.velocity);
+    VECCOPY(&vel, &ship->obj.posinfo.velocity);
     mag = fsqrt(vecMagnitudeSquared(vel));
     velratio = 0.5f * mag / maxvel;
     if (velratio == 0.0f)
@@ -838,7 +846,7 @@ void trailDrawCapitalGlow(shiptrail* trail, sdword LOD)
         case TRAIL_EXPANDED:
         case TRAIL_EXPANDING:
             trail->state = TRAIL_CONTRACTING;
-            trail->counter = (ubyte)TRAIL_EXPANSION_TICKS * UNIVERSE_UPDATE_RATE_FACTOR;
+            trail->counter = (ubyte)TRAIL_EXPANSION_TICKS;
             break;
         }
     }
@@ -854,24 +862,40 @@ void trailDrawCapitalGlow(shiptrail* trail, sdword LOD)
 
     if (trail->style == 4 || trail->style == 5)
     {
-        meshSetSpecular(2,
-                        (ubyte)TRAIL_GLOW_1_RED,
-                        (ubyte)TRAIL_GLOW_1_GREEN,
-                        (ubyte)TRAIL_GLOW_1_BLUE,
-                        160);
+        if (usingShader)
+        {
+            meshSetSpecular(2,
+                            (ubyte)TRAIL_GLOW_1_RED,
+                            (ubyte)TRAIL_GLOW_1_GREEN,
+                            (ubyte)TRAIL_GLOW_1_BLUE,
+                            160);
+        }
+        else
+        {
+            glColor4ub((GLubyte)TRAIL_GLOW_1_RED, (GLubyte)TRAIL_GLOW_1_GREEN,
+                       (GLubyte)TRAIL_GLOW_1_BLUE, 160);
+        }
     }
     else
     {
-        meshSetSpecular(2,
-                        (ubyte)TRAIL_GLOW_2_RED,
-                        (ubyte)TRAIL_GLOW_2_GREEN,
-                        (ubyte)TRAIL_GLOW_2_BLUE,
-                        160);
+        if (usingShader)
+        {
+            meshSetSpecular(2,
+                            (ubyte)TRAIL_GLOW_2_RED,
+                            (ubyte)TRAIL_GLOW_2_GREEN,
+                            (ubyte)TRAIL_GLOW_2_BLUE,
+                            160);
+        }
+        else
+        {
+            glColor4ub((GLubyte)TRAIL_GLOW_2_RED, (GLubyte)TRAIL_GLOW_2_GREEN,
+                       (GLubyte)TRAIL_GLOW_2_BLUE, 160);
+        }
     }
 
     glPushMatrix();
-    hmatMakeHMatFromMat(&coordMatrixForGL, &ship->rotinfo.coordsys);
-    hmatPutVectIntoHMatrixCol4(ship->posinfo.position, coordMatrixForGL);
+    hmatMakeHMatFromMat(&coordMatrixForGL, &ship->rotatable.rotinfo.coordsys);
+    hmatPutVectIntoHMatrixCol4(ship->obj.posinfo.position, coordMatrixForGL);
     glMultMatrixf((GLfloat*)&coordMatrixForGL);
 
     if (moshipGlow && (moshipGlow != 2))
@@ -890,7 +914,7 @@ void trailDrawCapitalGlow(shiptrail* trail, sdword LOD)
         {
             if (shipstaticinfo->scaleCap != 0.0f)
             {
-                scaleFactor = 1.0f - 0.5f * selCameraSpace.z * shipstaticinfo->scaleCap;
+                scaleFactor = 1.0f - shipCameraSpace.z * shipstaticinfo->scaleCap;
                 glTranslatef(pos.x * scaleFactor, pos.y * scaleFactor, pos.z * scaleFactor);
             }
             else
@@ -904,7 +928,7 @@ void trailDrawCapitalGlow(shiptrail* trail, sdword LOD)
             }
             else
             {
-                scaleFactor = 1.0f - 0.5f * selCameraSpace.z * trail->scalecap;
+                scaleFactor = 1.0f - shipCameraSpace.z * trail->scalecap;
             }
         }
     }
@@ -919,11 +943,11 @@ void trailDrawCapitalGlow(shiptrail* trail, sdword LOD)
         z = trail->width * trail->ribbonadjust;
         if (trail->state == TRAIL_EXPANDING)
         {
-            scalar = 1.0f - ((real32)trail->counter / ((real32)TRAIL_EXPANSION_TICKS * UNIVERSE_UPDATE_RATE_FACTOR));
+            scalar = 1.0f - ((real32)trail->counter / (real32)TRAIL_EXPANSION_TICKS);
         }
         else
         {
-            scalar = (real32)trail->counter / ((real32)TRAIL_EXPANSION_TICKS * UNIVERSE_UPDATE_RATE_FACTOR);
+            scalar = (real32)trail->counter / (real32)TRAIL_EXPANSION_TICKS;
         }
         z *= scalar;
         if (z == 0.0f)
@@ -946,16 +970,12 @@ void trailDrawCapitalGlow(shiptrail* trail, sdword LOD)
 
     g_NoMatSwitch = TRUE;
     glEnable(GL_NORMALIZE);
-    shSetExponent(2, trail->exponent);
+    if (usingShader)
+    {
+        shSetExponent(2, trail->exponent);
+    }
 
-    if (bitTest(gDevcaps2, DEVSTAT2_NO_IALPHA))
-    {
-        glShadeModel(GL_FLAT);
-    }
-    else
-    {
-        glShadeModel(GL_SMOOTH);
-    }
+    glShadeModel(GL_SMOOTH);
 
     if (shipstaticinfo->shiprace == P1 &&
         shipstaticinfo->shipclass == CLASS_Mothership)
@@ -1064,8 +1084,10 @@ void trailDrawCapitalGlow(shiptrail* trail, sdword LOD)
     rndAdditiveBlends(FALSE);
     glPopMatrix();
 
-    meshSetSpecular(-1, 0, 0, 0, 0);
+    if (usingShader)
+        meshSetSpecular(-1, 0, 0, 0, 0);
 }
+
 
 /*-----------------------------------------------------------------------------
     Name        : trailDrawBillboardedSquareThingz
@@ -1096,7 +1118,7 @@ void trailDrawBillboardedSquareThingz(shiptrail* trail, trailsegment* seg, real3
     maxvel = tacticsGetShipsMaxVelocity(ship);
 
     //scale radius by velocity fn
-    VECCOPY(&vel, &ship->posinfo.velocity);
+    VECCOPY(&vel, &ship->obj.posinfo.velocity);
     mag = fsqrt(vecMagnitudeSquared(vel));
     velratio = mag / maxvel;
     if (velratio < VELRATIO_THRESH)
@@ -1280,13 +1302,6 @@ void trailLineInit(shiptrail* trail, sdword n)
 #define PYRAMID_ALPHA_MID 79
 #define PYRAMID_ALPHA_HI  143
 
-
-
-static GLfloat vertex_buffer[3 * 2048];
-static GLfloat color_buffer[4 * 2048];
-static unsigned int vertex_count;
-
-
 /*-----------------------------------------------------------------------------
     Name        : trailLinePyramid
     Description : draws a translucent pyramid, the outer sheath of engine trails at
@@ -1303,7 +1318,7 @@ static unsigned int vertex_count;
 ----------------------------------------------------------------------------*/
 void trailLinePyramid(
     sdword LOD, sdword i, vector* vectora, vector* vectorb, color c,
-    vector horiz[], vector vert[], bool wide)
+    vector horiz[], vector vert[], bool32 wide)
 {
     vector from, to;
     real32 VS, halfWidth, width, height;
@@ -1404,12 +1419,10 @@ void trailLinePyramid(
 
     //render
 
-    //glEnable(GL_BLEND);
-    //glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glDepthMask(GL_FALSE);
 
-
-		/*
-    glBegin(GL_QUADS);
+    glBegin(GL_TRIANGLES);
     //a
     COLx(c,PYRAMID_ALPHA_LO);
     VERT(a1);
@@ -1417,8 +1430,14 @@ void trailLinePyramid(
     VERT(b1);
     COLx(cb,PYRAMID_ALPHA_HI);
     VERT(b0hi);
+
+    COLx(c,PYRAMID_ALPHA_LO);
+    VERT(a1);
+    COLx(cb,PYRAMID_ALPHA_HI);
+    VERT(b0hi);
     COLx(c,PYRAMID_ALPHA_HI);
     VERT(a0hi);
+    
     //b
     COLx(c,PYRAMID_ALPHA_HI);
     VERT(a0hi);
@@ -1426,8 +1445,14 @@ void trailLinePyramid(
     VERT(b0hi);
     COLx(cb,PYRAMID_ALPHA_LO);
     VERT(b2);
+
+    COLx(c,PYRAMID_ALPHA_HI);
+    VERT(a0hi);
+    COLx(cb,PYRAMID_ALPHA_LO);
+    VERT(b2);
     COLx(c,PYRAMID_ALPHA_LO);
     VERT(a2);
+    
     //c
     COLx(c,PYRAMID_ALPHA_LO);
     VERT(a2);
@@ -1435,8 +1460,14 @@ void trailLinePyramid(
     VERT(b2);
     COLx(cb,PYRAMID_ALPHA_HI);
     VERT(b0lo);
+
+    COLx(c,PYRAMID_ALPHA_LO);
+    VERT(a2);
+    COLx(cb,PYRAMID_ALPHA_HI);
+    VERT(b0lo);
     COLx(c,PYRAMID_ALPHA_HI);
     VERT(a0lo);
+    
     //d
     COLx(c,PYRAMID_ALPHA_HI);
     VERT(a0lo);
@@ -1444,281 +1475,17 @@ void trailLinePyramid(
     VERT(b0lo);
     COLx(cb,PYRAMID_ALPHA_LO);
     VERT(b1);
+
+    COLx(c,PYRAMID_ALPHA_HI);
+    VERT(a0lo);
+    COLx(cb,PYRAMID_ALPHA_LO);
+    VERT(b1);
     COLx(c,PYRAMID_ALPHA_LO);
     VERT(a1);
     glEnd();
-		*/
 
-		/*
-		glBegin(GL_TRIANGLE_STRIP);
-		COLx(c,PYRAMID_ALPHA_LO);
-    VERT(a1);
-    COLx(cb,PYRAMID_ALPHA_LO);
-    VERT(b1);
-		COLx(c,PYRAMID_ALPHA_HI);
-    VERT(a0hi);
-		COLx(cb,PYRAMID_ALPHA_HI);
-    VERT(b0hi);
-
-		COLx(c,PYRAMID_ALPHA_LO);
-    VERT(a2);
-		COLx(cb,PYRAMID_ALPHA_LO);
-    VERT(b2);
-
-		COLx(c,PYRAMID_ALPHA_HI);
-    VERT(a0lo);
-		COLx(cb,PYRAMID_ALPHA_HI);
-    VERT(b0lo);
-
-		COLx(c,PYRAMID_ALPHA_LO);
-    VERT(a1);
-		COLx(cb,PYRAMID_ALPHA_LO);
-    VERT(b1);
-
-		glEnd();
-		*/
-
-
-		//static GLfloat vertex_buffer[3*10];
-		//static GLfloat color_buffer[4*10];
-		//static unsigned int vertex_count;
-
-		//vertex_count = 0;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a1.x;
-		vertex_buffer[vertex_count*3 + 1] = a1.y;
-		vertex_buffer[vertex_count*3 + 2] = a1.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a0hi.x;
-		vertex_buffer[vertex_count*3 + 1] = a0hi.y;
-		vertex_buffer[vertex_count*3 + 2] = a0hi.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b1.x;
-		vertex_buffer[vertex_count*3 + 1] = b1.y;
-		vertex_buffer[vertex_count*3 + 2] = b1.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b1.x;
-		vertex_buffer[vertex_count*3 + 1] = b1.y;
-		vertex_buffer[vertex_count*3 + 2] = b1.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a0hi.x;
-		vertex_buffer[vertex_count*3 + 1] = a0hi.y;
-		vertex_buffer[vertex_count*3 + 2] = a0hi.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b0hi.x;
-		vertex_buffer[vertex_count*3 + 1] = b0hi.y;
-		vertex_buffer[vertex_count*3 + 2] = b0hi.z;
-		vertex_count += 1;
-
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a0hi.x;
-		vertex_buffer[vertex_count*3 + 1] = a0hi.y;
-		vertex_buffer[vertex_count*3 + 2] = a0hi.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a2.x;
-		vertex_buffer[vertex_count*3 + 1] = a2.y;
-		vertex_buffer[vertex_count*3 + 2] = a2.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b0hi.x;
-		vertex_buffer[vertex_count*3 + 1] = b0hi.y;
-		vertex_buffer[vertex_count*3 + 2] = b0hi.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b0hi.x;
-		vertex_buffer[vertex_count*3 + 1] = b0hi.y;
-		vertex_buffer[vertex_count*3 + 2] = b0hi.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a2.x;
-		vertex_buffer[vertex_count*3 + 1] = a2.y;
-		vertex_buffer[vertex_count*3 + 2] = a2.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b2.x;
-		vertex_buffer[vertex_count*3 + 1] = b2.y;
-		vertex_buffer[vertex_count*3 + 2] = b2.z;
-		vertex_count += 1;
-
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a2.x;
-		vertex_buffer[vertex_count*3 + 1] = a2.y;
-		vertex_buffer[vertex_count*3 + 2] = a2.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a0lo.x;
-		vertex_buffer[vertex_count*3 + 1] = a0lo.y;
-		vertex_buffer[vertex_count*3 + 2] = a0lo.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b2.x;
-		vertex_buffer[vertex_count*3 + 1] = b2.y;
-		vertex_buffer[vertex_count*3 + 2] = b2.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b2.x;
-		vertex_buffer[vertex_count*3 + 1] = b2.y;
-		vertex_buffer[vertex_count*3 + 2] = b2.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a0lo.x;
-		vertex_buffer[vertex_count*3 + 1] = a0lo.y;
-		vertex_buffer[vertex_count*3 + 2] = a0lo.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b0lo.x;
-		vertex_buffer[vertex_count*3 + 1] = b0lo.y;
-		vertex_buffer[vertex_count*3 + 2] = b0lo.z;
-		vertex_count += 1;
-
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a0lo.x;
-		vertex_buffer[vertex_count*3 + 1] = a0lo.y;
-		vertex_buffer[vertex_count*3 + 2] = a0lo.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a1.x;
-		vertex_buffer[vertex_count*3 + 1] = a1.y;
-		vertex_buffer[vertex_count*3 + 2] = a1.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b0lo.x;
-		vertex_buffer[vertex_count*3 + 1] = b0lo.y;
-		vertex_buffer[vertex_count*3 + 2] = b0lo.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_HI/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b0lo.x;
-		vertex_buffer[vertex_count*3 + 1] = b0lo.y;
-		vertex_buffer[vertex_count*3 + 2] = b0lo.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = a1.x;
-		vertex_buffer[vertex_count*3 + 1] = a1.y;
-		vertex_buffer[vertex_count*3 + 2] = a1.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = PYRAMID_ALPHA_LO/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = b1.x;
-		vertex_buffer[vertex_count*3 + 1] = b1.y;
-		vertex_buffer[vertex_count*3 + 2] = b1.z;
-		vertex_count += 1;
-
-		/*
-		glEnableClientState(GL_VERTEX_ARRAY);
-		glVertexPointer(3, GL_FLOAT, 0, vertex_buffer);
-
-		glEnableClientState(GL_COLOR_ARRAY);
-		glColorPointer(4, GL_FLOAT, 0, color_buffer);
-
-		glDrawArrays(GL_TRIANGLE_STRIP, 0, vertex_count);
-
-		glDisableClientState(GL_VERTEX_ARRAY);
-		glDisableClientState(GL_COLOR_ARRAY);
-		*/
-
-    //glDepthMask(GL_TRUE);
-    //glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 /*-----------------------------------------------------------------------------
@@ -1798,15 +1565,15 @@ void trailLineFuzzySheath(sdword LOD, sdword i, vector* vectora, vector* vectorb
     glDisable(GL_CULL_FACE);
     glDepthMask(GL_FALSE);
 
-    glBegin(GL_QUADS);
+    glBegin(GL_TRIANGLE_STRIP);
     COLx(c, PYRAMID_ALPHA_MID);
     VERT(a1);
     COLx(cb, PYRAMID_ALPHA_MID);
     VERT(b1);
-    COLx(cb, PYRAMID_ALPHA_MID);
-    VERT(b2);
     COLx(c, PYRAMID_ALPHA_MID);
     VERT(a2);
+    COLx(cb, PYRAMID_ALPHA_MID);
+    VERT(b2);
     glEnd();
 
     glDisable(GL_BLEND);
@@ -1862,15 +1629,13 @@ void trailLineBillboard(
 
     //render
 
-    //glEnable(GL_BLEND);
-    //glDisable(GL_CULL_FACE);
-    //glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glDepthMask(GL_FALSE);
 
-    alpha = (ubyte)(127.0f * meshFadeAlpha);
+    alpha = usingShader ? (ubyte)(127.0f * meshFadeAlpha) : 127;
 
-    //glBegin(GL_QUADS);
-		//glBegin(GL_TRIANGLE_STRIP);
-
+    glBegin(GL_TRIANGLE_STRIP);
     if (i == 0)
     {
         cb = c;
@@ -1880,98 +1645,19 @@ void trailLineBillboard(
         VECCOPY(&from, &lastTo);
         VECCOPY(&fromHi, &lastToHi);
     }
-
-		/*
     COLx(cb,alpha);
     VERT(from);
     COLx(cb,alpha);
     VERT(fromHi);
-		COLx(c,alpha);
+    COLx(c,alpha);
     VERT(to);
     COLx(c,alpha);
     VERT(toHi);
     glEnd();
-		*/
 
-		//static GLfloat vertex_buffer[3*4];
-		//static GLfloat color_buffer[4*4];
-		//static unsigned int vertex_count;
-
-		//vertex_count = 0;
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = alpha/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = from.x;
-		vertex_buffer[vertex_count*3 + 1] = from.y;
-		vertex_buffer[vertex_count*3 + 2] = from.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = alpha/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = to.x;
-		vertex_buffer[vertex_count*3 + 1] = to.y;
-		vertex_buffer[vertex_count*3 + 2] = to.z;
-		vertex_count += 1;
-
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = alpha/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = fromHi.x;
-		vertex_buffer[vertex_count*3 + 1] = fromHi.y;
-		vertex_buffer[vertex_count*3 + 2] = fromHi.z;
-		vertex_count += 1;
-
-
-
-		color_buffer[vertex_count*4 + 0] = colRed(cb)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(cb)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(cb)/255.0f;
-		color_buffer[vertex_count*4 + 3] = alpha/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = fromHi.x;
-		vertex_buffer[vertex_count*3 + 1] = fromHi.y;
-		vertex_buffer[vertex_count*3 + 2] = fromHi.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = alpha/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = to.x;
-		vertex_buffer[vertex_count*3 + 1] = to.y;
-		vertex_buffer[vertex_count*3 + 2] = to.z;
-		vertex_count += 1;
-
-		color_buffer[vertex_count*4 + 0] = colRed(c)/255.0f;
-		color_buffer[vertex_count*4 + 1] = colGreen(c)/255.0f;
-		color_buffer[vertex_count*4 + 2] = colBlue(c)/255.0f;
-		color_buffer[vertex_count*4 + 3] = alpha/255.0f;
-		vertex_buffer[vertex_count*3 + 0] = toHi.x;
-		vertex_buffer[vertex_count*3 + 1] = toHi.y;
-		vertex_buffer[vertex_count*3 + 2] = toHi.z;
-		vertex_count += 1;
-
-		/*
-		glEnableClientState(GL_VERTEX_ARRAY);
-		glVertexPointer(3, GL_FLOAT, 0, vertex_buffer);
-
-		glEnableClientState(GL_COLOR_ARRAY);
-		glColorPointer(4, GL_FLOAT, 0, color_buffer);
-
-		glDrawArrays(GL_TRIANGLE_STRIP, 0, vertex_count);
-
-		glDisableClientState(GL_VERTEX_ARRAY);
-		glDisableClientState(GL_COLOR_ARRAY);
-		*/
-
-    //glEnable(GL_CULL_FACE);
-    //glDisable(GL_BLEND);
-    //glDepthMask(GL_TRUE);
+    glEnable(GL_CULL_FACE);
+    glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
 
     VECCOPY(&lastTo, &to);
     VECCOPY(&lastToHi, &toHi);
@@ -2021,7 +1707,7 @@ color trailSurpriseColorAdjust(sdword index, sdword max, color c)
         g = MAX2(g-randval,0);
         b = MAX2(b-randval,0);
     }
-
+	
     return colRGB(r,g,b);
 }
 
@@ -2041,8 +1727,13 @@ void trailLineSequence(sdword LOD, sdword n, vector vectors[], color* segmentArr
     color c;
     ubyte alpha;
 
-    alpha = (ubyte)((real32)alpha * meshFadeAlpha);
+    alpha = 163;
     glEnable(GL_BLEND);
+
+    if (usingShader)
+    {
+        alpha = (ubyte)((real32)alpha * meshFadeAlpha);
+    }
 
     if (LOD == 3)
     {
@@ -2072,14 +1763,8 @@ void trailLineSequence(sdword LOD, sdword n, vector vectors[], color* segmentArr
     Return      :
 ----------------------------------------------------------------------------*/
 void trailLine(sdword LOD, sdword i, vector vectors[], color c,
-               vector horiz[], vector vert[], bool wides[])
+               vector horiz[], vector vert[], bool32 wides[])
 {
-    if (bitTest(gDevcaps2, DEVSTAT2_NO_IALPHA))
-    {
-        trailLineBillboard(LOD, i, vectors + i, vectors + i + 1, c);
-        trailLineFuzzySheath(LOD, i, vectors + i, vectors + i + 1, c, horiz);
-        return;
-    }
     switch (LOD)
     {
     case 0:
@@ -2198,7 +1883,7 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
     trailstatic *trailStatic = trail->staticInfo;
     color *segmentArray;
     real32 velratio, mag, maxvel;
-    bool dontdrawtrail = FALSE;
+    bool32 dontdrawtrail = FALSE;
 
     Ship* ship = (Ship*)trail->vship;
 
@@ -2213,11 +1898,11 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
         return;
     }
 
-    if (!IS_MOVING_LINEARLY(ship->posinfo.isMoving) || (ship->flags & (SOF_DontDrawTrails|SOF_Clamped|SOF_Disabled)))  // clamped objs dont draw trails either
+    if (!IS_MOVING_LINEARLY(ship->obj.posinfo.isMoving) || (ship->header.flags & (SOF_DontDrawTrails|SOF_Clamped|SOF_Disabled)))  // clamped objs dont draw trails either
     {
         dontdrawtrail = TRUE;
     }
-    else if ((ship->flags & SOF_NISShip) == 0)
+    else if ((ship->header.flags & SOF_NISShip) == 0)
     {
         // for non NIS ships, if they don't have a command or its NULL, don't draw engine trails
         if ((ship->isDodging) || (universe.totaltimeelapsed < ship->DodgeTime))
@@ -2252,7 +1937,7 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
             case TRAIL_EXPANDED:
             case TRAIL_EXPANDING:
                 trail->state = TRAIL_CONTRACTING;
-                trail->counter = (ubyte)TRAIL_EXPANSION_TICKS * UNIVERSE_UPDATE_RATE_FACTOR - trail->counter;
+                trail->counter = (ubyte)TRAIL_EXPANSION_TICKS - trail->counter;
                 break;
 
             case TRAIL_CONTRACTED:
@@ -2266,7 +1951,7 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
             {
             case TRAIL_CONTRACTED:
                 trail->state = TRAIL_EXPANDING;
-                trail->counter = (ubyte)TRAIL_EXPANSION_TICKS * UNIVERSE_UPDATE_RATE_FACTOR;
+                trail->counter = (ubyte)TRAIL_EXPANSION_TICKS;
                 break;
 
             case TRAIL_EXPANDED:
@@ -2275,7 +1960,7 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
 
             case TRAIL_CONTRACTING:
                 trail->state = TRAIL_EXPANDING;
-                trail->counter = (ubyte)TRAIL_EXPANSION_TICKS * UNIVERSE_UPDATE_RATE_FACTOR - trail->counter;
+                trail->counter = (ubyte)TRAIL_EXPANSION_TICKS - trail->counter;
                 break;
             }
         }
@@ -2297,7 +1982,7 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
     trail->segments[trail->iHead].wide = FALSE;
     if (LOD < 3)
     {
-        real32 rad = ship->staticinfo->staticheader.staticCollInfo.collspheresize;
+        real32 rad = ship->staticinfo->common.staticCollInfo.collspheresize;
         segmentArray = trail->staticInfo->segmentColor[teamIndex];
         _afterburning = FALSE;
         trailDrawBillboardedSquareThingz(trail, &lastSegment, rad, ship, segmentArray[2]);
@@ -2315,7 +2000,7 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
     }
     trailCopySegment(&currentSegment, &lastSegment);
 
-    mag = fsqrt(vecMagnitudeSquared(ship->posinfo.velocity));
+    mag = fsqrt(vecMagnitudeSquared(ship->obj.posinfo.velocity));
     if (mag < 0.001f)   //decision
     {
         return;
@@ -2346,7 +2031,7 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
         vector segments[40];
         vector horizontals[40];
         vector verticals[40];
-        bool   wides[40];
+        bool32   wides[40];
         sdword i, n;
 /*
         real32 size = SIZE_MAJOR * velratio * NLipsScaleFactor;
@@ -2407,8 +2092,6 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
             }
             else
             {
-								vertex_count = 0;
-
                 //complex trail
                 for (i = 0; i < (n-1); i++)
                 {
@@ -2423,27 +2106,6 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
                         _HALFHEIGHT -= trailHeightScalar(activeTrail)*HALFWIDTH_FALLOFF;
                     }
                 }
-
-								glEnable(GL_BLEND);
-								glDisable(GL_CULL_FACE);
-								glDepthMask(GL_FALSE);
-
-								glEnableClientState(GL_VERTEX_ARRAY);
-								glVertexPointer(3, GL_FLOAT, 0, vertex_buffer);
-
-								glEnableClientState(GL_COLOR_ARRAY);
-								glColorPointer(4, GL_FLOAT, 0, color_buffer);
-
-								glDrawArrays(GL_TRIANGLES, 0, vertex_count);
-
-								glDisableClientState(GL_VERTEX_ARRAY);
-								glDisableClientState(GL_COLOR_ARRAY);
-
-								glEnable(GL_CULL_FACE);
-								glDisable(GL_BLEND);
-								glDepthMask(GL_TRUE);
-
-
             }
 
             rndLightingEnable(TRUE);
@@ -2456,7 +2118,7 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
         if (trail->ranCounter == 0)
         {
             trail->prevvelsquared = trail->lastvelsquared;
-            trail->lastvelsquared = vecMagnitudeSquared(ship->posinfo.velocity);
+            trail->lastvelsquared = vecMagnitudeSquared(ship->obj.posinfo.velocity);
         }
     }
 }
@@ -2469,7 +2131,7 @@ void trailDraw(vector *current, shiptrail *trail, sdword LOD, sdword teamIndex)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void trailMakeWobbly(void* vship, bool state)
+void trailMakeWobbly(void* vship, bool32 state)
 {
     sdword i;
     Ship* ship = (Ship*)vship;
@@ -2500,7 +2162,7 @@ static void trailSegmentsRead(char *directory,char *field,void *dataToFillIn)
     nScanned = sscanf(field, "%d", &tpNSegments);
     dbgAssertOrIgnore(nScanned == 1);
     dbgAssertOrIgnore(tpNSegments > 1 && tpNSegments < 1000);
-
+    
     for (teamIndex = 0; teamIndex < MAX_MULTIPLAYER_PLAYERS; teamIndex++)
     {
         tpColorArray[teamIndex] = memAlloc(sizeof(color) * tpNSegments, "Temp. Color Array", 0);
@@ -2557,7 +2219,7 @@ trailstatic *trailStaticInfoParse(char *directory, char *fileName)
     dbgAssertOrIgnore(tpNSegments > 1 && tpGranularity < 1000);
 
     newStatic = memAlloc(trailStaticSize(tpNSegments), "Trail Static Info", NonVolatile);
-    newStatic->granularity = tpGranularity * UNIVERSE_UPDATE_RATE_FACTOR;                 //init basic info
+    newStatic->granularity = tpGranularity;                 //init basic info
     newStatic->nSegments = tpNSegments;
 
     //now build the interpolated color table
@@ -2640,7 +2302,7 @@ void trailRecolorize(trailstatic *trailStatic)
                          teColorSchemes[teamIndex].trailColors[cpIndex] & TP_KeyColor;
                 cpIndex++;                                  //update control point index
                 dbgAssertOrIgnore(cpIndex <= TE_NumberTrailColors);
-
+                
                 for (j = lastIndex + 1; j < index; j++)
                 {                                           //between last valid color to this one
                     red = (colRed(trailStatic->segmentColor[teamIndex][lastIndex]) * (index - j) +
@@ -2651,7 +2313,7 @@ void trailRecolorize(trailstatic *trailStatic)
                         colBlue(trailStatic->segmentColor[teamIndex][index]) * (j - lastIndex)) / (index - lastIndex);
                     trailStatic->segmentColor[teamIndex][j] = colRGB(red, green, blue);//interpolate the colors
                 }
-
+				
                 lastIndex = index;
             }
         }
@@ -2747,3 +2409,4 @@ void trailMove(shiptrail* trail, vector *delta)
         segment->position[2] += delta->z;
     }
 }
+

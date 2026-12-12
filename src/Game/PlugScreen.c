@@ -1,3 +1,4 @@
+#include "ui_scale.h"
 /*=============================================================================
     Name    : PlugScreen.c
     Purpose : Code to handle screens with sales info and web links.
@@ -5,6 +6,8 @@
     Created 3/31/1999 by lmoloney
     Copyright Relic Entertainment, Inc.  All rights reserved.
 =============================================================================*/
+#include <SDL3/SDL.h>
+#include "stb_image.h"
 
 #include "PlugScreen.h"
 
@@ -16,17 +19,17 @@
 #include "Color.h"
 #include "Debug.h"
 #include "FEFlow.h"
+#include "File.h"
 #include "FontReg.h"
-#include "glinc.h"
-#include "interfce.h"
 #include "Memory.h"
-#include "mouse.h"
-#include "prim2d.h"
-#include "render.h"
 #include "SoundEvent.h"
 #include "StatScript.h"
 #include "StringSupport.h"
 #include "Task.h"
+#include "glinc.h"
+#include "mouse.h"
+#include "prim2d.h"
+#include "render.h"
 #include "utility.h"
 
 /*=============================================================================
@@ -40,7 +43,7 @@ char psDirectory[80];
 psimage psScreenImage;
 
 //whether we have to reactivate the glcompat module on psModeEnd
-static bool psGLCompat = FALSE;
+static bool32 psGLCompat = FALSE;
 
 //fading stuff
 psimage psFadeImage;
@@ -53,18 +56,10 @@ pluglink *psFadeLink = NULL;
 real32 psFadeStartTime;
 real32 psFadeTime = PS_FadeTime;
 
-char psFont0[] = "Arial_12.hff";
-char psFont1[] = "scrollingtext.hff";
-char psFont2[] = "to_2.hff";
-fonthandle psTextFont0=0;
-fonthandle psTextFont1=0;
-fonthandle psTextFont2=0;
-
 void psImageSet(char *directory,char *field,void *dataToFillIn);
 void psPlugLinkSet(char *directory,char *field,void *dataToFillIn);
 void psTimeoutSet(char *directory,char *field,void *dataToFillIn);
 void psCrossFadeLinkSet(char *directory,char *field,void *dataToFillIn);
-void psStaticTextSet(char *directory, char *field, void *dataToFillIn);
 
 //for timing out a screen
 real32 psScreenCreationTime;
@@ -72,7 +67,7 @@ real32 psScreenTimeout;                         //duration of screen or 0 if no 
 char psTimeoutName[80];                         //name of screen to link to or "exit" if it's an exit screen
 
 //is mouse enabled for current screen?
-bool psMouseFlag;
+bool32 psMouseFlag;
 
 scriptEntry psScreenTweaks[] =
 {
@@ -84,55 +79,13 @@ scriptEntry psScreenTweaks[] =
     { "GameLink",        psPlugLinkSet, (void *)PLT_GameOn },
     { "TimeOut",         psTimeoutSet,  NULL },
     { "Mouse",           scriptSetBool, &psMouseFlag },
-    { "StaticText",      psStaticTextSet, NULL},
-
+    
     END_SCRIPT_ENTRY
 };
-
-// for enabling reinit on resolution changes
-char *curScriptName;
-int screenSizeSum = 0;
 
 /*=============================================================================
     Private functions:
 =============================================================================*/
-
-void psStaticTextDraw(regionhandle region)
-{
-    pluglink *link = (pluglink *)region;
-
-    if (link->onTexture == 0) fontMakeCurrent(psTextFont0);
-    if (link->onTexture == 1) fontMakeCurrent(psTextFont1);
-
-    fontPrint(link->reg.rect.x0, link->reg.rect.y0, colWhite, link->linkName);
-}
-
-void psStaticTextSet(char *directory, char *field, void *dataToFillIn)
-{
-    char textContent[256];
-    sdword x, y, fontSize, nScanned;
-    pluglink *text;
-
-    nScanned = sscanf(field, "%d,%d,%d,%[^\n]s", &x, &y, &fontSize, textContent);
-
-    text = (pluglink *)regChildAlloc(psBaseRegion->child, (sdword)dataToFillIn, //create the region
-            plugXMargin + x, plugYMargin + y, 8, 8, plugLinkExtra(textContent),
-            RPE_Enter | RPE_Exit | RPE_EnterHoldLeft | RPE_ExitHoldLeft | RPE_PressLeft);
-
-
-    strcpy(text->linkName, textContent); // store text in linkfield
-    text->onTexture = fontSize; // store selected font in on texture
-    //printf("%s \n", field);
-    //printf("%d %d %s \n", x, y, textContent);
-
-    regDrawFunctionSet(&text->reg, psStaticTextDraw);
-
-    if (psTextFont0 == 0) psTextFont0 = frFontRegister(psFont0);
-    if (psTextFont1 == 0) psTextFont1 = frFontRegister(psFont1);
-}
-
-
-
 /*-----------------------------------------------------------------------------
     Name        : psImageDraw
     Description : Draw a plugscreen image
@@ -143,23 +96,23 @@ void psStaticTextSet(char *directory, char *field, void *dataToFillIn)
 ----------------------------------------------------------------------------*/
 void psImageDraw(psimage *image, color c)
 {
-    sdword x, y; //, xStart, yStart;
+    sdword x, y, xStart, yStart;
     udword *quiltTexture = image->imageQuilt;
     rectangle rect;
 
     dbgAssertOrIgnore(image->width != 0);
     dbgAssertOrIgnore(image->imageQuilt != NULL);
-    //xStart = (MAIN_WindowWidth - image->width) / 2;
-    //yStart = (MAIN_WindowHeight - image->height) / 2;
+    xStart = (640 - image->width) / 2;
+    yStart = (480 - image->height) / 2;
 
     for (y = 0; y < image->height / PS_QuiltPieceHeight; y++)
     {
-        rect.y0 = image->yStart + y * PS_QuiltPieceHeight;
-        rect.y1 = rect.y0 + PS_QuiltPieceHeight;
+        rect.y0 = catUIScaleY(yStart + y * PS_QuiltPieceHeight);
+        rect.y1 = catUIScaleY(yStart + (y + 1) * PS_QuiltPieceHeight);
         for (x = 0; x < image->width / PS_QuiltPieceWidth; x++, quiltTexture++)
         {
-            rect.x0 = image->xStart + x * PS_QuiltPieceWidth;
-            rect.x1 = rect.x0 + PS_QuiltPieceWidth;
+            rect.x0 = catUIScaleX(xStart + x * PS_QuiltPieceWidth);
+            rect.x1 = catUIScaleX(xStart + (x + 1) * PS_QuiltPieceWidth);
             trRGBTextureMakeCurrent(*quiltTexture);
             primRectSolidTexturedFullRectC2(&rect, c);
         }
@@ -178,37 +131,11 @@ void psLinkDraw(regionhandle region)
     pluglink *link = (pluglink *)region;
     udword handle = (bitTest(region->status, RSF_MouseInside)) ? link->onTexture : link->offTexture;
     lifheader *header = (bitTest(region->status, RSF_MouseInside)) ? link->onImage : link->offImage;
-    //rectangle screenRect = {(MAIN_WindowWidth - psScreenImage.width) / 2 -1, (MAIN_WindowHeight - psScreenImage.height) / 2, plugXMargin + max(psScreenImage.width, region->rect.x1), plugYMargin + max(psScreenImage.height, region->rect.y1)};
-    rectangle screenRect = {0, 0, MAIN_WindowWidth, MAIN_WindowHeight};
+    rectangle screenRect = {plugXMargin-1, plugYMargin, plugXMargin + max(psScreenImage.width, region->rect.x1), plugYMargin + max(psScreenImage.height, region->rect.y1)};
     char linkName[80];
-    sdword width;
 
-    if (header != NULL)
-    {
-      trPalettedTextureMakeCurrent(handle, header->palette);
-    }
-    else
-    {
-      trRGBTextureMakeCurrent(handle);
-    }
-
-    // blend add the jpg button on top since we don't have an alpha channel in button images
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
+    trPalettedTextureMakeCurrent(handle, header->palette);
     primRectSolidTextured2(&region->rect);
-    glDisable(GL_BLEND);
-    // reset blend function to what the rest of homeworld code expects
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
-    // draw link url only for new jpg based buttons
-    if ((header == NULL) && (bitTest(region->status, RSF_MouseInside)))
-    {
-        if (psTextFont2 == 0) psTextFont2 = frFontRegister(psFont2);
-        fontMakeCurrent(psTextFont2);
-        width = fontWidth(link->linkName);
-        fontPrint(link->reg.rect.x0 + (link->reg.rect.x1 - link->reg.rect.x0) - width/2, link->reg.rect.y1 + 4, colWhite, link->linkName);
-    }
-
 
     if (bitTest(region->userID, PLF_FadeRegion))
     {                                                       //if this is the fader region
@@ -404,14 +331,14 @@ udword psBaseRegionProcess(regionhandle region, sdword ID, udword event, udword 
 ----------------------------------------------------------------------------*/
 void psImageLoad(psimage *destImage, char *directory, char *imageName)
 {
-    JPEGDATA    jp;
     sdword x, y, quiltX, quiltY, endX, endY;
-    ubyte *pSource, *imageBuffer;
+    ubyte *pSource, *imageBuffer, *fileData;
     color *pDest;
     udword *quiltSquare;
     color quiltBuffer[PS_QuiltPieceHeight * PS_QuiltPieceWidth];
     char fileName[80];
     sdword bFilterSave;
+    int width, height, channels;
 
     strcpy(fileName, directory);                            //prepare file name
     if (bitTest(psGlobalFlags, PMF_LanguageSpecific))
@@ -420,20 +347,17 @@ void psImageLoad(psimage *destImage, char *directory, char *imageName)
     }
     strcat(fileName, imageName);
 
-    memset(&jp, 0, sizeof(jp));
-    jp.input_file = fileOpen(fileName, 0);                  //open the file
-    JpegInfo(&jp);                                          //get info on the file
-    fileSeek(jp.input_file, 0, SEEK_SET);                   //reset file pointer
-                                                            //alloc a buffer to load the image to
-    imageBuffer = memAlloc(jp.width * jp.height * sizeof(color), "PlugScreenImage", 0);
-    jp.ptr = (ubyte *)imageBuffer;                          //load in the image
-    destImage->width = jp.width;
-    destImage->height = jp.height;
-    JpegRead(&jp);
-    fileClose(jp.input_file);                               //close the file
+    uint32_t fileSize = fileLoadAlloc(fileName, (void**)&fileData, 0);
 
-    destImage->xStart = (MAIN_WindowWidth - destImage->width) / 2;
-    destImage->yStart = (MAIN_WindowHeight - destImage->height) / 2;
+    unsigned char *pixels = stbi_load_from_memory(fileData, fileSize, &width, &height, &channels, 3);
+
+                                                            //alloc a buffer to load the image to
+    imageBuffer = pixels;
+
+    destImage->width = width;
+    destImage->height = height;
+    
+    memFree(fileData);
 
     bFilterSave = texLinearFiltering;
     texLinearFiltering = FALSE;
@@ -469,7 +393,7 @@ void psImageLoad(psimage *destImage, char *directory, char *imageName)
         }
     }
     texLinearFiltering = bFilterSave;
-    memFree(imageBuffer);
+    stbi_image_free(pixels);
 }
 
 /*-----------------------------------------------------------------------------
@@ -553,14 +477,6 @@ void psPlugLinkSet(char *directory,char *field,void *dataToFillIn)
     lifheader *header;
     pluglink *link;
 
-    JPEGDATA    jp;
-    ubyte *imageBuffer, *imageBuffer2, *pSource;
-    color *pDest;
-    sdword bFilterSave;
-
-    bFilterSave = texLinearFiltering;
-    texLinearFiltering = FALSE;
-
     //format is <x>,<y>,<onTexture>,<offTexture>,[<linkName>]
     RemoveCommasButNotQuestionMarksFromString(field);
     nScanned = sscanf(field, "%d %d %s %s %s", &x, &y, onName, offName, linkName);
@@ -573,99 +489,27 @@ void psPlugLinkSet(char *directory,char *field,void *dataToFillIn)
     //create the "on" texture
     strcpy(fileName, directory);                            //prepare file name for on button
     strcat(fileName, onName);
-    if (strcmp(strrchr(fileName, '.'), ".jpg") != 0)
-    {
-      header = trLIFFileLoad(fileName, NonVolatile);
-      dbgAssertOrIgnore(bitTest(header->flags, TRF_Paletted));
+    header = trLIFFileLoad(fileName, NonVolatile);
+    dbgAssertOrIgnore(bitTest(header->flags, TRF_Paletted));
 
-      link = (pluglink *)regChildAlloc(psBaseRegion->child, (sdword)dataToFillIn, //create the region
-              plugXMargin + x, plugYMargin + y, header->width, header->height, plugLinkExtra(linkName),
-              RPE_Enter | RPE_Exit | RPE_EnterHoldLeft | RPE_ExitHoldLeft | RPE_PressLeft);
+    link = (pluglink *)regChildAlloc(psBaseRegion->child, (sdword)dataToFillIn, //create the region
+            catUIScaleX(x), catUIScaleY(y), catUIScaleLength(header->width), catUIScaleLength(header->height), plugLinkExtra(linkName),
+            RPE_Enter | RPE_Exit | RPE_EnterHoldLeft | RPE_ExitHoldLeft | RPE_PressLeft);
+    regFunctionSet(&link->reg, (regionfunction) psLinkProcess);
+    regDrawFunctionSet(&link->reg, psLinkDraw);
 
-      strcpy(link->linkName, linkName);                       //store the link name
-
-      regFunctionSet(&link->reg, (regionfunction) psLinkProcess);
-      regDrawFunctionSet(&link->reg, psLinkDraw);
-
-      link->onTexture = trPalettedTextureCreate(header->data, header->palette, header->width, header->height);
-      link->onImage = header;
-    }
-    else
-    {
-      memset(&jp, 0, sizeof(jp));
-      jp.input_file = fileOpen(fileName, 0);                  //open the file
-      JpegInfo(&jp);                                          //get info on the file
-      fileSeek(jp.input_file, 0, SEEK_SET);                   //reset file pointer
-                                                              //alloc a buffer to load the image to
-      imageBuffer = memAlloc(jp.width * jp.height * sizeof(color), "PlugScreenButton", 0);
-      imageBuffer2 = memAlloc(jp.width * jp.height * sizeof(udword), "PlugScreenButton2", 0);
-      jp.ptr = (ubyte *)imageBuffer;                          //load in the image
-      JpegRead(&jp);
-      fileClose(jp.input_file);                               //close the file
-
-      link = (pluglink *)regChildAlloc(psBaseRegion->child, (sdword)dataToFillIn, //create the region
-              plugXMargin + x, plugYMargin + y, jp.width, jp.height, plugLinkExtra(linkName),
-              RPE_Enter | RPE_Exit | RPE_EnterHoldLeft | RPE_ExitHoldLeft | RPE_PressLeft);
-
-      strcpy(link->linkName, linkName);                       //store the link name
-
-      regFunctionSet(&link->reg, (regionfunction) psLinkProcess);
-      regDrawFunctionSet(&link->reg, psLinkDraw);
-
-      pSource = imageBuffer;
-      pDest = imageBuffer2;
-      if (jp.components == 3)
-          for(x = 0; x < (jp.height * jp.width); x++, pSource += 3, pDest++) *pDest = colRGB(pSource[0], pSource[1], pSource[2]);
-      else
-          for(x = 0; x < (jp.height * jp.width); x++, pSource += 1, pDest++) *pDest = colRGB(pSource[0], pSource[0], pSource[0]);
-
-      link->onTexture = trRGBTextureCreate(imageBuffer2, jp.width, jp.height, FALSE);
-      memFree(imageBuffer);
-      memFree(imageBuffer2);
-      link->onImage = NULL;
-    }
-
+    link->onTexture = trPalettedTextureCreate(header->data, header->palette, header->width, header->height);
+    link->onImage = header;
     //memFree(header);                                        //don't need to keep this image around
     //create the "off" texture
     strcpy(fileName, directory);                            //prepare file name for on button
     strcat(fileName, offName);
-    if (strcmp(strrchr(fileName, '.'), ".jpg") != 0)
-    {
-
-      header = trLIFFileLoad(fileName, NonVolatile);
-      dbgAssertOrIgnore(bitTest(header->flags, TRF_Paletted));
-      link->offTexture = trPalettedTextureCreate(header->data, header->palette, header->width, header->height);
-      //memFree(header);
-      link->offImage = header;
-    }
-    else
-    {
-      memset(&jp, 0, sizeof(jp));
-      jp.input_file = fileOpen(fileName, 0);                  //open the file
-      JpegInfo(&jp);                                          //get info on the file
-      fileSeek(jp.input_file, 0, SEEK_SET);                   //reset file pointer
-                                                              //alloc a buffer to load the image to
-      imageBuffer = memAlloc(jp.width * jp.height * sizeof(color), "PlugScreenButton", 0);
-      imageBuffer2 = memAlloc(jp.width * jp.height * sizeof(udword), "PlugScreenButton2", 0);
-      jp.ptr = (ubyte *)imageBuffer;                          //load in the image
-      JpegRead(&jp);
-      fileClose(jp.input_file);                               //close the file
-
-      pSource = imageBuffer;
-      pDest = imageBuffer2;
-      if (jp.components == 3)
-          for(x = 0; x < (jp.height * jp.width); x++, pSource += 3, pDest++) *pDest = colRGB(pSource[0], pSource[1], pSource[2]);
-      else
-          for(x = 0; x < (jp.height * jp.width); x++, pSource += 1, pDest++) *pDest = colRGB(pSource[0], pSource[0], pSource[0]);
-
-      link->offTexture = trRGBTextureCreate(imageBuffer2, jp.width, jp.height, FALSE);
-      memFree(imageBuffer);
-      memFree(imageBuffer2);
-      link->offImage = NULL;
-    }
-
-    texLinearFiltering = bFilterSave;
-
+    header = trLIFFileLoad(fileName, NonVolatile);
+    dbgAssertOrIgnore(bitTest(header->flags, TRF_Paletted));
+    link->offTexture = trPalettedTextureCreate(header->data, header->palette, header->width, header->height);
+    //memFree(header);
+    link->offImage = header;
+    strcpy(link->linkName, linkName);                       //store the link name
 }
 
 /*-----------------------------------------------------------------------------
@@ -742,16 +586,9 @@ DEFINE_TASK(psRenderTaskFunction)
     taskBegin;
 
     taskYield(0);
-
+    
     while (1)
     {
-
-        if (screenSizeSum != MAIN_WindowWidth + MAIN_WindowHeight)
-        {
-            psCurrentScreenDelete();
-            psScreenStart(curScriptName);
-        }
-
         primErrorMessagePrint();
 
         if (psScreenTimeout && taskTimeElapsed >= psScreenCreationTime + psScreenTimeout)
@@ -828,10 +665,6 @@ DEFINE_TASK(psRenderTaskFunction)
         /* need to update audio event layer */
         soundEventUpdate();
 
-        if (psTextFont2 == 0) psTextFont2 = frFontRegister(psFont2);
-        fontMakeCurrent(psTextFont2);
-        fontPrint(MAIN_WindowWidth - fontWidth(GIT_VERSION) - 32, MAIN_WindowHeight - fontHeight(" ") - 2, colWhite, GIT_VERSION);
-
         mouseDraw();                                        //draw mouse atop everything
 
         if (!feDontFlush)
@@ -860,7 +693,7 @@ void psModeBegin(char *directory, udword modeFlags)
 {
     psGlobalFlags = modeFlags;
     psGLCompat = FALSE;
-
+    
     psStartup();
     strcpy(psDirectory, directory);
     psFadeState = PFS_ToBlack;
@@ -902,9 +735,9 @@ void psScreenStart(char *name)
     sdword index;
     regionhandle reg;
 
-    psBaseRegion = regChildAlloc(NULL, 0, plugXMargin, plugYMargin, 640, 480, 0, RPE_ModalBreak);
+    psBaseRegion = regChildAlloc(NULL, 0, catUIScaleX(0), catUIScaleY(0), catUIScaleLength(640), catUIScaleLength(480), 0, RPE_ModalBreak);
     regSiblingMoveToFront(psBaseRegion);
-    reg = regChildAlloc(psBaseRegion, 0, plugXMargin, plugYMargin, 640, 480, 0, RPE_Enter | RPM_PressRelease);
+    reg = regChildAlloc(psBaseRegion, 0, catUIScaleX(0), catUIScaleY(0), catUIScaleLength(640), catUIScaleLength(480), 0, RPE_Enter | RPM_PressRelease);
     regFunctionSet(reg, (regionfunction) psBaseRegionProcess);
     regDrawFunctionSet(reg, psBaseRegionDraw);
 
@@ -922,9 +755,6 @@ void psScreenStart(char *name)
     }
 
     scriptSet(psDirectory, name, psScreenTweaks);
-
-    curScriptName = name;
-    screenSizeSum = MAIN_WindowWidth + MAIN_WindowHeight;
 
     dbgAssertOrIgnore(psScreenImage.imageQuilt != NULL);
     dbgAssertOrIgnore(reg->child != NULL);
@@ -968,8 +798,8 @@ void psCurrentScreenDelete(void)
     {                                                       //delete the textures from each of the links
         if (reg->drawFunction == psLinkDraw)
         {
-            if (((pluglink *)reg)->onImage) memFree(((pluglink *)reg)->onImage);
-            if (((pluglink *)reg)->offImage) memFree(((pluglink *)reg)->offImage);
+            memFree(((pluglink *)reg)->onImage);
+            memFree(((pluglink *)reg)->offImage);
             trRGBTextureDelete(((pluglink *)reg)->onTexture);
             trRGBTextureDelete(((pluglink *)reg)->offTexture);
         }

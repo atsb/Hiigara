@@ -9,12 +9,14 @@
 #define ___FILE_H
 
 #include <stdio.h>
+#include <limits.h>
 
 #ifdef __FreeBSD__
 #include <sys/syslimits.h>
 #endif
 
 #include "BigFile.h"
+#include "win32_vc.h"
 
 /*=============================================================================
     Switches
@@ -23,7 +25,7 @@
 // whether or not case-insensitive searches for files should be performed
 // based on the target platform.
 #ifndef FILE_CASE_INSENSITIVE_SEARCH
-    #if defined (_WIN32) || defined (_MACOSX)
+    #if defined (_WIN32)
         #define FILE_CASE_INSENSITIVE_SEARCH 0
     #else
         #define FILE_CASE_INSENSITIVE_SEARCH 1
@@ -110,10 +112,10 @@ extern char filePathTempBuffer    [];
 char *filePathPrepend(char *fileName, udword flags);
 void fileNameReplaceSlashesInPlace(char *fileName);
 
-bool fileCDROMPathSet(char *path);
+bool32 fileCDROMPathSet(char *path);
 void fileHomeworldDataPathSet(char *path);
-bool fileOverrideBigPathSet(char *path);
-bool fileUserSettingsPathSet(char *path);
+bool32 fileOverrideBigPathSet(char *path);
+bool32 fileUserSettingsPathSet(char *path);
 
 
 //load files directly into memory
@@ -142,8 +144,8 @@ FILE *fileStream(filehandle handle);
 //utility functions
 bool8 fileMakeDirectory(const char *directoryName);
 bool8 fileMakeDestinationDirectory(const char *fileName);
-bool fileExistsInBigFile(char *fileName);
-bool fileExists(char *fileName, udword flags);
+bool32 fileExistsInBigFile(char *fileName);
+bool32 fileExists(char *fileName, udword flags);
 sdword fileSizeGet(char *fileName, udword flags);
 
 void logfileClear(char *logfile);

@@ -51,7 +51,6 @@
 #include "Vector.h"
 
 #ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
     #include <windows.h>
 #endif
 
@@ -119,10 +118,10 @@ extern color TM_CantAffordTextColor;
     Data:
 =============================================================================*/
 
-bool tmCheapTechs = TRUE;
+bool32 tmCheapTechs = TRUE;
 
-bool tmTradeDisabled = FALSE;
-bool tmTradeActive = FALSE;
+bool32 tmTradeDisabled = FALSE;
+bool32 tmTradeActive = FALSE;
 
 char        oldtline[650], tline[650];
 
@@ -201,7 +200,7 @@ sword tmTechSelected = -1;
 
 wkTradeType wkTradeShips[WK_MAX_SHIPS];
 wkTradeType *wkTradeControlShip;
-bool wkTradeStuffActive;
+bool32 wkTradeStuffActive;
 
 extern char* TechImagePaths[];
 
@@ -230,7 +229,7 @@ TechnologyType  tmCurTechTexture = -1;
 udword          tmLabTexture[MAX_RACES] = { TR_InvalidInternalHandle, TR_InvalidInternalHandle };
 lifheader      *tmLabImage[MAX_RACES] = { NULL, NULL };
 
-bool tmIoSaveState;
+bool32 tmIoSaveState;
 
 /*=============================================================================
     Data to save:
@@ -458,7 +457,7 @@ void tmCostListDraw(featom *atom, regionhandle region)
     udword price;
     sdword x, y, index;
     rectangle *rect = &region->rect;
-    bool        newline=FALSE;
+    bool32        newline=FALSE;
     color c;
     fonthandle currentFont;
     sdword  numlines;
@@ -538,7 +537,7 @@ sdword tmSelectTechType(regionhandle region, sdword yClicked)
 {
     sdword index, y, numlines, startind;
     fonthandle currentFont;
-    bool newline = FALSE;
+    bool32 newline = FALSE;
 
     currentFont = fontMakeCurrent(tmTechListFont);
 
@@ -607,6 +606,8 @@ sdword tmSelectAvailable(regionhandle region, sdword ID, udword event, udword da
 
     dbgMessagef("Selected %i",index);
 
+    if (index < 0) return 0;
+
     price = (tmTechPrice[index] * tmPriceScale) / 100;
 
     if ( (event == RPE_PressLeft) && (index!=-1) )
@@ -644,7 +645,7 @@ void tmTechListDraw(featom *atom, regionhandle region)
     sdword x, y, index;
     color c;
     fonthandle currentFont;
-    bool       newline = FALSE;
+    bool32       newline = FALSE;
     sdword     numlines, buyable=0;
     sdword     price;
 
@@ -787,7 +788,7 @@ void tmDialogDraw(featom *atom, regionhandle region)
     sdword      x,y, width;
     char       *pos, *oldpos;
     char        stringtoprint[650];
-    bool        justified, done;
+    bool32        justified, done;
     fonthandle oldfont;
 
     char tmKASMissing[] = "Hello there, fellow space travellers!  Until somebdoy gives me some new lines in KAS, that is all I can say.";
@@ -859,7 +860,7 @@ void tmTechInfoDraw(featom *atom, regionhandle region)
     sdword      x,y, width;
     char       *pos, *oldpos;
     char        stringtoprint[650];
-    bool        justified, done;
+    bool32        justified, done;
 
     tmTechInfoRegion = region;
 
@@ -1099,7 +1100,6 @@ void tmTechImageDraw(featom *atom, regionhandle region)
                     textureRect.x1=region->rect.x1-TM_TEXTURE_INSET;
                     textureRect.y1=region->rect.y1-TM_TEXTURE_INSET;
 
-                    rndPerspectiveCorrection(FALSE);
                     primRectSolidTextured2(&textureRect);
 
                     //if(tmExtendedInfoActive)
@@ -1150,12 +1150,11 @@ void tmTechImageDraw(featom *atom, regionhandle region)
         textureRect.x1=region->rect.x1-TM_TEXTURE_INSET;
         textureRect.y1=region->rect.y1-TM_TEXTURE_INSET;
 
-        rndPerspectiveCorrection(FALSE);
         primRectSolidTextured2(&textureRect);
     }
 }
 
-bool tmFirstWordNULL(char *s)
+bool32 tmFirstWordNULL(char *s)
 {
     char line[100];
 
@@ -1170,7 +1169,7 @@ bool tmFirstWordNULL(char *s)
 sdword tmDrawTextBlock(char *s, sdword x, sdword y, sdword width, sdword height, color c)
 {
     char *oldpos;
-    bool justified, done;
+    bool32 justified, done;
 
     if(tmFirstWordNULL(s))
         return(y);
@@ -1240,7 +1239,7 @@ void tmTechInit(void)
 // - should also be called by anyone else who updates the tech tree
 // - all for single player game
 
-extern bool rmGUIActive;
+extern bool32 rmGUIActive;
 void rmUpdateTechList(void);
 
 void AllowPlayerToResearch(char *techname)
@@ -1306,7 +1305,7 @@ void tmEnableTraderGUI(void)
     mrTradeStuff(NULL, NULL);
 }
 
-bool tmTraderGUIActive(void)
+bool32 tmTraderGUIActive(void)
 {
     return tmTradeActive;
 }
@@ -1331,7 +1330,7 @@ uword tmGetPriceScale(void)
     return tmPriceScale;
 }
 
-void tmSetTradeDisabled(bool trade)
+void tmSetTradeDisabled(bool32 trade)
 {
     tmTradeDisabled = trade;
 }
@@ -1370,35 +1369,35 @@ void mrTradeStuffTest(sdword *a, sdword *b)
         switch (selSelected.numShips)
         {
         case 1:
-            ship->posinfo.position.x += 200.0f;
+            ship->obj.posinfo.position.x += 200.0f;
             break;
 
         case 2:
-            ship->posinfo.velocity.x += 1000.0f;
+            ship->obj.posinfo.velocity.x += 1000.0f;
             break;
 
         case 3:
-            ship->posinfo.force.x += 1000.0f;
+            ship->obj.posinfo.force.x += 1000.0f;
             break;
 
         case 4:
-            ship->rotinfo.rotspeed.x += 1000.0f;
+            ship->rotatable.rotinfo.rotspeed.x += 1000.0f;
             break;
 
         case 5:
-            ship->rotinfo.torque.x += 100000.0f;
+            ship->rotatable.rotinfo.torque.x += 100000.0f;
             break;
 
         case 6:
-            matCreateCoordSysFromHeading(&ship->rotinfo.coordsys,&vect);
+            matCreateCoordSysFromHeading(&ship->rotatable.rotinfo.coordsys,&vect);
             break;
 
         case 7:
-            matCreateCoordSysFromHeading(&ship->rotinfo.coordsys,&vect2);
+            matCreateCoordSysFromHeading(&ship->rotatable.rotinfo.coordsys,&vect2);
             break;
 
         case 8:
-            matCreateCoordSysFromHeading(&ship->rotinfo.coordsys,&vect3);
+            matCreateCoordSysFromHeading(&ship->rotatable.rotinfo.coordsys,&vect3);
             break;
         }
     }
@@ -1427,10 +1426,10 @@ void wkTradeInit(void)
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         wkTradeShips[index].ship = ship;
-        mass = ship->staticinfo->staticheader.mass / WK_MASS_SCALE;
+        mass = ship->staticinfo->common.mass / WK_MASS_SCALE;
 
 
         wkTradeShips[index].x = 0.0f;
@@ -1462,7 +1461,7 @@ void wkTradeControl(void)
 {
     if (keyIsHit(ARRRIGHT))
     {
-        if (keyIsHit(ALTKEY))
+        if (keyIsHit(ALTKEY) || keyIsHit(RALTKEY))
         {
             wkTradeControlShip->controlstrafe = 1;
             wkTradeControlShip->controlrot = 0;
@@ -1475,7 +1474,7 @@ void wkTradeControl(void)
 
     } else if (keyIsHit(ARRLEFT))
     {
-        if (keyIsHit(ALTKEY))
+        if (keyIsHit(ALTKEY) || keyIsHit(RALTKEY))
         {
             wkTradeControlShip->controlstrafe = -1;
             wkTradeControlShip->controlrot = 0;
@@ -1531,8 +1530,8 @@ void wkTradeFocusedShip(void)
         if (ship == wkTradeShips[index].ship)
         {
             wkTradeControlShip = &wkTradeShips[index];
-            wkTradeControlShip->x = ship->posinfo.position.x;
-            wkTradeControlShip->y = ship->posinfo.position.y;
+            wkTradeControlShip->x = ship->obj.posinfo.position.x;
+            wkTradeControlShip->y = ship->obj.posinfo.position.y;
 
             return;
         }
@@ -1558,8 +1557,8 @@ void wkTradeUpdate(void)
         trader = wkTradeControlShip;
         ship = trader->ship;
 
-        //dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
-        if (ship->objtype != OBJ_ShipType)
+        //dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
+        if (ship->header.objtype != OBJ_ShipType)
         {
             //ship has exploded
             wkTradeControlShip = NULL;
@@ -1639,17 +1638,17 @@ void wkTradeUpdate(void)
             }
         }
 
-        ship->posinfo.position.x = trader->x;
-        ship->posinfo.position.y = trader->y;
-        ship->posinfo.position.z = 0.0f;
+        ship->obj.posinfo.position.x = trader->x;
+        ship->obj.posinfo.position.y = trader->y;
+        ship->obj.posinfo.position.z = 0.0f;
 
-        ship->posinfo.velocity.x = trader->vx*WK_VEL_SCALE;
-        ship->posinfo.velocity.y = trader->vy*WK_VEL_SCALE;
+        ship->obj.posinfo.velocity.x = trader->vx*WK_VEL_SCALE;
+        ship->obj.posinfo.velocity.y = trader->vy*WK_VEL_SCALE;
 
         vect.x = fcos(trader->ang);
         vect.y = fsin(trader->ang);
         vect.z = 0;
-        matCreateCoordSysFromHeading(&ship->rotinfo.coordsys,&vect);
+        matCreateCoordSysFromHeading(&ship->rotatable.rotinfo.coordsys,&vect);
     }
 
     //now update all ships
@@ -1657,9 +1656,9 @@ void wkTradeUpdate(void)
     while (objnode != NULL)
     {
         ship = (Ship *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
-        ship->posinfo.position.z = 0.0f;
+        ship->obj.posinfo.position.z = 0.0f;
 
         objnode = objnode->next;
     }
@@ -1669,9 +1668,9 @@ void wkTradeUpdate(void)
     while (objnode != NULL)
     {
         resource = (Resource *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(resource->flags & SOF_Resource);
+        dbgAssertOrIgnore(resource->header.flags & SOF_Resource);
 
-        resource->posinfo.position.z = 0.0f;
+        resource->obj.posinfo.position.z = 0.0f;
 
         objnode = objnode->next;
     }

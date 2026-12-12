@@ -11,7 +11,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
-#include <limits.h>
 
 #include "Debug.h"
 #include "StatScript.h"
@@ -49,7 +48,7 @@ struct
 lightNameToInfoTable[] =
 {
     { "default", &lightDefaultLight   },
-
+    
     { "player0", &lightPlayerLight[0] },
     { "player1", &lightPlayerLight[1] },
     { "player2", &lightPlayerLight[2] },
@@ -58,7 +57,7 @@ lightNameToInfoTable[] =
     { "player5", &lightPlayerLight[5] },
     { "player6", &lightPlayerLight[6] },
     { "player7", &lightPlayerLight[7] },
-
+    
     { NULL,      NULL                 }
 };
 
@@ -77,6 +76,7 @@ static scriptEntry lightScriptTable[] =
     { "diffuse",   lightPropertiesRead, &lightDefaultLight.diffuse  },
     { "specular",  lightPropertiesRead, &lightDefaultLight.specular },
     { "position",  lightPositionRead,   NULL                        },
+    
     { NULL,        NULL,                NULL                        }
 };
 
@@ -408,7 +408,7 @@ void lightParseHSF(char* fileName)
     lightSetNumLights(numLights);
 }
 
-void lightSetLighting()
+void lightSetLighting(void)
 {
     if (currentLight == NULL)
     {
@@ -444,6 +444,14 @@ void lightSetLighting()
     Outputs     : position is modified
     Return      :
 ----------------------------------------------------------------------------*/
+bool32 lightGetInfo(sdword index, lightinfo *info)
+{
+    if (!currentLight || index < 0 || index >= 2 || index >= (sdword)lightNumLights)
+        return FALSE;
+    *info = index == 0 ? *currentLight : currentLight1;
+    return TRUE;
+}
+
 void lightGetPosition(sdword lightIndex, hvector* position)
 {
     lightinfo* linfo;

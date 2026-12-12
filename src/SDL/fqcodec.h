@@ -79,6 +79,7 @@ int fqWriteTBlock(float *aLBlock,float *aRBlock,short nChan,
 
 float compress(float sample);
 
+
 #ifdef __cplusplus
 }		// extern "C"
 #endif

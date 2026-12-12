@@ -2,7 +2,7 @@
 #ifndef ___QUEUE_H
 #define ___QUEUE_H
 
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 
 #include "Types.h"
 
@@ -13,7 +13,7 @@
 typedef struct
 {
     //void *mutex;
-    SDL_mutex *mutex;
+    SDL_Mutex *mutex;
     ubyte *buffer;
     udword buffersize;
     udword head;
@@ -45,3 +45,4 @@ void UnLockQueue(Queue *queue);
 #define queueNumberOverruns(q) ((q).overruns)
 
 #endif
+

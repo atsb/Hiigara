@@ -89,7 +89,7 @@ sdword NumberOfEasilyAccesibleRUs(Player *player)
     while (objnode != NULL)
     {
         resource = (Resource *)listGetStructOfNode(objnode);
-        dbgAssertOrIgnore(resource->flags & SOF_Resource);
+        dbgAssertOrIgnore(resource->header.flags & SOF_Resource);
 
         numRUs += resource->resourcevalue;
 
@@ -196,9 +196,9 @@ void airClose(AIPlayer *aiplayer)
     Outputs     :
     Return      : TRUE if the ship was found and removed
 ----------------------------------------------------------------------------*/
-bool airShipDied(AIPlayer *aiplayer,ShipPtr ship)
+bool32 airShipDied(AIPlayer *aiplayer,ShipPtr ship)
 {
-//    if ((ship->playerowner == aiplayer->player) || (ship->attributes & ATTRIBUTES_Defector)) // do all checks for defector
+//    if ((ship->playerowner == aiplayer->player) || (ship->obj.attributes & ATTRIBUTES_Defector)) // do all checks for defector
 //    {
         if (growSelectRemoveShip(&aiplayer->airResourceReserves, ship))
         {
@@ -316,7 +316,7 @@ void airAddedResourceCollector(Ship *ship)
     }
 }
 
-bool FindBestPlaceForAdvanceSupportFrigate(vector *destination)
+bool32 FindBestPlaceForAdvanceSupportFrigate(vector *destination)
 {
     Ship *myMothership = aiCurrentAIPlayer->player->PlayerMothership;
     Ship *enemyMothership = aiuFindEnemyMothership(aiCurrentAIPlayer->player);
@@ -332,11 +332,11 @@ bool FindBestPlaceForAdvanceSupportFrigate(vector *destination)
         return FALSE;
     }
 
-    vecSub(diff,enemyMothership->posinfo.position,myMothership->posinfo.position);
+    vecSub(diff,enemyMothership->obj.posinfo.position,myMothership->obj.posinfo.position);
 
     vecMultiplyByScalar(diff,ASF_POSITION_TO_ENEMY_MOTHERSHIP);
 
-    vecAdd(*destination,myMothership->posinfo.position,diff);
+    vecAdd(*destination,myMothership->obj.posinfo.position,diff);
 
     return TRUE;
 }
@@ -518,7 +518,7 @@ void airAddNewShip(Ship *ship)
     Outputs     :
     Return      : Returns TRUE if current AI player can build ships of shiptype
 ----------------------------------------------------------------------------*/
-bool aiuCanBuildShipType(ShipType shiptype,bool scriptteam)
+bool32 aiuCanBuildShipType(ShipType shiptype,bool32 scriptteam)
 {
     Ship *playerMothership = aiCurrentAIPlayer->player->PlayerMothership;
     ShipStaticInfo *teststatic;
@@ -538,7 +538,7 @@ bool aiuCanBuildShipType(ShipType shiptype,bool scriptteam)
     }
 
     teststatic = GetShipStaticInfo(shiptype,race);
-    if (!bitTest(teststatic->staticheader.infoFlags, IF_InfoLoaded))
+    if (!bitTest(teststatic->common.infoFlags, IF_InfoLoaded))
     {
         return FALSE;       // this ship static info not loaded, so can't build
     }
@@ -686,7 +686,7 @@ void airProcessSpecialTeams(void)
     Outputs     :
     Return      : Whether or not a new resourcer has been requested at high priority
 ----------------------------------------------------------------------------*/
-bool airDumbResourcerRequests(void)
+bool32 airDumbResourcerRequests(void)
 {
     if (aiCurrentAIPlayer->ResourcersToBuild)
     {
@@ -718,7 +718,7 @@ bool airDumbResourcerRequests(void)
     Outputs     :
     Return      : Whether or not a new research ship has been requested at high priority
 ----------------------------------------------------------------------------*/
-bool airDumbResearchRequests(bool *requestedResearch)
+bool32 airDumbResearchRequests(bool32 *requestedResearch)
 {
     if (aiCurrentAIPlayer->ResearchersToBuild)
     {
@@ -761,7 +761,7 @@ bool airDumbResearchRequests(bool *requestedResearch)
     Outputs     :
     Return      : Whether or not a new research ship has been requested at high priority
 ----------------------------------------------------------------------------*/
-bool airSmartResearchRequests(bool *requestedResearch)
+bool32 airSmartResearchRequests(bool32 *requestedResearch)
 {
     if (aiCurrentAIPlayer->TechnologyDeficit > 0)
     {
@@ -809,7 +809,7 @@ bool airSmartResearchRequests(bool *requestedResearch)
 void airResourceManager(void)
 {
     sdword cashGenerated;
-    bool requestedSomething = FALSE, requestedResearch = FALSE;
+    bool32 requestedSomething = FALSE, requestedResearch = FALSE;
 
     // Update continuously updated variables
 

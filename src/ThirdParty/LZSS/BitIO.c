@@ -6,6 +6,7 @@
 //	Created by Darren Stone 1998/10/05
 // =============================================================================
 
+#include <stdio.h>
 #include "BitIO.h"
 
 #include <assert.h>

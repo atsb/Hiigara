@@ -1,3 +1,5 @@
+#include "graphics.h"
+#include "ui_scale.h"
 /*=============================================================================
     Name    : Font.c
     Purpose : Functions for loading and drawing fonts.
@@ -22,7 +24,6 @@
 #include "main.h"
 #include "texreg.h"
 #include "Twiddle.h"
-#include "devstats.h"
 
 
 /*=============================================================================
@@ -44,8 +45,6 @@
 /*=============================================================================
     Data:
 =============================================================================*/
-
-extern udword gDevcaps;
 
 udword fontRedBrightFactor =    FONT_RedBrightFactor;
 udword fontGreenBrightFactor =  FONT_GreenBrightFactor;
@@ -97,7 +96,7 @@ void fontIndexToBitPlaneUpsideDown(ubyte *dest, ubyte *source, sdword width, sdw
     }
 }
 
-void fontCharacterCreate(sdword x, sdword y, sdword width, sdword height, ubyte *source, ubyte *dest, sdword sourceWidth, sdword sourceHeight, bool antialias)
+void fontCharacterCreate(sdword x, sdword y, sdword width, sdword height, ubyte *source, ubyte *dest, sdword sourceWidth, sdword sourceHeight, bool32 antialias)
 {
     sdword line;
 
@@ -187,7 +186,13 @@ color* glfontPackOntoPage(fontheader* header, glfontheader* glfont, glfontpage* 
 
     //allocate temporary memory
     data = (color*)memAlloc(sizeof(color) * page->width * page->height, "temp glfont page", NonVolatile);
-    memset(data, 0, sizeof(color) * page->width * page->height);
+    /* Transparent gutters must retain white RGB: bilinear interpolation
+       against black RGB (0,0,0,0) gives yellow menu glyphs dark outlines.
+       Alpha remains zero outside the glyphs. */
+    for (index = 0; index < page->width * page->height; index++)
+    {
+        data[index] = colRGBA(255, 255, 255, 0);
+    }
 
     //set indices to upperleft
     xIndex = 0;
@@ -349,18 +354,13 @@ glfontheader* glfontCreate(fontheader* header, fontheader* newHeader)
                     glfontWritePage(header, glfont->numPages, page, data);
                 }
 #endif
-                if (bitTest(gDevcaps, DEVSTAT_NEGXADJUST))
-                {
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                }
-                else
-                {
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-                }
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, catSDLMenuBilinearEnabled() ? GL_LINEAR : GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, catSDLMenuBilinearEnabled() ? GL_LINEAR : GL_NEAREST);
+
+                /* Glyph pages are atlases, never tiled across texture edges. */
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
                 memFree(data);
 
                 glfont->numPages++;
@@ -384,11 +384,8 @@ glfontheader* glfontCreate(fontheader* header, fontheader* newHeader)
             {
                 //success
 
-                //trim bottom of font page if not RIVA 128 (poor square only cap handling)
-                if (!bitTest(gDevcaps, DEVSTAT_NEGXADJUST))
-                {
-                    page->height = bitHighExponent2(usedHeight);
-                }
+                page->height = bitHighExponent2(usedHeight);
+
 #if FONT_VERBOSE_LEVEL >=1
                 dbgMessagef("%s: %d pages [w x h = %d x %d]",
                             __func__, glfont->numPages, page->width, page->height);
@@ -408,18 +405,12 @@ glfontheader* glfontCreate(fontheader* header, fontheader* newHeader)
                     glfontWritePage(header, glfont->numPages, page, data);
                 }
 #endif
-                if (bitTest(gDevcaps, DEVSTAT_NEGXADJUST))
-                {
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                }
-                else
-                {
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-                }
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, catSDLMenuBilinearEnabled() ? GL_LINEAR : GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, catSDLMenuBilinearEnabled() ? GL_LINEAR : GL_NEAREST);
+
+                /* Glyph pages are atlases, never tiled across texture edges. */
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
                 memFree(data);
 
                 goto PACK_DONE;
@@ -486,11 +477,12 @@ static GLuint lastGLHandle;
     Outputs     :
     Return      : TRUE or FALSE
 ----------------------------------------------------------------------------*/
-bool glfontDisplayCharacter(fontheader* font, char ch, sdword x, sdword y, color c)
+bool32 glfontDisplayCharacter(fontheader* font, char ch, sdword x, sdword y, color c)
 {
 #define VERT(S,T,X,Y) \
     glTexCoord2f((real32)(S), (real32)(T)); \
-    glVertex2f(primScreenToGLX(X), primScreenToGLY(Y));
+    glVertex2f(primScreenToGLX((real32)x + ((real32)(X) - x) * catUIScale()), \
++               primScreenToGLY((real32)y + ((real32)(Y) - y) * catUIScale()));
 
     glfontheader* glfont;
     sdword charIndex;
@@ -519,24 +511,6 @@ bool glfontDisplayCharacter(fontheader* font, char ch, sdword x, sdword y, color
     sEnd   = (real32)(character->u + fcharacter->width) * page->oneOverWidth;
     tBegin = (real32)character->v * page->oneOverHeight;
     tEnd   = (real32)(character->v + fcharacter->height) * page->oneOverHeight;
-
-    if (bitTest(gDevcaps, DEVSTAT_YADJUST))
-    {
-        yFrac = 0.1f * page->oneOverHeight;
-        tBegin += yFrac;
-        tEnd   -= yFrac;
-    }
-    if (bitTest(gDevcaps, DEVSTAT_XADJUST))
-    {
-        xFrac = 0.1f * page->oneOverWidth;
-        sBegin += xFrac;
-        sEnd   -= xFrac;
-    }
-    if (bitTest(gDevcaps, DEVSTAT_NEGXADJUST))
-    {
-        xFrac = 0.5f * page->oneOverWidth;
-        sEnd += xFrac;
-    }
 
     //only switch textures if new page differs from last
     if (lastGLHandle != page->glhandle)
@@ -578,15 +552,15 @@ bool glfontDisplayCharacter(fontheader* font, char ch, sdword x, sdword y, color
     Outputs     :
     Return      : TRUE or FALSE (success or failure)
 ----------------------------------------------------------------------------*/
-bool glfontDisplayString(fontheader* font, char* string, sdword x, sdword y, color c)
+bool32 glfontDisplayString(fontheader* font, char* string, sdword x, sdword y, color c)
 {
     char* charp;
     glfontheader* glfont;
     glfontcharacter* character;
     charheader* fcharacter;
     sdword sx, sy;
-    bool texOn, blendOn, alphatestOn;
-    bool rval;
+    bool32 texOn, blendOn, alphatestOn;
+    bool32 rval;
     sdword brights[3];
     color bright, colour;
 
@@ -613,16 +587,16 @@ bool glfontDisplayString(fontheader* font, char* string, sdword x, sdword y, col
     trClearCurrent();
     lastGLHandle = 0;
     texOn = rndTextureEnable(TRUE);
-    blendOn = (bool)glIsEnabled(GL_BLEND);
-    alphatestOn = (bool)glIsEnabled(GL_ALPHA_TEST);
+    blendOn = (bool32)glIsEnabled(GL_BLEND);
+    alphatestOn = (bool32)glIsEnabled(GL_ALPHA_TEST);
     if (!blendOn) glEnable(GL_BLEND);
     if (alphatestOn) glDisable(GL_ALPHA_TEST);
     rndAdditiveBlends(FALSE);
-    rndPerspectiveCorrection(FALSE);
     glShadeModel(GL_FLAT);
     rndTextureEnvironment(RTE_Modulate);
 
     //initial screen location
+    sdword unscaledAdvance = 0;
     sx = x;
     sy = y;
 
@@ -634,7 +608,8 @@ bool glfontDisplayString(fontheader* font, char* string, sdword x, sdword y, col
         if (character->page == NULL)
         {
             //this character doesn't exist
-            sx += fontCurrentFont->spacing;
+            unscaledAdvance += fontCurrentFont->spacing;
+            sx = x + catUIScaleLength(unscaledAdvance);
             continue;
         }
         //test for highlight escape sequence
@@ -667,7 +642,8 @@ bool glfontDisplayString(fontheader* font, char* string, sdword x, sdword y, col
         //display the character
         (void)glfontDisplayCharacter(font, *charp, sx, sy, colour);
         //advance screen location
-        sx += fcharacter->width + fontCurrentFont->spacing;
+        unscaledAdvance += fcharacter->width + fontCurrentFont->spacing;
+        sx = x + catUIScaleLength(unscaledAdvance);
     }
 
     //reset state
@@ -677,6 +653,91 @@ bool glfontDisplayString(fontheader* font, char* string, sdword x, sdword y, col
 
     return rval;
 }
+
+
+#ifdef HW_PTR_64
+sdword fontLoadAndConvertTo64Bit(char *fileName, void** loadAddress)
+{
+    int i;
+    int j;
+    int offset;
+
+    fontfileheader_disk *oldfontfileheader = NULL;
+    fontfileheader *newfontfileheader = NULL;
+
+    fontheader_disk *oldfontheader = NULL;
+    fontheader *newfontheader = NULL;
+
+    charheader_disk *oldcharheader = NULL;
+    charheader *newcharheader = NULL;
+
+    int fontfileheaderdiff;
+    int fontheaderdiff;
+    int charheaderdiff;
+
+    sdword no_of_chars = 0;
+
+    ubyte *oldrootptr = NULL;
+    ubyte *newrootptr = NULL;
+
+    ubyte *oldptr = NULL;
+    ubyte *newptr = NULL;
+
+    int oldlength;
+    int newlength;
+
+    fontfileheaderdiff = sizeof(fontfileheader) - sizeof(fontfileheader_disk);
+    fontheaderdiff = sizeof(fontheader) - sizeof(fontheader_disk);
+    charheaderdiff = sizeof(charheader) - sizeof(charheader_disk);
+
+    offset = fontheaderdiff + 256 * charheaderdiff;
+
+    oldlength = fileLoadAlloc(fileName, (void **)&oldrootptr, NonVolatile);
+
+    oldfontfileheader = oldptr = oldrootptr;
+
+    newfontfileheader = newptr = newrootptr = memAlloc(2 * oldlength, "font 64bit conversion", 0);
+    memset(newrootptr, 0,2*oldlength);
+
+    strncpy(newfontfileheader->identification, oldfontfileheader->identification, 8);
+    newfontfileheader->version = oldfontfileheader->version;
+    newfontfileheader->flags = oldfontfileheader->flags;
+
+    oldfontheader = &oldfontfileheader->header;
+    newfontheader = &newfontfileheader->header;
+
+    no_of_chars = newfontheader->nCharacters = oldfontheader->nCharacters;
+    newfontheader->spacing = oldfontheader->spacing;
+    newfontheader->fullHeight = oldfontheader->fullHeight;
+    newfontheader->baseLine = oldfontheader->baseLine;
+    if (oldfontheader->name != 0){
+      newfontheader->name = (char *)((Uint64)oldfontheader->name +  fontfileheaderdiff);
+    }
+    newfontheader->imageWidth = oldfontheader->imageWidth;
+    newfontheader->imageHeight = oldfontheader->imageHeight;
+    newfontheader->nColors = oldfontheader->nColors;
+    newfontheader->palette = (color *)((Uint64)oldfontheader->palette +  fontfileheaderdiff);
+    newfontheader->image = (ubyte *)((Uint64)oldfontheader->image +  fontfileheaderdiff);
+    newfontheader->glFont = (void *)((Uint64)oldfontheader->glFont +  fontfileheaderdiff);
+    memcpy(newfontheader->reserved, newfontheader->reserved, 12);
+    for (j=0; j<256; j++)
+    {
+      if (oldfontheader->character_disk[j] != 0){
+        newfontheader->character[j] = (charheader *)((Uint64)oldfontheader->character_disk[j] +  fontfileheaderdiff);
+      }
+    }
+
+    memcpy(newrootptr + sizeof(fontfileheader), oldrootptr + sizeof(fontfileheader_disk), oldlength - sizeof(fontfileheader_disk));
+
+    newlength = oldlength + fontfileheaderdiff;
+
+    memFree(oldrootptr);
+
+    *loadAddress = newrootptr;
+    return newlength;
+}
+#endif
+
 
 /*-----------------------------------------------------------------------------
     Name        : fontLoad
@@ -695,14 +756,12 @@ fontheader *fontLoad(char *fileName)
     charfileheader *pFileCharacter;
     sdword sizeTotal, size, sizeUsed;
     ubyte *bitmapBase;
-    bool antialias;
+    bool32 antialias;
 
     antialias = TRUE;
 
-#ifdef _X86_64
-    char newFileName[80];
-    sprintf(newFileName, "%s.64",fileName);
-    length = fileLoadAlloc(newFileName, (void **)(&fileHeader), NonVolatile);
+#ifdef HW_PTR_64
+    length = fontLoadAndConvertTo64Bit(fileName, (void **)(&fileHeader));
 #else
     length = fileLoadAlloc(fileName, (void **)(&fileHeader), NonVolatile);
 #endif
@@ -1059,7 +1118,7 @@ sdword fontPrintN(sdword x, sdword y, color c, char *string, sdword maxCharacter
         }
         saveType = fontCurrentShadowType;
         fontCurrentShadowType = FS_NONE;
-        fontPrintN(x + xOffset, y + yOffset, fontCurrentShadowColor, string, SDWORD_Max);
+        fontPrintN(x + catUIScaleLength(xOffset), y + catUIScaleLength(yOffset), fontCurrentShadowColor, string, SDWORD_Max);
         fontCurrentShadowType = saveType;
     }
 
@@ -1079,11 +1138,11 @@ sdword fontPrintN(sdword x, sdword y, color c, char *string, sdword maxCharacter
         return(ERROR);
     }
 */
-    if (y <= -fontCurrentFont->fullHeight)
+    if (y <= -catUIScaleLength(fontCurrentFont->fullHeight))
     {
         return(ERROR);
     }
-    if (MAIN_WindowHeight - y <= fontCurrentFont->fullHeight)
+    if (MAIN_WindowHeight - y <= catUIScaleLength(fontCurrentFont->fullHeight))
     {                                                       //if partly off bottom
         if (y >= MAIN_WindowHeight)
         {                                                   //if fully off bottom
@@ -1153,7 +1212,7 @@ sdword fontPrintN(sdword x, sdword y, color c, char *string, sdword maxCharacter
         character = fontCurrentFont->character[(ubyte)ch]; //get character header
         if (character == NULL)
         {                                                   //if character not supported
-            x += fontCurrentFont->spacing;                  //put a space instead of a character
+            x += catUIScaleLength(fontCurrentFont->spacing);                  //put a space instead of a character
             string++;                                       //and character pointer
             maxCharacters--;
             continue;
@@ -1162,18 +1221,23 @@ sdword fontPrintN(sdword x, sdword y, color c, char *string, sdword maxCharacter
         {                                                   //if off left
             goto noDraw;
         }
-        if (x > MAIN_WindowWidth - character->width)
+        if (x > MAIN_WindowWidth - catUIScaleLength(character->width))
         {                                                   //if off right
             goto noDraw;
         }
 
-        //glRasterPos2f(primScreenToGLX(x + character->offsetX),
-        //              primScreenToGLY(y + fontCurrentFont->fullHeight + character->offsetY - clip));
+        glRasterPos2f(primScreenToGLX(x + catUIScaleLength(character->offsetX)),
+                      primScreenToGLY(y + catUIScaleLength(fontCurrentFont->fullHeight + character->offsetY - clip)));
 
-        //glDrawPixels(character->width, character->height - clip, GL_RGB8, GL_UNSIGNED_BYTE, character->bitmap);
+        GLfloat previousZoomX, previousZoomY;
+        glGetFloatv(GL_ZOOM_X, &previousZoomX);
+        glGetFloatv(GL_ZOOM_Y, &previousZoomY);
+        glPixelZoom(catUIScale(), catUIScale());
+        glDrawPixels(character->width, character->height - clip, GL_RGB8, GL_UNSIGNED_BYTE, character->bitmap);
+        glPixelZoom(previousZoomX, previousZoomY);
 
 noDraw:
-        x += character->width + fontCurrentFont->spacing;   //update screen location
+        x += catUIScaleLength(character->width + fontCurrentFont->spacing);   //update screen location
         string++;                                           //and character pointer
         maxCharacters--;
     }
@@ -1247,7 +1311,7 @@ sdword fontWidthN(char *string, sdword maxCharacters)
         string++;                                           //and character pointer
         maxCharacters--;
     }
-    return(width);
+    return(catUIScaleLength(width));
 }
 
 /*-----------------------------------------------------------------------------
@@ -1290,9 +1354,9 @@ sdword fontWidthf(char *format, ...)
 ----------------------------------------------------------------------------*/
 sdword fontHeight(char *string)
 {
-    return(fontCurrentFont->fullHeight);
+    return(catUIScaleLength(fontCurrentFont->fullHeight));
 }
 sdword fontHeightf(char *format, ...)
 {
-    return(fontCurrentFont->fullHeight);
+    return(catUIScaleLength(fontCurrentFont->fullHeight));
 }

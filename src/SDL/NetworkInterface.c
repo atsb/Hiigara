@@ -1,612 +1,612 @@
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_thread.h>
+#ifdef HW_ENABLE_NETWORK
+#include <SDL3_net/SDL_net.h>
+#endif
 #include "NetworkInterface.h"
 
 #ifdef HW_ENABLE_NETWORK
 
+struct HWNetSocket
+{
+	NET_StreamSocket *stream;
+};
 
 SDL_Thread *listenBroadcast, *listenTCP;
-static UDPsocket broadcastSendSock, broadcastRecvSock;
-static Client* TCPClientsConnected;
-static TCPsocket clientSock;
+static NET_DatagramSocket *broadcastSendSock;
+static NET_DatagramSocket *broadcastRecvSock;
+static NET_Address *broadcastAddress;
+static NET_Server *tcpServer;
+static HWNetSocket *clientSock;
+static Client *TCPClientsConnected;
 static int endNetwork, clientActive, numTCPClientConnected;
-static SDL_sem *semList;
 
-void initNetwork()
+static Uint32 parseIPv4Address(const char *address)
 {
-	Uint32 sdl_flags;
-	IPaddress broadcastIp;
-	broadcastIp.host = INADDR_BROADCAST;
-	broadcastIp.port = UDPPORT;
+	unsigned int a, b, c, d;
+	unsigned int be;
+
+	if (!address || sscanf(address, "%u.%u.%u.%u", &a, &b, &c, &d) != 4 ||
+		a > 255 || b > 255 || c > 255 || d > 255)
+		return 0;
+
+	be = (a << 24) | (b << 16) | (c << 8) | d;
+	return SDL_Swap32BE((Uint32)be);
+}
+
+static NET_Address *resolveAddress(const char *host)
+{
+	NET_Address *address = NET_ResolveHostname(host);
+	if (!address)
+		return NULL;
+	if (NET_WaitUntilResolved(address, -1) != NET_SUCCESS)
+	{
+		NET_UnrefAddress(address);
+		return NULL;
+	}
+	return address;
+}
+
+static Uint32 addressToIPv4(NET_Address *address)
+{
+	return parseIPv4Address(NET_GetAddressString(address));
+}
+
+static HWNetSocket *wrapStreamSocket(NET_StreamSocket *stream)
+{
+	HWNetSocket *sock;
+	if (!stream)
+		return NULL;
+	sock = (HWNetSocket *)calloc(1, sizeof(*sock));
+	if (!sock)
+	{
+		NET_DestroyStreamSocket(stream);
+		return NULL;
+	}
+	sock->stream = stream;
+	return sock;
+}
+
+static void destroyStreamSocket(HWNetSocket *sock)
+{
+	if (!sock)
+		return;
+	if (sock->stream)
+		NET_DestroyStreamSocket(sock->stream);
+	free(sock);
+}
+
+void initNetwork(void)
+{
+	SDL_PropertiesID props;
+
 	endNetwork = 1;
 	clientActive = 0;
 	numTCPClientConnected = 0;
+	TCPClientsConnected = NULL;
+	clientSock = NULL;
 
-	semList = SDL_CreateSemaphore(1);
-
-	/* Make sure SDL is initialized. */
-	sdl_flags = SDL_WasInit(SDL_INIT_EVERYTHING);
-	if (!sdl_flags)
-	{
-		if(SDL_Init(0) == -1)
-		{
-			exit(0);
-		}
-	}
-
-	if(SDLNet_Init() == -1)
-	{
+	if (!NET_Init())
 		exit(1);
-	}
 
-	// Initialisation of Broadcast Sockets
+	/* SDL3_net sockets are non-blocking. Keep one send socket and one receive socket. */
+	props = SDL_CreateProperties();
+	SDL_SetBooleanProperty(props, NET_PROP_DATAGRAM_SOCKET_ALLOW_BROADCAST_BOOLEAN, true);
+	broadcastSendSock = NET_CreateDatagramSocket(NULL, 0, props);
+	SDL_DestroyProperties(props);
+	broadcastRecvSock = NET_CreateDatagramSocket(NULL, UDPPORT, 0);
+	broadcastAddress = resolveAddress("255.255.255.255");
 
-	// Open Udp Port to send Broadcast Packet
-	if(!(broadcastRecvSock = SDLNet_UDP_Open(UDPPORT)))
-	{
+	if (!broadcastSendSock || !broadcastRecvSock || !broadcastAddress)
 		exit(3);
-	}
 
-	// open udp client socket
-	if(!(broadcastSendSock=SDLNet_UDP_Open(0)))
-	{
+	listenBroadcast = SDL_CreateThread(broadcastStartThread, "broadcast", NULL);
+	if (!listenBroadcast)
+		exit(4);
+
+	tcpServer = NET_CreateServer(NULL, TCPPORT);
+	if (!tcpServer)
 		exit(5);
-	}
 
-	// Create Thread to listen to Broadcast Packet on UDP
-	listenBroadcast = SDL_CreateThread(broadcastStartThread,broadcastSendSock);
-	if(!listenBroadcast)
-	{
+	listenTCP = SDL_CreateThread(TCPServerStartThread, "tcpserver", NULL);
+	if (!listenTCP)
 		exit(4);
-	}
-
-        if(SDLNet_ResolveHost(&broadcastIp,"255.255.255.255",UDPPORT)==-1)
-	{
-		printf("can't resolv IP given\n");
-		exit(2);
-	}
-
-	// bind server address to channel 0
-	if(SDLNet_UDP_Bind(broadcastSendSock, 0, &broadcastIp)==-1)
-	{
-	 	exit(6);
-	}
-
-
-	// Initialisation of TCP Server Thread
-
-	listenTCP = SDL_CreateThread(TCPServerStartThread,NULL);
-	if(!listenBroadcast)
-	{
-		exit(4);
-	}
-
 }
 
-void sendBroadcastPacket(const void* packet, int len)
+void sendBroadcastPacket(const void *packet, int len)
 {
-	UDPpacket *out = SDLNet_AllocPacket(2048);
-	memcpy(out->data,packet,len);
-	out->len=len;
-	if(!SDLNet_UDP_Send(broadcastSendSock, 0, out))
+	if (!broadcastSendSock || !broadcastAddress || len <= 0)
+		return;
+
+	if (!NET_SendDatagram(broadcastSendSock, broadcastAddress, UDPPORT, packet, len))
 	{
-		exit(10);
+		fprintf(stderr, "NET_SendDatagram failed: %s\n", SDL_GetError());
 	}
-	SDLNet_FreePacket(out);
 }
 
-void shutdownNetwork()
+void shutdownNetwork(void)
 {
+	int i;
+
 	endNetwork = 0;
-	SDLNet_UDP_Close(broadcastSendSock);
-	broadcastSendSock = NULL;
-	SDL_WaitThread(listenBroadcast,NULL);
-	SDL_WaitThread(listenTCP,NULL);
-	SDLNet_Quit();
+
+	if (listenBroadcast)
+	{
+		SDL_WaitThread(listenBroadcast, NULL);
+		listenBroadcast = NULL;
+	}
+	if (listenTCP)
+	{
+		SDL_WaitThread(listenTCP, NULL);
+		listenTCP = NULL;
+	}
+
+	for (i = numTCPClientConnected - 1; i >= 0; --i)
+		removeSockFromList(i);
+
+	if (clientSock)
+	{
+		destroyStreamSocket(clientSock);
+		clientSock = NULL;
+	}
+
+	if (tcpServer)
+	{
+		NET_DestroyServer(tcpServer);
+		tcpServer = NULL;
+	}
+	if (broadcastSendSock)
+	{
+		NET_DestroyDatagramSocket(broadcastSendSock);
+		broadcastSendSock = NULL;
+	}
+	if (broadcastRecvSock)
+	{
+		NET_DestroyDatagramSocket(broadcastRecvSock);
+		broadcastRecvSock = NULL;
+	}
+	if (broadcastAddress)
+	{
+		NET_UnrefAddress(broadcastAddress);
+		broadcastAddress = NULL;
+	}
+	NET_Quit();
 }
 
 int broadcastStartThread(void *data)
 {
-	Uint32 ipaddr;
-	UDPpacket *packet = SDLNet_AllocPacket(2048);
-	IPaddress newIp;
-	int number;
+	NET_Datagram *packet = NULL;
 	IpList listIps = NULL;
+	(void)data;
 
-//	unsigned int begin = SDL_GetTicks();
-	while(endNetwork)
+	while (endNetwork)
 	{
-		if(SDLNet_UDP_Recv(broadcastRecvSock,packet)>0)
+		packet = NULL;
+		if (NET_ReceiveDatagram(broadcastRecvSock, &packet) && packet)
 		{
-//			printf("Packet received, length: %d id: %s port: %d\n", packet->len, packet->data,packet->address.port);
-			ipaddr=SDL_SwapBE32(packet->address.host);
-//			printf("IP Address : %d.%d.%d.%d\n",
-//						ipaddr>>24,
-//						(ipaddr>>16)&0xff,
-//						(ipaddr>>8)&0xff,
-//						ipaddr&0xff);
+			Uint32 ipaddr = addressToIPv4(packet->addr);
+			if (checkList(ipaddr, listIps) == -1 && ipaddr != 0)
+				listIps = addList(ipaddr, listIps);
 
-			SDLNet_ResolveHost(&newIp,"255.255.255.255",UDPPORT);
-			newIp.host=packet->address.host;
-			if(checkList(newIp, listIps) == -1)
-			{
-				printf("newIp : %d\n",newIp.host);
-				listIps = addList(newIp, listIps);
-				if((number=SDLNet_UDP_Bind(data,0,&newIp))==-1)
-				{
-					printf("error binding\n");
-				}
-				else
-					printf("binding last ip received, channel %d\n",number);
-			}
-//			printf("packet recu taille : %d\n",packet->len);
-			titanReceivedLanBroadcastCB(packet->data, packet->len);
+			titanReceivedLanBroadcastCB(packet->buf, packet->buflen);
+			NET_DestroyDatagram(packet);
 		}
 		else
-			SDL_Delay(100);
+		{
+			SDL_Delay(10);
+		}
 	}
-	
-	SDLNet_UDP_Close(broadcastRecvSock);
-	broadcastRecvSock = NULL;
-	
+
+	while (listIps)
+	{
+		IpList next = listIps->nextIP;
+		free(listIps);
+		listIps = next;
+	}
 	return 0;
 }
 
-int checkList(IPaddress Ip, IpList list)
+int checkList(Uint32 ip, IpList list)
 {
-	IpList tmp = list;
-	while(tmp != NULL)
+	while (list)
 	{
-		if(tmp->IP.host == Ip.host)
+		if (list->IP == ip)
 			return 0;
-		else
-			tmp = tmp->nextIP;
+		list = list->nextIP;
 	}
-//	printf("not found in the list\n");
-
 	return -1;
 }
 
-IpList addList(IPaddress newIp, IpList list)
+IpList addList(Uint32 ip, IpList list)
 {
-	IpElem *new = (IpElem *)malloc(sizeof(IpElem));
-	new->IP = newIp;
-	new->nextIP = list;
-	list = new;
-	return list;
+	IpElem *node = (IpElem *)malloc(sizeof(*node));
+	if (!node)
+		return list;
+	node->IP = ip;
+	node->nextIP = list;
+	return node;
 }
 
-
-// TODO : Sometimes bad packet is received, which will make the connection hang
-
-Uint32 getMyAddress()
+Uint32 getMyAddress(void)
 {
-        UDPsocket recvSock;
-        UDPpacket *packet = SDLNet_AllocPacket(512);
-	Uint32 ipAdd;
+	NET_DatagramSocket *recvSock;
+	NET_Datagram *packet = NULL;
+	SDL_Thread *pingRecv;
+	Uint32 ipAdd = 0;
 
-        printf("thread created\n");
+	recvSock = NET_CreateDatagramSocket(NULL, 45268, 0);
+	if (!recvSock)
+		return 0;
 
-        if(!(recvSock=SDLNet_UDP_Open(45268)))
-        {
-                printf("socket not open\n");
-                exit(5);
-        }
+	pingRecv = SDL_CreateThread(pingSendThread, "ping", NULL);
+	if (!pingRecv)
+	{
+		NET_DestroyDatagramSocket(recvSock);
+		return 0;
+	}
 
-        SDL_Thread *pingRecv = SDL_CreateThread(pingSendThread,NULL);
+	while (endNetwork)
+	{
+		packet = NULL;
+		if (NET_ReceiveDatagram(recvSock, &packet) && packet)
+		{
+			ipAdd = addressToIPv4(packet->addr);
+			NET_DestroyDatagram(packet);
+			break;
+		}
+		SDL_Delay(10);
+	}
 
-        while(SDLNet_UDP_Recv(recvSock,packet)<=0);
-
-
-        printf("Packet received, length: %d id: %s port: %d\n", packet->len, packet->data,packet->address.port);
-        Uint32 ipaddr=SDL_SwapBE32(packet->address.host);
-        printf("IP Address : %d.%d.%d.%d\n",
-                                        ipaddr>>24,
-                                        (ipaddr>>16)&0xff,
-                                        (ipaddr>>8)&0xff,
-                                        ipaddr&0xff);
-	printf("IP Address : %d\n",packet->address.host);
-	ipAdd = packet->address.host;
-        SDLNet_FreePacket(packet);
-
-        SDL_WaitThread(pingRecv,NULL);
-        SDLNet_UDP_Close(recvSock);
-	printf("ipAdd : %d\n",ipAdd);
+	SDL_WaitThread(pingRecv, NULL);
+	NET_DestroyDatagramSocket(recvSock);
 	return ipAdd;
 }
 
 int pingSendThread(void *data)
 {
-        UDPsocket sendSock;
-        IPaddress pingIp;
-        pingIp.port = 45268;
+	NET_DatagramSocket *sendSock;
+	NET_Address *pingAddress;
+	SDL_PropertiesID props;
+	static const char message[] = "ping";
+	(void)data;
 
+	props = SDL_CreateProperties();
+	SDL_SetBooleanProperty(props, NET_PROP_DATAGRAM_SOCKET_ALLOW_BROADCAST_BOOLEAN, true);
+	sendSock = NET_CreateDatagramSocket(NULL, 0, props);
+	SDL_DestroyProperties(props);
+	if (!sendSock)
+		return 1;
 
-        if(SDLNet_ResolveHost(&pingIp,NULL,45268)==-1)
-        {
-                exit(2);
-        }
-        pingIp.host = INADDR_BROADCAST;
+	pingAddress = resolveAddress("255.255.255.255");
+	if (pingAddress)
+	{
+		SDL_Delay(100);
+		NET_SendDatagram(sendSock, pingAddress, 45268, message, (int)sizeof(message));
+		NET_UnrefAddress(pingAddress);
+	}
 
-        UDPpacket *out = SDLNet_AllocPacket(512);
-
-        if(!(sendSock=SDLNet_UDP_Open(0)))
-        {
-                printf("socket not open\n");
-                exit(5);
-        }
-
-        if(!SDLNet_UDP_Bind(sendSock,1,&pingIp ))
-        {
-                exit(10);
-        }
-
-
-        SDL_Delay(100);
-
-        out->len = 10;
-        char* message = "ping";
-        memcpy(out->data,message,strlen(message)+1);
-
-        if(!SDLNet_UDP_Send(sendSock,1,out))
-        {
-                printf("no destination send\n");
-        }
-        SDLNet_FreePacket(out);
-        SDLNet_UDP_Close(sendSock);
-        return 0;
+	NET_DestroyDatagramSocket(sendSock);
+	return 0;
 }
-
-
 
 Uint32 connectToServer(Uint32 serverIP)
 {
-	IPaddress ipToConnect;
-	Uint32 ipViewed;
-	int numrdy, result;
-	
-	if(SDLNet_ResolveHost(&ipToConnect,NULL,TCPPORT)==-1)
+	char host[32];
+	unsigned int a, b, c, d;
+	NET_Address *serverAddress;
+	NET_StreamSocket *stream;
+	NET_Status status;
+	HWNetSocket *sock;
+	Uint32 ipViewed = 0;
+	int result;
+
+	/* serverIP is the old SDL_net network-order token; convert its bytes to dotted IPv4. */
 	{
-		exit(2);
+		Uint32 be = SDL_Swap32BE(serverIP);
+		a = (unsigned int)((be >> 24) & 0xff);
+		b = (unsigned int)((be >> 16) & 0xff);
+		c = (unsigned int)((be >> 8) & 0xff);
+		d = (unsigned int)(be & 0xff);
+	}
+	snprintf(host, sizeof(host), "%u.%u.%u.%u", a, b, c, d);
+
+	serverAddress = resolveAddress(host);
+	if (!serverAddress)
+		return 0;
+
+	stream = NET_CreateClient(serverAddress, TCPPORT);
+	NET_UnrefAddress(serverAddress);
+	if (!stream)
+		return 0;
+
+	status = NET_WaitUntilConnected(stream, -1);
+	if (status != NET_SUCCESS)
+	{
+		NET_DestroyStreamSocket(stream);
+		return 0;
 	}
 
-	printf("addresse recu en paramètre %d\n",serverIP);
-	ipToConnect.host = serverIP;
+	sock = wrapStreamSocket(stream);
+	if (!sock)
+		return 0;
+	clientSock = sock;
 
-	if(!(clientSock = SDLNet_TCP_Open(&ipToConnect)))
+	/* The server immediately sends the client's Homeworld IPv4 token back to it. */
 	{
-		printf("can't create TCP socket to connect to server\n");
-		exit(3);
-	}
+		Uint8 handshake[sizeof(ipViewed)];
+		int received = 0;
 
-	SDLNet_SocketSet set;
-	set = SDLNet_AllocSocketSet(1);
-	SDLNet_TCP_AddSocket(set, clientSock);
-	numrdy=SDLNet_CheckSockets(set, (Uint32)-1);
-
-	if(SDLNet_SocketReady(clientSock))
-	{
-		result=SDLNet_TCP_Recv(clientSock,&ipViewed,sizeof(Uint32));
-		if(result<sizeof(Uint32))
+		while (received < (int)sizeof(handshake))
 		{
-			printf("SDLNet_TCP_Recv: %s\n", SDLNet_GetError());
-			return NULL;
+			result = NET_ReadFromStreamSocket(clientSock->stream, handshake + received,
+				(int)sizeof(handshake) - received);
+			if (result < 0 || NET_GetConnectionStatus(clientSock->stream) == NET_FAILURE)
+			{
+				destroyStreamSocket(clientSock);
+				clientSock = NULL;
+				return 0;
+			}
+			if (result > 0)
+				received += result;
+			else
+				SDL_Delay(1);
 		}
+
+		memcpy(&ipViewed, handshake, sizeof(ipViewed));
 	}
-	else
-		printf("Error during connection");
 
-
-	// Switching to Client Mode.
 	clientActive = 1;
-	
-	
-	printf("Manage to connect");
-	
-	//addSockToList(sock);
-	return ipViewed;	
+	return ipViewed;
 }
-
 
 int TCPServerStartThread(void *data)
 {
-	TCPsocket serverTCPSock, sock;
-	SDLNet_SocketSet setSock, clientSet;
-	IPaddress ip;
-	IPaddress* fromIp;
-	int clientInSet, i;
-	clientInSet = 0;
-	unsigned short lenPacket;
-	unsigned char typMsg;
-	Uint8* packet = NULL;
+	(void)data;
 
-
-	// Resolve the argument into an IPaddress type
-	if(SDLNet_ResolveHost(&ip,NULL,TCPPORT)==-1)
+	while (endNetwork)
 	{
-		exit(2);
-	}
+		NET_StreamSocket *stream = NULL;
+		Client *client;
+		int i = 0;
 
-	if(!(serverTCPSock = SDLNet_TCP_Open(&ip)))
-	{
-		printf("can't create Server TCP socket \n");
-		exit(3);
-	}	
-
-
-	clientSet = SDLNet_AllocSocketSet(1);
-	if(!clientSet)
-		exit(1);
-
-	setSock = SDLNet_AllocSocketSet(100);
-	if(!setSock)
-		exit(1);
-
-	SDLNet_TCP_AddSocket(setSock, serverTCPSock);
-
-						printf("size of packet received %d\n",lenPacket);
-						printf("message type %d\n",typMsg);
-		
-
-	while(endNetwork)
-	{
-		int numready;
-	
-		if(clientActive == 0)
+		/* Drain all pending TCP accepts. */
+		if (!clientActive && tcpServer)
 		{
-			numready=SDLNet_CheckSockets(setSock, (Uint32)500);
-
-			if(numready==-1)
+			while (NET_AcceptClient(tcpServer, &stream) && stream)
 			{
-				printf("SDLNet_CheckSockets: %s\n",SDLNet_GetError());
-				break;
+				client = addSockToList(wrapStreamSocket(stream));
+				if (!client)
+					continue;
+				if (!writeAll(client->sock, &client->IP, (int)sizeof(client->IP)))
+					printf("NET_WriteToStreamSocket failed: %s\n", SDL_GetError());
 			}
+		}
 
-			if(!numready)
+		for (i = 0; i < numTCPClientConnected; )
+		{
+			int packetResult = getAndHandlePacket(TCPClientsConnected[i].sock, TCPClientsConnected[i].IP);
+			if (packetResult < 0)
+			{
+				removeSockFromList(i);
 				continue;
-			if(SDLNet_SocketReady(serverTCPSock))
-			{
-				numready--;
-				//printf("Connection...\n");
-				sock=SDLNet_TCP_Accept(serverTCPSock);
-				if(sock)
-				{
-					printf("New connection\n");
-					SDLNet_TCP_AddSocket(setSock, sock);
-					addSockToList(sock);
-					fromIp = SDLNet_TCP_GetPeerAddress(sock);
-					int res;
-					res = SDLNet_TCP_Send(sock,&(fromIp->host),sizeof(Uint32));
-					if(res<sizeof(Uint32)) {
-						printf("SDLNet_TCP_Send: %s\n", SDLNet_GetError());
-						printf("Error sending back Ip");
-					}
-					
-				}
-				else
-					printf("No new connection\n");
 			}
-			for(i=0; numready && i<numTCPClientConnected; i++)
-			{
-				if(SDLNet_SocketReady(TCPClientsConnected[i].sock))
-				{
-//					printf("New packet incoming from client %d\n",i);
-
-					if(getPacket(TCPClientsConnected[i].sock, &typMsg, &packet, &lenPacket))
-					{
-						numready--;
-//						printf("size of packet received %d\n",lenPacket);
-//						printf("message type %d\n",typMsg);
-						fromIp = SDLNet_TCP_GetPeerAddress(TCPClientsConnected[i].sock);
-						HandleTCPMessage(fromIp->host, typMsg, packet, lenPacket);
-					}
-					else
-						removeSockFromList(i);
-				}
-			}
-
+			++i;
 		}
-		else
+
+		if (clientActive && clientSock)
 		{
-//			printf("Client server\n");
-			if(clientInSet == 0)
+			int packetResult = getAndHandlePacket(clientSock, 0);
+			if (packetResult < 0)
 			{
-				printf("Adding socket to set\n");
-				SDLNet_TCP_AddSocket(clientSet, clientSock);
-				clientInSet = 1;
+				destroyStreamSocket(clientSock);
+				clientSock = NULL;
+				clientActive = 0;
 			}
-
-			numready=SDLNet_CheckSockets(clientSet, (Uint32)500);
-			
-			// Code as a client
-			if(SDLNet_SocketReady(clientSock))
-			{
-				numready--;
-//				printf("New packet incoming from server\n");
-
-				if(getPacket(clientSock, &typMsg, &packet, &lenPacket))
-				{
-//					printf("size of packet received %d\n",lenPacket);
-//					printf("message type %d\n",typMsg);
-					fromIp = SDLNet_TCP_GetPeerAddress(clientSock);
-					HandleTCPMessage(fromIp->host, typMsg, packet, lenPacket);
-				}
-				else
-				{
-					SDLNet_TCP_Close(clientSock);
-					clientInSet = 0;
-					clientActive = 0;
-				}
-
-			}
-
 		}
 
+		SDL_Delay(1);
 	}
-
-	for(i=0; i<numTCPClientConnected; i++)
-	{
-		removeSockFromList(i);
-	}
-
-	SDLNet_TCP_Close(clientSock);
-	SDLNet_TCP_Close(serverTCPSock);
 
 	return 0;
 }
 
-
-Client * addSockToList(TCPsocket sock)
+Client *addSockToList(HWNetSocket *sock)
 {
-	IPaddress *remoteIp;
-	remoteIp = SDLNet_TCP_GetPeerAddress(sock);
+	NET_Address *remoteIp;
+	Client *client;
+	Uint8 *rxBuffer;
 
-	if(remoteIp != NULL)	
-	{
-		SDL_SemWait(semList);
-		TCPClientsConnected = (Client*) realloc (TCPClientsConnected, (numTCPClientConnected+1)*sizeof(Client));
-		TCPClientsConnected[numTCPClientConnected].sock = sock;
-		TCPClientsConnected[numTCPClientConnected].IP = *remoteIp;
-		numTCPClientConnected++;
-		SDL_SemPost(semList);
-		return (&TCPClientsConnected[numTCPClientConnected-1]);
-	}
-	else
+	if (!sock || !sock->stream)
 		return NULL;
+
+	rxBuffer = (Uint8 *)malloc(65538);
+	if (!rxBuffer)
+	{
+		destroyStreamSocket(sock);
+		return NULL;
+	}
+
+	remoteIp = NET_GetStreamSocketAddress(sock->stream);
+	client = (Client *)realloc(TCPClientsConnected, (size_t)(numTCPClientConnected + 1) * sizeof(*client));
+	if (!client)
+	{
+		free(rxBuffer);
+		destroyStreamSocket(sock);
+		return NULL;
+	}
+
+	TCPClientsConnected = client;
+	client = &TCPClientsConnected[numTCPClientConnected];
+	client->sock = sock;
+	client->IP = remoteIp ? addressToIPv4(remoteIp) : 0;
+	client->rxCapacity = 65538;
+	client->rxLength = 0;
+	client->rxBuffer = rxBuffer;
+
+	++numTCPClientConnected;
+	return client;
 }
 
 void removeSockFromList(int num)
 {
-	SDL_SemWait(semList);
-	SDLNet_TCP_Close(TCPClientsConnected[num].sock);
-	numTCPClientConnected--;
+	Client *client;
 
-	if(num < numTCPClientConnected)
-		memmove(&TCPClientsConnected[num], &TCPClientsConnected[num+1], (numTCPClientConnected-num)*sizeof(Client));
-	TCPClientsConnected = (Client*) realloc (TCPClientsConnected, numTCPClientConnected*sizeof(Client));
-	SDL_SemPost(semList);
+	if (num < 0 || num >= numTCPClientConnected)
+		return;
 
-}
+	client = &TCPClientsConnected[num];
+	destroyStreamSocket(client->sock);
+	free(client->rxBuffer);
+	--numTCPClientConnected;
 
-TCPsocket findSockInList(Uint32 addressSock)
-{
-	TCPsocket sock;
-	
-	int i;
-	for (i=0; i < numTCPClientConnected; i++)
-		if (addressSock == TCPClientsConnected[i].IP.host)
-			return TCPClientsConnected[i].sock;
-	return NULL;
-}
+	if (num < numTCPClientConnected)
+		memmove(&TCPClientsConnected[num], &TCPClientsConnected[num + 1],
+			(size_t)(numTCPClientConnected - num) * sizeof(*TCPClientsConnected));
 
-
-// Implementation of putPacket and getPacket which are Homeworld specific
-// In homeworld with each message, a message type is send
-// We first send the message type, then the message len, and finally the message data
-
-
-void putPacket(Uint32 address, unsigned char msgType, const void* data, unsigned short dataLen)
-{
-	int result;
-	TCPsocket sock;
-
-	if(clientActive == 0)
+	if (numTCPClientConnected == 0)
 	{
-//		printf("envoie en tant que serveur\n",dataLen);
-		SDL_SemWait(semList);
-		sock = findSockInList(address);
-		result = SDLNet_TCP_Send(sock,&msgType,sizeof(unsigned char));
-		if(result<sizeof(unsigned char)) {
-			printf("SDLNet_TCP_Send: %s\n", SDLNet_GetError());
-
-		}
-
-		result = SDLNet_TCP_Send(sock,&dataLen,sizeof(unsigned short));
-
-		if(result<sizeof(unsigned short)) {
-			printf("SDLNet_TCP_Send: %s\n", SDLNet_GetError());
-
-		}
-		result = SDLNet_TCP_Send(sock,data,dataLen);
-		if(result<dataLen) {
-			printf("SDLNet_TCP_Send: %s\n", SDLNet_GetError());
-
-		}
-		SDL_SemPost(semList);
+		free(TCPClientsConnected);
+		TCPClientsConnected = NULL;
 	}
 	else
 	{
-//		printf("envoie en tant que client\n",dataLen);
-//		printf("message type %d\n",msgType);
-		sock = clientSock;
-		result = SDLNet_TCP_Send(sock,&msgType,sizeof(unsigned char));
-		if(result<sizeof(unsigned char)) {
-			printf("SDLNet_TCP_Send: %s\n", SDLNet_GetError());
-
-		}
-
-		result = SDLNet_TCP_Send(sock,&dataLen,sizeof(unsigned short));
-
-		if(result<sizeof(unsigned short)) {
-			printf("SDLNet_TCP_Send: %s\n", SDLNet_GetError());
-
-		}
-		result = SDLNet_TCP_Send(sock,data,dataLen);
-		if(result<dataLen) {
-			printf("SDLNet_TCP_Send: %s\n", SDLNet_GetError());
-
-		}
+		TCPClientsConnected = (Client *)realloc(TCPClientsConnected, (size_t)numTCPClientConnected * sizeof(*TCPClientsConnected));
 	}
-//	printf("packet send, size of the packet :  %d\n",dataLen);
 }
 
-
-unsigned char getPacket(TCPsocket sock, unsigned char* msgType, Uint8** packetData, unsigned short* packetLen)
+HWNetSocket *findSockInList(Uint32 addressSock)
 {
-	int result;
-	
-	if(*packetData)
-		free(*packetData);
-	*packetData = NULL;
-
-	result=SDLNet_TCP_Recv(sock,msgType,sizeof(unsigned char));
-	if(result<sizeof(unsigned char))
+	int i;
+	for (i = 0; i < numTCPClientConnected; ++i)
 	{
-//		printf("SDLNet_TCP_Recv: %s\n", SDLNet_GetError());
-		printf("Other side must have quit");
-		return NULL;
+		if (addressSock == TCPClientsConnected[i].IP)
+			return TCPClientsConnected[i].sock;
 	}
-
-//	printf("type of message received %d\n",*msgType);
-
-	result=SDLNet_TCP_Recv(sock,packetLen,sizeof(unsigned short));
-	if(result<sizeof(unsigned short))
-	{
-		printf("SDLNet_TCP_Recv: %s\n", SDLNet_GetError());
-		return NULL;
-	}
-
-//	printf("size of packet received %d\n",*packetLen);
-
-	*packetData=(Uint8*)malloc(*packetLen);
-	if(!(*packetData))
-	{
-		return NULL;
-	}
-
-	if(*packetLen > 0)
-	{
-		result=SDLNet_TCP_Recv(sock,*packetData,*packetLen);
-		if(result<*packetLen)
-		{
-			printf("SDLNet_TCP_Recv: %s\n", SDLNet_GetError());
-			return NULL;
-		}
-	}
-//	printf("packet received\n");
-	return *msgType;	
+	return NULL;
 }
 
+static int writeAll(HWNetSocket *sock, const void *data, int len)
+{
+	const Uint8 *bytes = (const Uint8 *)data;
+	int written = 0;
 
+	if (!sock || !sock->stream || !data || len < 0)
+		return 0;
+
+	while (written < len)
+	{
+		int result = NET_WriteToStreamSocket(sock->stream, bytes + written, len - written);
+		if (result < 0 || NET_GetConnectionStatus(sock->stream) == NET_FAILURE)
+			return 0;
+		if (result > 0)
+			written += result;
+		else
+			SDL_Delay(1);
+	}
+
+	return 1;
+}
+
+static int getAndHandlePacket(HWNetSocket *sock, Uint32 address)
+{
+	unsigned char type = 0;
+	Uint8 *packet = NULL;
+	unsigned short len = 0;
+	int result = getPacket(sock, &type, &packet, &len);
+	if (result == 1)
+	{
+		HandleTCPMessage(address, type, packet, len);
+		free(packet);
+	}
+	return result;
+}
+
+void putPacket(Uint32 address, unsigned char msgType, const void *data, unsigned short dataLen)
+{
+	HWNetSocket *sock;
+
+	if (clientActive)
+		sock = clientSock;
+	else
+		sock = findSockInList(address);
+
+	if (!sock)
+		return;
+
+	writeAll(sock, &msgType, (int)sizeof(msgType));
+	writeAll(sock, &dataLen, (int)sizeof(dataLen));
+	if (dataLen > 0)
+		writeAll(sock, data, (int)dataLen);
+}
+
+/* Returns 1 when a complete packet is available, 0 when more data is needed, -1 on disconnect/error. */
+int getPacket(HWNetSocket *sock, unsigned char *msgType, Uint8 **packetData, unsigned short *packetLen)
+{
+	Uint8 header[sizeof(unsigned char) + sizeof(unsigned short)];
+	int n;
+	unsigned short len;
+	Uint8 *payload;
+
+	if (!sock || !sock->stream)
+		return -1;
+
+	if (NET_GetConnectionStatus(sock->stream) == NET_FAILURE)
+		return -1;
+
+	/* SDL3_net is explicitly non-blocking. Accumulate the fixed header first. */
+	while (sock->rxLength < sizeof(header))
+	{
+		n = NET_ReadFromStreamSocket(sock->stream, sock->rxBuffer + sock->rxLength,
+			(int)(sizeof(header) - sock->rxLength));
+		if (n < 0)
+			return -1;
+		if (n == 0)
+			return 0;
+		sock->rxLength += (size_t)n;
+	}
+
+	memcpy(header, sock->rxBuffer, sizeof(header));
+	len = 0;
+	memcpy(&len, header + sizeof(unsigned char), sizeof(len));
+
+	if (sock->rxCapacity < sizeof(header) + (size_t)len)
+		return -1;
+
+	while (sock->rxLength < sizeof(header) + (size_t)len)
+	{
+		n = NET_ReadFromStreamSocket(sock->stream, sock->rxBuffer + sock->rxLength,
+			(int)(sizeof(header) + (size_t)len - sock->rxLength));
+		if (n < 0)
+			return -1;
+		if (n == 0)
+			return 0;
+		sock->rxLength += (size_t)n;
+	}
+
+	if (msgType)
+		*msgType = sock->rxBuffer[0];
+	if (packetLen)
+		*packetLen = len;
+
+	if (packetData)
+	{
+		payload = (Uint8 *)malloc(len ? len : 1);
+		if (!payload)
+			return -1;
+		if (len)
+			memcpy(payload, sock->rxBuffer + sizeof(header), len);
+		*packetData = payload;
+	}
+
+	if (sock->rxLength > sizeof(header) + (size_t)len)
+		memmove(sock->rxBuffer, sock->rxBuffer + sizeof(header) + len,
+			sock->rxLength - (sizeof(header) + len));
+	sock->rxLength -= sizeof(header) + len;
+
+	return 1;
+}
 
 #endif

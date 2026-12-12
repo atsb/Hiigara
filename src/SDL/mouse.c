@@ -1,3 +1,4 @@
+#include "ui_scale.h"
 /*=============================================================================
     Name    : mouse.c
     Purpose : Hardware abstraction for the mouse.
@@ -8,13 +9,12 @@
 
 #include "mouse.h"
 
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 
 #include "CommandWrap.h"
 #include "DDDFrigate.h"
 #include "Debug.h"
 #include "Demo.h"
-#include "devstats.h"
 #include "Dock.h"
 #include "FEFlow.h"
 #include "font.h"
@@ -42,8 +42,10 @@
 #include "Universe.h"
 #include "utility.h"
 
+/* SDL window is owned by the rendering module. */
+extern SDL_Window *sdlwindow;
+
 #ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
     #include <windows.h>
 #endif
 
@@ -96,9 +98,6 @@ typedef struct
 //so we need to include singlePlayerGameInfo
 extern SinglePlayerGameInfo singlePlayerGameInfo;
 
-extern udword gDevcaps2;
-
-
 sdword mouseCursorXPosition, mouseCursorYPosition;
 uword mouseButtons;
 udword mouseModuleInit;
@@ -109,7 +108,7 @@ uword mouseWillBeVisible = 0;
 bool8 mouseDisabled = FALSE;
 uword mouseInsideClient = FALSE;
 
-static bool mouseGLInitialized;
+static bool32 mouseGLInitialized;
 
 mouseCursor  mouseCursorType = normal_mouse;
 udword       mouseCursorMode = 0;
@@ -282,7 +281,7 @@ sdword mouseStartup(void)
     mouseCursorXPosition = mousePoint.x - windowRect.left;  //compute relative coords
     mouseCursorYPosition = mousePoint.y - windowRect.top;
     */
-    SDL_GetMouseState(&mouseCursorXPosition, &mouseCursorYPosition);
+    { float x, y; SDL_GetMouseState(&x, &y); int windowW, windowH; SDL_GetWindowSize(sdlwindow, &windowW, &windowH); mouseCursorXPosition = (sdword)(x * MAIN_WindowWidth / windowW); mouseCursorYPosition = (sdword)(y * MAIN_WindowHeight / windowH); }
 
     mouseNormalBitmap              = trLIFFileLoad(MC_NORMAL_BM, NonVolatile);
     mouseAddShipsBitmap            = trLIFFileLoad(MC_ADD_SHIPS_BM, NonVolatile);
@@ -502,8 +501,8 @@ void mousePositionSet(sdword x, sdword y)
     SetCursorPos(mousePoint.x, mousePoint.y);               //set Windows mouse location
     */
 
-    //if (!mouseClip)
-    //    SDL_WarpMouseInWindow(NULL, x, y);
+    if (!mouseClip && sdlwindow != NULL)
+        { int windowW, windowH; SDL_GetWindowSize(sdlwindow, &windowW, &windowH); SDL_WarpMouseInWindow(sdlwindow, x * (real32)windowW/MAIN_WindowWidth, y * (real32)windowH/MAIN_WindowHeight); }
 }
 
 /*-----------------------------------------------------------------------------
@@ -522,11 +521,22 @@ void mouseClipToRect(rectangle *rect)
     }
     else
     {
+        float relativeX, relativeY;
         mouseClip = TRUE;
         mouseClipRect = *rect;
-        SDL_GetRelativeMouseState(&x, &y); // prime the next poll to start at 0,0
+        SDL_GetRelativeMouseState(&relativeX, &relativeY); // prime the next poll to start at 0,0
     }
-    SDL_SetRelativeMouseMode(mouseClip);
+    if (sdlwindow != NULL) {
+        bool changed = SDL_SetWindowRelativeMouseMode(sdlwindow, rect != NULL);
+#ifdef __ANDROID__
+        if (!changed && rect != NULL) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_INPUT, "Relative mouse mode unavailable; using absolute pointer");
+            mouseClip = FALSE;
+        }
+#else
+        (void)changed;
+#endif
+    }
 }
 
 
@@ -540,7 +550,7 @@ void mouseClipToRect(rectangle *rect)
                   FALSE if no processing was done (processing for the single
                   left click continues)
 ----------------------------------------------------------------------------*/
-bool mouseLDoubleClick(void)
+bool32 mouseLDoubleClick(void)
 {
     MaxSelection tempSelection;
 
@@ -611,11 +621,11 @@ bool mouseLDoubleClick(void)
         // the actions are intuitively right.  Unfortunately the cursor shape follows
         // an entirely separate logic (in mouseSetCursorSetting).
         if (mouseCursorObjPtr &&                // if there's an object being clicked on
-            (((isShipOfClass((Ship *)mouseCursorObjPtr, CLASS_Fighter) ||        // Carriers only support strikecraft
-               isShipOfClass((Ship *)mouseCursorObjPtr, CLASS_Corvette)) &&
+            (((isShipOfClass(mouseCursorObjPtr, CLASS_Fighter) ||        // Carriers only support strikecraft
+               isShipOfClass(mouseCursorObjPtr, CLASS_Corvette)) &&
               ShiptypeInSelection((SelectCommand *)&mouseCursorSelect, Carrier)) ||
-            (!isShipOfClass((Ship *)mouseCursorObjPtr, CLASS_Mothership) &&     // RCorvs dock instead if possible.
-             !isShipOfClass((Ship *)mouseCursorObjPtr, CLASS_Carrier) &&
+            (!isShipOfClass(mouseCursorObjPtr, CLASS_Mothership) &&     // RCorvs dock instead if possible.
+             !isShipOfClass(mouseCursorObjPtr, CLASS_Carrier) &&
              ShiptypeInSelection((SelectCommand *)&mouseCursorSelect, RepairCorvette)) ||
             ShiptypeInSelection((SelectCommand *)&mouseCursorSelect, AdvanceSupportFrigate)))
         {
@@ -680,7 +690,7 @@ bool mouseLDoubleClick(void)
         }
     }
 //    else if ((mouseCursorObjPtr != NULL) &&
-//             (mouseCursorObjPtr->objtype != OBJ_ShipType))
+//             (mouseCursorObjPtr->header.objtype != OBJ_ShipType))
 //    {
 //        if (mouseCursorSelect.numShips > 0)
 //        {
@@ -704,7 +714,7 @@ bool mouseLDoubleClick(void)
     Outputs     : Very specific depending on the state of mouseInfo
     Return      : TRUE if processing was done, FALSE if not
 ----------------------------------------------------------------------------*/
-bool mouseDoubleClickCheck(void)
+bool32 mouseDoubleClickCheck(void)
 {
     if (mouseDoubleClickExpire == 0.0)
     {
@@ -819,14 +829,14 @@ void mouseDrawTriangle(void)
 
     mouseTri.x0 = mouseCursorXPosition + 0;
     mouseTri.y0 = mouseCursorYPosition + 0;
-    mouseTri.x1 = mouseCursorXPosition + 4;
-    mouseTri.y1 = mouseCursorYPosition + 16;
-    mouseTri.x2 = mouseCursorXPosition + 14;
-    mouseTri.y2 = mouseCursorYPosition + 7;
+    mouseTri.x1 = mouseCursorXPosition + catUIScaleLength(4);
+    mouseTri.y1 = mouseCursorYPosition + catUIScaleLength(16);
+    mouseTri.x2 = mouseCursorXPosition + catUIScaleLength(14);
+    mouseTri.y2 = mouseCursorYPosition + catUIScaleLength(7);
     mouseTri2 = mouseTri;
-    mouseTri2.x2++;
+    mouseTri2.x2 += catUIScaleLength(1);
     primTriSolid2(&mouseTri2, mouseCursorContentColor);      //draw mouse cursor
-    primTriOutline2(&mouseTri, 1, mouseCursorEdgeColor);
+    primTriOutline2(&mouseTri, catUIScaleLength(1), mouseCursorEdgeColor);
 }
 
 
@@ -913,10 +923,10 @@ extern regionhandle spHyperspaceRollCallScreen;
 #define SY primScreenToGLY
 void mouseDraw(void)
 {
-    bool primModeOn = TRUE;
+    bool32 primModeOn = TRUE;
     lifheader *texture = NULL;
     GLuint thandle = 0;
-    bool textureMouse;
+    bool32 textureMouse;
     static mouseCursor mousehold = normal_mouse;
     static real32 mouseholdexpire = 0.0;
 
@@ -1069,7 +1079,7 @@ void mouseDraw(void)
     {
         if (textureMouse)
         {
-            bool texOn;
+            bool32 texOn;
 
             trClearCurrent();
             texOn = rndTextureEnable(TRUE);
@@ -1081,21 +1091,27 @@ void mouseDraw(void)
             glTexCoord2f(0.0f, 0.0f);
             glVertex2f(SX(mouseCursorXPosition), SY(mouseCursorYPosition));
             glTexCoord2f(0.0f, 1.0f);
-            glVertex2f(SX(mouseCursorXPosition), SY(mouseCursorYPosition + texture->height));
+            glVertex2f(SX(mouseCursorXPosition), SY(mouseCursorYPosition + catUIScaleLength(texture->height)));
             glTexCoord2f(1.0f, 0.0f);
-            glVertex2f(SX(mouseCursorXPosition + texture->width), SY(mouseCursorYPosition));
+            glVertex2f(SX(mouseCursorXPosition + catUIScaleLength(texture->width)), SY(mouseCursorYPosition));
             glTexCoord2f(1.0f, 1.0f);
-            glVertex2f(SX(mouseCursorXPosition + texture->width), SY(mouseCursorYPosition + texture->height));
+            glVertex2f(SX(mouseCursorXPosition + catUIScaleLength(texture->width)), SY(mouseCursorYPosition + catUIScaleLength(texture->height)));
             glEnd();
 
             rndTextureEnable(texOn);
         }
+#ifndef HW_ENABLE_GLES
         else
         {
-            //glRasterPos2f(primScreenToGLX(mouseCursorXPosition),
-            //              primScreenToGLY(mouseCursorYPosition + texture->height));
-            //glDrawPixels(texture->width, texture->height, GL_RGBA, GL_UNSIGNED_BYTE, texture->data);
+            glRasterPos2f(primScreenToGLX(mouseCursorXPosition),
+                          primScreenToGLY(mouseCursorYPosition + catUIScaleLength(texture->height)));
+            GLfloat zoomX, zoomY;
+            glGetFloatv(GL_ZOOM_X, &zoomX); glGetFloatv(GL_ZOOM_Y, &zoomY);
+            glPixelZoom(catUIScale(), catUIScale());
+            glDrawPixels(texture->width, texture->height, GL_RGBA, GL_UNSIGNED_BYTE, texture->data);
+            glPixelZoom(zoomX, zoomY);
         }
+#endif
     }
     else
     {
@@ -1254,7 +1270,7 @@ void mouseSelectCursorSetting(void)
             //-- Set flags for selected ships under the cursor --//
             //if the cursor is over a selected ship
             if ((mouseCursorObjPtr != NULL) &&
-                ((Ship *)mouseCursorObjPtr == selSelected.ShipPtr[i]))
+                (mouseCursorObjPtr == &ship->obj))
             {
                 //set flags for all GUI or special op ships
                 switch (ship->shiptype)
@@ -1274,7 +1290,7 @@ void mouseSelectCursorSetting(void)
                         break;
                     case CloakGenerator:
                     case CloakedFighter:
-                        if (bitTest(ship->flags, SOF_Cloaked))
+                        if (bitTest(ship->header.flags, SOF_Cloaked))
                         {
                             bitSet(mouseInfo.flags, MCF_SpecialOpDeployed);
                         }
@@ -1332,7 +1348,6 @@ void mouseSelectCursorSetting(void)
             {
                 case MissileDestroyer:
                 case HeavyCorvette:
-                case P1MissileCorvette:
                     bitSet(mouseInfo.flags, MCF_SpecialAttack);
                     break;
                 case Carrier:
@@ -1518,7 +1533,7 @@ void mouseSetCursorSetting(void)
     // if the player is disabled, only a few cursor bitmaps are shown
     if (mrDisabled)
     {
-        if (keyIsHit(ALTKEY))
+        if (keyIsHit(ALTKEY) || keyIsHit(RALTKEY))
         {
             mouseDrawType(focus_no_select);
             return;
@@ -1543,8 +1558,7 @@ void mouseSetCursorSetting(void)
                 return;
             }
             //guard ships
-            if ((keyIsHit(CONTROLKEY) && keyIsHit(ALTKEY)) || keyIsHit(GKEY))
-            {
+            if (guardKeyIsHit()) {
                 mouseDrawType(m_guard);
                 return;
             }
@@ -1568,7 +1582,7 @@ void mouseSetCursorSetting(void)
                 }
             }
             //forced focus
-            if (keyIsHit(ALTKEY))
+            if (keyIsHit(ALTKEY) || keyIsHit(RALTKEY))
             {
                 mouseDrawType(focus_no_select);
                 return;
@@ -1696,7 +1710,7 @@ void mouseSetCursorSetting(void)
         else
         {
             //forced focus
-            if (keyIsHit(ALTKEY))
+            if (keyIsHit(ALTKEY) || keyIsHit(RALTKEY))
             {
                 mouseDrawType(focus_no_select);
             }
@@ -1724,6 +1738,13 @@ void mouseCursorTextDraw(void)
 {
     static sdword cursortexttype = MC_NO_SHIP;
     fonthandle fhSave;
+    sdword cursorTextX = TW_CURSORTEXT_X;
+
+#ifdef __ANDROID__
+    // Android's fullscreen viewport can clip text placed at the left edge.
+    // Give only ship-hover names a UI-scaled safe margin; desktop is unchanged.
+    cursorTextX += catUIScaleLength(32);
+#endif
 
     if ((!mrRenderMainScreen) || (!gameIsRunning) || (mrWhiteOut) || (nisIsRunning) || (keyIsHit(RMOUSE_BUTTON)))
     {
@@ -1754,18 +1775,18 @@ void mouseCursorTextDraw(void)
             {                                               //if it's been seen closely
                 if (!singlePlayerGame)
                 {
-                    fontPrintf(TW_CURSORTEXT_X, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR, "%s's %s",
+                    fontPrintf(cursorTextX, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR, "%s's %s",
                               playerNames[mouseCursorEnemyPlayer], ShipTypeToNiceStr(mouseCursorEnemyType));
                 }
                 else
                 {
-                    fontPrintf(TW_CURSORTEXT_X, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR,
+                    fontPrintf(cursorTextX, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR,
                                ShipTypeToNiceStr(mouseCursorEnemyType));
                 }
             }
             else
             {
-                fontPrint(TW_CURSORTEXT_X, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR,
+                fontPrint(cursorTextX, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR,
                           strGetString(strEnemyShip));
             }
         }
@@ -1773,20 +1794,20 @@ void mouseCursorTextDraw(void)
         {
             if (!singlePlayerGame)
             {
-                fontPrintf(TW_CURSORTEXT_X, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR, "%s's %s",
+                fontPrintf(cursorTextX, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR, "%s's %s",
                           playerNames[mouseCursorEnemyPlayer], ShipTypeToNiceStr(mouseCursorEnemyType));
             }
             else
             {
                 // allied ships in the single player game (defector and traders) only
                 // display their shiptypes and not the player name
-                fontPrint(TW_CURSORTEXT_X, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR,
+                fontPrint(cursorTextX, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR,
                            ShipTypeToNiceStr(mouseCursorEnemyType));
             }
         }
         else
         {
-            fontPrint(TW_CURSORTEXT_X, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR,
+            fontPrint(cursorTextX, MAIN_WindowHeight - TW_CURSORTEXT_Y, TW_CURSORTEXT_COLOR,
                        ShipTypeToNiceStr(cursortexttype));
         }
 
@@ -1854,15 +1875,21 @@ void mousePoll(void)
 
     if (mouseClip)
     {
-        SDL_GetRelativeMouseState(&tmpX, &tmpY);
-        mouseCursorXPosition += tmpX;
-        mouseCursorYPosition += tmpY;
+        float relativeX, relativeY;
+        SDL_GetRelativeMouseState(&relativeX, &relativeY);
+        int windowW, windowH; SDL_GetWindowSize(sdlwindow, &windowW, &windowH);
+        tmpX = (sdword)(relativeX * MAIN_WindowWidthActual / windowW);
+        tmpY = (sdword)(relativeY * MAIN_WindowHeightActual / windowH);
+        mouseCursorXPosition += tmpX * (real32)MAIN_WindowWidth / (real32)MAIN_WindowWidthActual;
+        mouseCursorYPosition += tmpY * (real32)MAIN_WindowHeight / (real32)MAIN_WindowHeightActual;
         mouseClipPointToRect(&mouseCursorXPosition, &mouseCursorYPosition, &mouseClipRect);
         mousePositionSet(mouseCursorXPosition, mouseCursorYPosition);
     }
     else
     {
-        SDL_GetMouseState(&mouseCursorXPosition, &mouseCursorYPosition);
+        { float x, y; SDL_GetMouseState(&x, &y); int windowW, windowH; SDL_GetWindowSize(sdlwindow, &windowW, &windowH); mouseCursorXPosition = (sdword)(x * MAIN_WindowWidth / windowW); mouseCursorYPosition = (sdword)(y * MAIN_WindowHeight / windowH); }
+
+
     }
     //perform client area enter/exit logic to hide/show Windows system cursor
     /*
@@ -1871,7 +1898,7 @@ void mousePoll(void)
         if (!mouseInsideClient)
         {                                                   //just entered region
             //ShowCursor(FALSE);
-            SDL_ShowCursor(SDL_DISABLE);
+            SDL_HideCursor();
             mouseInsideClient = TRUE;
         }
     }
@@ -1880,7 +1907,7 @@ void mousePoll(void)
         if (mouseInsideClient)
         {                                                   //just exited region
             //ShowCursor(TRUE);
-            SDL_ShowCursor(SDL_ENABLE);
+            SDL_ShowCursor();
             mouseInsideClient = FALSE;
         }
     }

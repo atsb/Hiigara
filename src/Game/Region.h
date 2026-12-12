@@ -30,9 +30,9 @@
 
 #else
 
-#define REG_ERROR_CHECKING          1           //general error checking
+#define REG_ERROR_CHECKING          1           //general error checking 
 						// This REG_ERROR_CHECKING define fixes the problem
-						// of the Equaliser.
+						// of the Equaliser. 
 #define REG_VERBOSE_LEVEL           0           //control specific output code
 #define REG_TEST                    0           //test of region code
 #define REG_DRAW_REGION_BORDERS     0           //draw a recrangle for debugging
@@ -171,7 +171,7 @@ extern udword regRegionFrameDrawCount;
     Data:
 =============================================================================*/
 extern region regRootRegion;
-extern bool regKeysFocussed;
+extern bool32 regKeysFocussed;
 
 /*=============================================================================
     Macros:
@@ -241,7 +241,7 @@ regionhandle regKeySiblingAlloc(regionhandle sibling, smemsize ID, udword filter
 void regRegionDelete(regionhandle region);
 
 //adjust region links (usually only used by region allocation/deletion functions)
-bool regRegionInside(regionhandle needle, regionhandle haystack);
+bool32 regRegionInside(regionhandle needle, regionhandle haystack);
 void regChildInsert(regionhandle regionToInsert, regionhandle parent);
 void regSiblingInsert(regionhandle regionToInsert, regionhandle sibling);
 void regMoveLinkChild(regionhandle regionToMove, regionhandle newParent);

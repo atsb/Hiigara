@@ -5,7 +5,7 @@
     Updated August 1998 by Darren Stone - added bigfile support
 =============================================================================*/
 
-#include <limits.h>
+#include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,8 +28,8 @@
 #endif
 
 #if defined _MSC_VER
-	#define stat _stat
-	#define S_ISDIR(mode) ((mode) & _S_IFDIR)
+    #define stat _stat
+    #define S_ISDIR(mode) ((mode) & _S_IFDIR)
 #endif
 
 
@@ -51,9 +51,9 @@
 struct stat fileStat;
 
 // bigfile externs -- options and structures from bigfile.c
-extern bool IgnoreBigfiles;
-extern bool CompareBigfiles;
-extern bool LogFileLoads;
+extern bool32 IgnoreBigfiles;
+extern bool32 CompareBigfiles;
+extern bool32 LogFileLoads;
 
 /*=============================================================================
     Data:
@@ -69,7 +69,7 @@ fileOpenInfo filesOpen[MAX_FILES_OPEN+1];
 
 // where all the data files are kept (*.big, *.vce, *.wxe)
 char fileHomeworldDataPath [PATH_MAX] = "";
-
+ 
 // local directory mimicking the .big archive hierarchy and overrides
 // the contents of those archives. (Mainly used for testing.)
 char fileOverrideBigPath   [PATH_MAX] = "";
@@ -116,7 +116,7 @@ static sdword decompWorkspaceInUse = FALSE;
 ----------------------------------------------------------------------------*/
 void fileNameReplaceSlashesInPlace(char *filePath)
 {
-	char *ptr = NULL;
+    char *ptr = NULL;
 
 #ifdef WIN32
     #define PATH_DELIMITER     '\\'
@@ -126,10 +126,10 @@ void fileNameReplaceSlashesInPlace(char *filePath)
     #define REPLACE_DELIMITER  '\\'
 #endif
 
-	while ((ptr = strchr(filePath, REPLACE_DELIMITER)) != NULL)
-	{
+    while ((ptr = strchr(filePath, REPLACE_DELIMITER)) != NULL)
+    {
         *ptr = PATH_DELIMITER;
-	}
+    }
 }
 
 
@@ -142,189 +142,189 @@ void fileNameReplaceSlashesInPlace(char *filePath)
 ----------------------------------------------------------------------------*/
 static void fileNameReducePath (char* pathName)
 {
-	size_t pathLen;
+    size_t pathLen;
 
-	char* pathElem[PATH_MAX];
-	udword pathElemCount;
+    char* pathElem[PATH_MAX];
+    udword pathElemCount;
 
-	size_t searchLoc;
-	bool8 isPathAbsolute;
+    size_t searchLoc;
+    bool8 isPathAbsolute;
 
-	udword i;
+    udword i;
 
-	dbgAssertOrIgnore(pathName != NULL);
+    dbgAssertOrIgnore(pathName != NULL);
 
-	pathLen = strlen(pathName);
+    pathLen = strlen(pathName);
 
-	/* Reduce slashes. */
-	for (i = 1; i < pathLen; i++)
-	{
-		char chPrev = pathName[i - 1];
-		char chCurr = pathName[i];
-		if ((chPrev == '/' || chPrev == '\\') &&
-		    (chCurr == '/' || chCurr == '\\'))
-		{
-			memmove(pathName + i - 1, pathName + i, pathLen - i + 1);
-			pathLen--;
-			i--;
-		}
-	}
+    /* Reduce slashes. */
+    for (i = 1; i < pathLen; i++)
+    {
+        char chPrev = pathName[i - 1];
+        char chCurr = pathName[i];
+        if ((chPrev == '/' || chPrev == '\\') &&
+            (chCurr == '/' || chCurr == '\\'))
+        {
+            memmove(pathName + i - 1, pathName + i, pathLen - i + 1);
+            pathLen--;
+            i--;
+        }
+    }
 
-	/* Remove trailing slashes. */
-	while (pathName[pathLen - 1] == '/' ||
-	       pathName[pathLen - 1] == '\\')
-	{
-		pathLen--;
-		pathName[pathLen] = '\0';
-	}
+    /* Remove trailing slashes. */
+    while (pathName[pathLen - 1] == '/' ||
+           pathName[pathLen - 1] == '\\')
+    {
+        pathLen--;
+        pathName[pathLen] = '\0';
+    }
 
-	/* Split up the path string into an array containing each path
-	   component. */
-	pathElem[0] = pathName;
-	pathElemCount = 1;
+    /* Split up the path string into an array containing each path
+       component. */
+    pathElem[0] = pathName;
+    pathElemCount = 1;
 
-	searchLoc = strcspn(pathName, "/\\");
-	while (searchLoc != pathLen)
-	{
-		size_t searchLocPrev = searchLoc;
+    searchLoc = strcspn(pathName, "/\\");
+    while (searchLoc != pathLen)
+    {
+        size_t searchLocPrev = searchLoc;
 
-		pathName[searchLoc] = '\0';
+        pathName[searchLoc] = '\0';
 
-		pathElem[pathElemCount] = pathName + searchLoc + 1;
-		pathElemCount++;
+        pathElem[pathElemCount] = pathName + searchLoc + 1;
+        pathElemCount++;
 
-		searchLoc = strcspn(pathName + searchLocPrev + 1, "/\\");
-		searchLoc += searchLocPrev + 1;
-	}
+        searchLoc = strcspn(pathName + searchLocPrev + 1, "/\\");
+        searchLoc += searchLocPrev + 1;
+    }
 
 #ifdef _WIN32
-	isPathAbsolute = (isalpha(pathName[0]) && pathName[1] == ':' &&
-		pathName[2] == '\0');
+    isPathAbsolute = (isalpha(pathName[0]) && pathName[1] == ':' &&
+        pathName[2] == '\0');
 #else
-	isPathAbsolute = (pathName[0] == '\0');
+    isPathAbsolute = (pathName[0] == '\0');
 #endif
 
-	if (isPathAbsolute)
-	{
-		/* Skip over the root path element, we don't need to look at it for
-		   now. */
-		pathElemCount--;
-		if (pathElemCount != 0)
-		{
-			memmove(pathElem, pathElem + 1, sizeof(char*) * pathElemCount);
-		}
-	}
+    if (isPathAbsolute)
+    {
+        /* Skip over the root path element, we don't need to look at it for
+           now. */
+        pathElemCount--;
+        if (pathElemCount != 0)
+        {
+            memmove(pathElem, pathElem + 1, sizeof(char*) * pathElemCount);
+        }
+    }
 
-	/* Using our array of path components, reduce any occurences of "." and
-	   "..". */
-	for (i = 0; i < pathElemCount; i++)
-	{
-		char* currentElem = pathElem[i];
+    /* Using our array of path components, reduce any occurences of "." and
+       "..". */
+    for (i = 0; i < pathElemCount; i++)
+    {
+        char* currentElem = pathElem[i];
 
-		if (currentElem[0] != '.')
-			continue;
+        if (currentElem[0] != '.')
+            continue;
 
-		if (currentElem[1] == '\0')
-		{
-			/* The current path element refers to the current directory ("."),
-			   so we can remove it. */
-			pathElemCount--;
-			if (i < pathElemCount)
-			{
-				memmove(
-					pathElem + i, pathElem + i + 1,
-					sizeof(char*) * pathElemCount - i);
-			}
+        if (currentElem[1] == '\0')
+        {
+            /* The current path element refers to the current directory ("."),
+               so we can remove it. */
+            pathElemCount--;
+            if (i < pathElemCount)
+            {
+                memmove(
+                    pathElem + i, pathElem + i + 1,
+                    sizeof(char*) * pathElemCount - i);
+            }
 
-			i--;
+            i--;
 
-			continue;
-		}
+            continue;
+        }
 
-		if (!(currentElem[1] == '.' && currentElem[2] == '\0'))
-			continue;
+        if (!(currentElem[1] == '.' && currentElem[2] == '\0'))
+            continue;
 
-		/* The current path element refers to the parent directory (".."). */
-		if (i == 0)
-		{
-			if (isPathAbsolute)
-			{
-				dbgMessagef("fileNameReducePath(): Attempted to reach a "
-				            "parent directory of the root directory.");
+        /* The current path element refers to the parent directory (".."). */
+        if (i == 0)
+        {
+            if (isPathAbsolute)
+            {
+                dbgMessagef("fileNameReducePath(): Attempted to reach a "
+                            "parent directory of the root directory.");
 
-				/* Attempting to reach a directory below the root directory, so
-				   just get rid of the current element. */
-				pathElemCount--;
-				if (pathElemCount != 0)
-				{
-					memmove(
-						pathElem, pathElem + 1,
-						sizeof(char*) * pathElemCount);
-				}
+                /* Attempting to reach a directory below the root directory, so
+                   just get rid of the current element. */
+                pathElemCount--;
+                if (pathElemCount != 0)
+                {
+                    memmove(
+                        pathElem, pathElem + 1,
+                        sizeof(char*) * pathElemCount);
+                }
 
-				i--;
-			}
+                i--;
+            }
 
-			continue;
-		}
+            continue;
+        }
 
-		if (!strcmp(pathElem[i - 1], ".."))
-		{
-			/* Previous path element also represents the previous directory, so
-			   keep this element and allow further traversal up the directory
-			   tree. */
-			continue;
-		}
+        if (!strcmp(pathElem[i - 1], ".."))
+        {
+            /* Previous path element also represents the previous directory, so
+               keep this element and allow further traversal up the directory
+               tree. */
+            continue;
+        }
 
-		/* Remove the current and previous path elements. */
-		dbgAssertOrIgnore(pathElemCount >= 2);
-		pathElemCount--;
-		if (i < pathElemCount)
-		{
-			memmove(
-				pathElem + i - 1, pathElem + i + 1,
-				sizeof(char*) * pathElemCount - i);
-		}
+        /* Remove the current and previous path elements. */
+        dbgAssertOrIgnore(pathElemCount >= 2);
+        pathElemCount--;
+        if (i < pathElemCount)
+        {
+            memmove(
+                pathElem + i - 1, pathElem + i + 1,
+                sizeof(char*) * pathElemCount - i);
+        }
 
-		pathElemCount--;
-		i -= 2;
-	}
+        pathElemCount--;
+        i -= 2;
+    }
 
-	/* Rebuild the path string. */
-	pathLen = 0;
+    /* Rebuild the path string. */
+    pathLen = 0;
 
-	if (isPathAbsolute)
-	{
+    if (isPathAbsolute)
+    {
 #ifdef _WIN32
-		pathName[2] = '/';
-		pathLen = 3;
+        pathName[2] = '/';
+        pathLen = 3;
 #else
-		pathName[0] = '/';
-		pathLen = 1;
+        pathName[0] = '/';
+        pathLen = 1;
 #endif
-	}
+    }
 
-	if (pathElemCount == 0)
-	{
-		pathName[pathLen] = '\0';
-		return;
-	}
+    if (pathElemCount == 0)
+    {
+        pathName[pathLen] = '\0';
+        return;
+    }
 
-	for (i = 0; i < pathElemCount; i++)
-	{
-		char* currentElem = pathElem[i];
-		size_t elemLen = strlen(currentElem);
+    for (i = 0; i < pathElemCount; i++)
+    {
+        char* currentElem = pathElem[i];
+        size_t elemLen = strlen(currentElem);
 
-		memmove(
-			pathName + pathLen, currentElem, sizeof(char) * elemLen);
+        memmove(
+            pathName + pathLen, currentElem, sizeof(char) * elemLen);
 
-		pathLen += elemLen;
-		pathName[pathLen] = '/';
-		pathLen++;
-	}
+        pathLen += elemLen;
+        pathName[pathLen] = '/';
+        pathLen++;
+    }
 
-	/* Remove the trailing slash. */
-	pathName[pathLen - 1] = '\0';
+    /* Remove the trailing slash. */
+    pathName[pathLen - 1] = '\0';
 }
 
 
@@ -342,283 +342,283 @@ static void fileNameReducePath (char* pathName)
 
 static bool8 fileNameCorrectCase (char* fileName)
 {
-	char fileNameCopy[PATH_MAX + 1];
-	char* pChar;
-	udword pathComponentCount;
-	bool8 isPathAbsolute;
-	udword i;
+    char fileNameCopy[PATH_MAX + 1];
+    char* pChar;
+    udword pathComponentCount;
+    bool8 isPathAbsolute;
+    udword i;
 
-	dbgAssertOrIgnore(fileName);
+    dbgAssertOrIgnore(fileName);
 
-	/* Make a copy of the file name string to abuse as we wish. */
-	dbgAssertOrIgnore(strlen(fileName) <= PATH_MAX);
-	strncpy(fileNameCopy, fileName, PATH_MAX);
-	fileNameCopy[PATH_MAX] = '\0';
+    /* Make a copy of the file name string to abuse as we wish. */
+    dbgAssertOrIgnore(strlen(fileName) <= PATH_MAX);
+    strncpy(fileNameCopy, fileName, PATH_MAX);
+    fileNameCopy[PATH_MAX] = '\0';
 
-	/* Compress any directory changes in the path so we can easily search for
-	   directory names while ignoring case. */
-	fileNameReducePath(fileNameCopy);
-	if (fileNameCopy[0] == '\0')
-		return FALSE;
+    /* Compress any directory changes in the path so we can easily search for
+       directory names while ignoring case. */
+    fileNameReducePath(fileNameCopy);
+    if (fileNameCopy[0] == '\0')
+        return FALSE;
 
-	/* Check if the file name is just a root directory reference. */
+    /* Check if the file name is just a root directory reference. */
 #ifdef _WIN32
-	if (isalpha(fileNameCopy[0]) && strcmp(fileNameCopy + 1, ":/") == 0)
-	{
-		struct stat fileInfo;
+    if (isalpha(fileNameCopy[0]) && strcmp(fileNameCopy + 1, ":/") == 0)
+    {
+        struct stat fileInfo;
 
-		/* Make sure the drive specified exists. */
-		if (stat(fileNameCopy, &fileInfo) != 0)
+        /* Make sure the drive specified exists. */
+        if (stat(fileNameCopy, &fileInfo) != 0)
         {
-			return FALSE;
+            return FALSE;
         }
 
-		dbgAssertOrIgnore(strlen(fileNameCopy) <= strlen(fileName));
-		strcpy(fileName, fileNameCopy);
+        dbgAssertOrIgnore(strlen(fileNameCopy) <= strlen(fileName));
+        strcpy(fileName, fileNameCopy);
 
-		return TRUE;
-	}
+        return TRUE;
+    }
 #else
-	if (strcmp(fileNameCopy, "/") == 0)
-	{
-		/* We should always have a root directory... */
-		fileName[0] = '/';
-		fileName[1] = '\0';
+    if (strcmp(fileNameCopy, "/") == 0)
+    {
+        /* We should always have a root directory... */
+        fileName[0] = '/';
+        fileName[1] = '\0';
 
-		return TRUE;
-	}
+        return TRUE;
+    }
 #endif
 
-	/* Split the path name components into separate strings. */
-	pathComponentCount = 1;
-	while ((pChar = strrchr(fileNameCopy, '/')))
-	{
-		*pChar = '\0';
-		pathComponentCount++;
-	}
+    /* Split the path name components into separate strings. */
+    pathComponentCount = 1;
+    while ((pChar = strrchr(fileNameCopy, '/')))
+    {
+        *pChar = '\0';
+        pathComponentCount++;
+    }
 
-	/* Find the first path component that is not a reference to the parent
-	   directory. */
-	pChar = fileNameCopy;
-	for (i = 0; i < pathComponentCount; i++)
-	{
-		if (strcmp(pChar, "..") != 0)
-			break;
+    /* Find the first path component that is not a reference to the parent
+       directory. */
+    pChar = fileNameCopy;
+    for (i = 0; i < pathComponentCount; i++)
+    {
+        if (strcmp(pChar, "..") != 0)
+            break;
 
-		pChar += strlen(pChar);
+        pChar += strlen(pChar);
 
-		/* Merge all parent directory references with the next path
-		   component. */
-		if (i != pathComponentCount - 1)
-		{
-			*pChar = '/';
-			pChar++;
-		}
-	}
+        /* Merge all parent directory references with the next path
+           component. */
+        if (i != pathComponentCount - 1)
+        {
+            *pChar = '/';
+            pChar++;
+        }
+    }
 
-	dbgAssertOrIgnore(i < pathComponentCount);
-	if (i == pathComponentCount)
-	{
-		/* Apparently every element of the path is a parent directory
-		   reference.  Whatever...let's at least check if it exists. */
-		struct stat fileInfo;
+    dbgAssertOrIgnore(i < pathComponentCount);
+    if (i == pathComponentCount)
+    {
+        /* Apparently every element of the path is a parent directory
+           reference.  Whatever...let's at least check if it exists. */
+        struct stat fileInfo;
 
-		dbgAssertOrIgnore(pathComponentCount == 1);
+        dbgAssertOrIgnore(pathComponentCount == 1);
 
-		if (stat(fileNameCopy, &fileInfo) != 0)
-			return FALSE;
+        if (stat(fileNameCopy, &fileInfo) != 0)
+            return FALSE;
 
-		/* The entry exists, so copy the reduced file name string into the
-		   original string. */
-		dbgAssertOrIgnore(strlen(fileNameCopy) <= strlen(fileName));
-		strcpy(fileName, fileNameCopy);
+        /* The entry exists, so copy the reduced file name string into the
+           original string. */
+        dbgAssertOrIgnore(strlen(fileNameCopy) <= strlen(fileName));
+        strcpy(fileName, fileNameCopy);
 
-		return TRUE;
-	}
+        return TRUE;
+    }
 
-	/* Check if the path name is an absolute path, merging the first two path
-	   components (the root directory reference and the first path component
-	   following it) if so. */
-	isPathAbsolute = FALSE;
+    /* Check if the path name is an absolute path, merging the first two path
+       components (the root directory reference and the first path component
+       following it) if so. */
+    isPathAbsolute = FALSE;
 #ifdef _WIN32
-	if (isalpha(fileNameCopy[0]) && strcmp(fileNameCopy + 1, ":") == 0)
-	{
-		fileNameCopy[2] = '/';
+    if (isalpha(fileNameCopy[0]) && strcmp(fileNameCopy + 1, ":") == 0)
+    {
+        fileNameCopy[2] = '/';
 
-		dbgAssertOrIgnore(pathComponentCount > 1);
-		pathComponentCount--;
+        dbgAssertOrIgnore(pathComponentCount > 1);
+        pathComponentCount--;
 
-		isPathAbsolute = TRUE;
-	}
+        isPathAbsolute = TRUE;
+    }
 #else
-	if (fileNameCopy[0] == '\0')
-	{
-		fileNameCopy[0] = '/';
+    if (fileNameCopy[0] == '\0')
+    {
+        fileNameCopy[0] = '/';
 
-		dbgAssertOrIgnore(pathComponentCount > 1);
-		pathComponentCount--;
+        dbgAssertOrIgnore(pathComponentCount > 1);
+        pathComponentCount--;
 
-		isPathAbsolute = TRUE;
-	}
+        isPathAbsolute = TRUE;
+    }
 #endif
 
-	/* Now we start the search for the given file.  For each path component,
-	   we first do an exact check to see if it exists using the case given
-	   case.  If that fails, we then perform a case-insensitive comparison
-	   against each entry in the directory in which the path element resides.
-	   If a match is found, the file name of the matching entry is copied into
-	   the path string, and the search is continued with the next path
-	   component.  If a match is not found, the search is stopped, and we
-	   return a null pointer immediately. */
-	for (i = 0; i < pathComponentCount; i++)
-	{
+    /* Now we start the search for the given file.  For each path component,
+       we first do an exact check to see if it exists using the case given
+       case.  If that fails, we then perform a case-insensitive comparison
+       against each entry in the directory in which the path element resides.
+       If a match is found, the file name of the matching entry is copied into
+       the path string, and the search is continued with the next path
+       component.  If a match is not found, the search is stopped, and we
+       return a null pointer immediately. */
+    for (i = 0; i < pathComponentCount; i++)
+    {
 #ifdef _WIN32
-		char filespec[PATH_MAX + 1];
-		struct _finddata_t findData;
-		long hFile;
-		bool foundResult;
+        char filespec[PATH_MAX + 1];
+        struct _finddata_t findData;
+        intptr_t hFile;
+        bool32 foundResult;
 #else
-		struct dirent* pEntry;
-		DIR* pDir;
+        struct dirent* pEntry;
+        DIR* pDir;
 #endif
-		struct stat fileInfo;
+        struct stat fileInfo;
 
-		/* Check if the current entry exists in the given case. */
-		if (stat(fileNameCopy, &fileInfo) != 0)
-		{
-			/* Temporarily remove the last path delimiter so we can separate
-			   the entry we're searching for from the directory in which it
-			   resides. */
-			pChar = strrchr(fileNameCopy, '/');
-			if (pChar)
-			{
-				if (i == 0 && isPathAbsolute)
-				{
-					/* Special case for the first entry in an absolute path:
-					   keep the trailing slash in the root directory name when
-					   opening the root directory for searching. */
-					char tempChar;
+        /* Check if the current entry exists in the given case. */
+        if (stat(fileNameCopy, &fileInfo) != 0)
+        {
+            /* Temporarily remove the last path delimiter so we can separate
+               the entry we're searching for from the directory in which it
+               resides. */
+            pChar = strrchr(fileNameCopy, '/');
+            if (pChar)
+            {
+                if (i == 0 && isPathAbsolute)
+                {
+                    /* Special case for the first entry in an absolute path:
+                       keep the trailing slash in the root directory name when
+                       opening the root directory for searching. */
+                    char tempChar;
 
-					pChar++;
-					tempChar = *pChar;
-					*pChar = '\0';
-
-#ifdef _WIN32
-					filespec[PATH_MAX] = '\0';
-					strncpy(filespec, fileNameCopy, PATH_MAX);
-					strncat(filespec, "/*.*", PATH_MAX - strlen(filespec));
-#else
-					pDir = opendir(fileNameCopy);
-#endif
-
-					*pChar = tempChar;
-				}
-				else
-				{
-					/* Remove the path delimiter and open the parent
-					   directory. */
-					*pChar = '\0';
-					pChar++;
+                    pChar++;
+                    tempChar = *pChar;
+                    *pChar = '\0';
 
 #ifdef _WIN32
-					filespec[PATH_MAX] = '\0';
-					strncpy(filespec, fileNameCopy, PATH_MAX);
-					strncat(filespec, "/*.*", PATH_MAX - strlen(filespec));
+                    filespec[PATH_MAX] = '\0';
+                    strncpy(filespec, fileNameCopy, PATH_MAX);
+                    strncat(filespec, "/*.*", PATH_MAX - strlen(filespec));
 #else
-					pDir = opendir(fileNameCopy);
+                    pDir = opendir(fileNameCopy);
 #endif
-				}
-			}
-			else
-			{
-				/* The current entry we're searching for should be in the
-				   current working directory. */
-				pChar = fileNameCopy;
+
+                    *pChar = tempChar;
+                }
+                else
+                {
+                    /* Remove the path delimiter and open the parent
+                       directory. */
+                    *pChar = '\0';
+                    pChar++;
 
 #ifdef _WIN32
-				strcpy(filespec, "*.*");
+                    filespec[PATH_MAX] = '\0';
+                    strncpy(filespec, fileNameCopy, PATH_MAX);
+                    strncat(filespec, "/*.*", PATH_MAX - strlen(filespec));
 #else
-				pDir = opendir(".");
+                    pDir = opendir(fileNameCopy);
 #endif
-			}
+                }
+            }
+            else
+            {
+                /* The current entry we're searching for should be in the
+                   current working directory. */
+                pChar = fileNameCopy;
 
 #ifdef _WIN32
-			/* Get the first entry in the directory. */
-			hFile = _findfirst(filespec, &findData);
-			if (hFile == -1)
-				return FALSE;
-
-			/* Search through each entry in the current directory, performing
-			   a case-insensitive check against the entry name. */
-			foundResult = FALSE;
-			do
-			{
-				if (_stricmp(pChar, findData.name) == 0)
-				{
-					foundResult = TRUE;
-					break;
-				}
-			} while (_findnext(hFile, &findData) == 0);
-
-			_findclose(hFile);
-
-			/* Check if a match was found. */
-			if (!foundResult)
-				return FALSE;
-
-			/* Copy over the entry name with the correct case. */
-			strcpy(pChar, findData.name);
+                strcpy(filespec, "*.*");
 #else
-			/* Make sure we could successfully open the directory. */
-			if (!pDir)
-				return FALSE;
+                pDir = opendir(".");
+#endif
+            }
 
-			/* Search through each entry in the current directory, performing
-			   a case-insensitive check against the entry name. */
-			while ((pEntry = readdir(pDir)))
-			{
-				if (strcasecmp(pChar, pEntry->d_name) == 0)
-					break;
-			}
+#ifdef _WIN32
+            /* Get the first entry in the directory. */
+            hFile = _findfirst(filespec, &findData);
+            if (hFile == -1)
+                return FALSE;
 
-			/* Check if a match was found. */
-			if (!pEntry)
-			{
-				closedir(pDir);
-				return FALSE;
-			}
+            /* Search through each entry in the current directory, performing
+               a case-insensitive check against the entry name. */
+            foundResult = FALSE;
+            do
+            {
+                if (_stricmp(pChar, findData.name) == 0)
+                {
+                    foundResult = TRUE;
+                    break;
+                }
+            } while (_findnext(hFile, &findData) == 0);
 
-			/* Copy over the entry name with the correct case. */
-			strcpy(pChar, pEntry->d_name);
+            _findclose(hFile);
+
+            /* Check if a match was found. */
+            if (!foundResult)
+                return FALSE;
+
+            /* Copy over the entry name with the correct case. */
+            strcpy(pChar, findData.name);
+#else
+            /* Make sure we could successfully open the directory. */
+            if (!pDir)
+                return FALSE;
+
+            /* Search through each entry in the current directory, performing
+               a case-insensitive check against the entry name. */
+            while ((pEntry = readdir(pDir)))
+            {
+                if (strcasecmp(pChar, pEntry->d_name) == 0)
+                    break;
+            }
+
+            /* Check if a match was found. */
+            if (!pEntry)
+            {
+                closedir(pDir);
+                return FALSE;
+            }
+
+            /* Copy over the entry name with the correct case. */
+            strcpy(pChar, pEntry->d_name);
 #endif
 
-			/* Restore the full path up to the current entry. */
-			if (pChar != fileNameCopy)
-			{
-				pChar--;
-				*pChar = '/';
-			}
+            /* Restore the full path up to the current entry. */
+            if (pChar != fileNameCopy)
+            {
+                pChar--;
+                *pChar = '/';
+            }
 
 #ifndef _WIN32
-			closedir(pDir);
+            closedir(pDir);
 #endif
-		}
+        }
 
-		/* If this is not the last component of the path name, add a slash to
-		   the end of the current entry to form a full path to the next
-		   entry. */
-		if (i != pathComponentCount - 1)
-		{
-			fileNameCopy[strlen(fileNameCopy)] = '/';
-		}
-	}
+        /* If this is not the last component of the path name, add a slash to
+           the end of the current entry to form a full path to the next
+           entry. */
+        if (i != pathComponentCount - 1)
+        {
+            fileNameCopy[strlen(fileNameCopy)] = '/';
+        }
+    }
 
-	/* Everything checks out with the file name, so copy the case-sensitive
-	   result back over into the original file name string. */
-	dbgAssertOrIgnore(strlen(fileNameCopy) <= strlen(fileName));
-	strcpy(fileName, fileNameCopy);
+    /* Everything checks out with the file name, so copy the case-sensitive
+       result back over into the original file name string. */
+    dbgAssertOrIgnore(strlen(fileNameCopy) <= strlen(fileName));
+    strcpy(fileName, fileNameCopy);
 
-	return TRUE;
+    return TRUE;
 }
 
 #else  /* FILE_CASE_INSENSITIVE_SEARCH */
@@ -630,32 +630,32 @@ static bool8 fileNameCorrectCase (char* fileName)
    systems. */
 static bool8 fileNameCorrectCase (char* fileName)
 {
-	char fileNameCopy[PATH_MAX + 1];
-	struct stat fileInfo;
+    char fileNameCopy[PATH_MAX + 1];
+    struct stat fileInfo;
 
-	dbgAssertOrIgnore(fileName);
+    dbgAssertOrIgnore(fileName);
 
-	/* Make a copy of the file name string. */
-	dbgAssertOrIgnore(strlen(fileName) <= PATH_MAX);
-	strncpy(fileNameCopy, fileName, PATH_MAX);
-	fileNameCopy[PATH_MAX] = '\0';
+    /* Make a copy of the file name string. */
+    dbgAssertOrIgnore(strlen(fileName) <= PATH_MAX);
+    strncpy(fileNameCopy, fileName, PATH_MAX);
+    fileNameCopy[PATH_MAX] = '\0';
 
-	/* Compress any directory changes in the path and convert all slashes to
-	   forward slashes. */
-	fileNameReducePath(fileNameCopy);
-	if (fileNameCopy[0] == '\0')
-		return FALSE;
+    /* Compress any directory changes in the path and convert all slashes to
+       forward slashes. */
+    fileNameReducePath(fileNameCopy);
+    if (fileNameCopy[0] == '\0')
+        return FALSE;
 
-	/* Check if the file exists. */
-	if (stat(fileNameCopy, &fileInfo) != 0)
-		return FALSE;
+    /* Check if the file exists. */
+    if (stat(fileNameCopy, &fileInfo) != 0)
+        return FALSE;
 
-	/* File exists, so copy the reduced path string into the original file
-	   name string. */
-	dbgAssertOrIgnore(strlen(fileNameCopy) <= strlen(fileName));
-	strcpy(fileName, fileNameCopy);
+    /* File exists, so copy the reduced path string into the original file
+       name string. */
+    dbgAssertOrIgnore(strlen(fileNameCopy) <= strlen(fileName));
+    strcpy(fileName, fileNameCopy);
 
-	return TRUE;
+    return TRUE;
 }
 
 #endif  /* FILE_CASE_INSENSITIVE_SEARCH */
@@ -668,109 +668,122 @@ static bool8 fileNameCorrectCase (char* fileName)
     Inputs      : directoryName - Name of the directory to create.
     Return      : TRUE if successful, FALSE if not.
 ----------------------------------------------------------------------------*/
-bool8 fileMakeDirectory (const char* directoryName)
-{
-	char directoryCopy[PATH_MAX + 1];
-	size_t directoryLen;
+bool8 fileMakeDirectory(char const* directoryName) {
+    char directoryCopy[PATH_MAX + 1];
+    size_t directoryLen;
 
-	char* pChar;
+    char* pChar;
 
-	dbgAssertOrIgnore(directoryName != NULL);
-	dbgAssertOrIgnore(strlen(directoryName) <= PATH_MAX);
+    dbgAssertOrIgnore(directoryName != NULL);
+    dbgAssertOrIgnore(strlen(directoryName) <= PATH_MAX);
 
-	/* Make a copy of the directory name with which we can modify as
-	   needed. */
-	strncpy(directoryCopy, directoryName, PATH_MAX);
-	directoryCopy[PATH_MAX] = '\0';
+    /* Make a copy of the directory name with which we can modify as
+       needed. */
+    strncpy(directoryCopy, directoryName, PATH_MAX);
+    directoryCopy[PATH_MAX] = '\0';
 
-	/* Reduce the path name. */
-	fileNameReducePath(directoryCopy);
-
-	directoryLen = strlen(directoryCopy);
-	if (directoryLen == 0)
-		return TRUE;
-
-	/* Add a trailing slash to our directory name. */
-#ifdef _WIN32
-	if (directoryCopy[directoryLen - 1] != '\\')
-	{
-		directoryCopy[directoryLen] = '\\';
-		directoryLen++;
-		directoryCopy[directoryLen] = '\0';
-	}
-#else
-	if (directoryCopy[directoryLen - 1] != '/')
-	{
-		directoryCopy[directoryLen] = '/';
-		directoryLen++;
-		directoryCopy[directoryLen] = '\0';
-	}
-#endif
-
-	/* Find the first path element that isn't the root directory or a parent
-	   directory delimiter. */
-#ifdef _WIN32
-	pChar = strchr(directoryCopy, '\\');
-#else
-	pChar = strchr(directoryCopy, '/');
-#endif
-	if (pChar)
-	{
-		*pChar = '\0';
+    /* Reduce the path name. */
+    fileNameReducePath(directoryCopy);
 
 #ifdef _WIN32
-		if (isalpha(directoryCopy[0]) && directoryCopy[1] == ':' &&
-		    directoryCopy[2] == '\0')
-#else
-		if (directoryCopy[0] == '\0')
+    /*
+     * fileNameReducePath normalizes separators to '/', but the Windows
+     * directory walker below splits on '\'. Convert back so nested save
+     * folders are created one component at a time.
+     */
+    for (pChar = directoryCopy; *pChar; pChar++)
+    {
+        if (*pChar == '/')
+        {
+            *pChar = '\\';
+        }
+    }
 #endif
-		{
+
+    directoryLen = strlen(directoryCopy);
+    if (directoryLen == 0)
+        return TRUE;
+
+    /* Add a trailing slash to our directory name. */
 #ifdef _WIN32
-			*pChar = '\\';
-			pChar = strchr(pChar + 1, '\\');
+    if (directoryCopy[directoryLen - 1] != '\\')
+    {
+        directoryCopy[directoryLen] = '\\';
+        directoryLen++;
+        directoryCopy[directoryLen] = '\0';
+    }
 #else
-			*pChar = '/';
-			pChar = strchr(pChar + 1, '/');
+    if (directoryCopy[directoryLen - 1] != '/')
+    {
+        directoryCopy[directoryLen] = '/';
+        directoryLen++;
+        directoryCopy[directoryLen] = '\0';
+    }
 #endif
-			*pChar = '\0';
-		}
-	}
 
-	/* Create each directory as needed. */
-	while (pChar)
-	{
-		*pChar = 0;
+    /* Find the first path element that isn't the root directory or a parent
+       directory delimiter. */
+#ifdef _WIN32
+    pChar = strchr(directoryCopy, '\\');
+#else
+    pChar = strchr(directoryCopy, '/');
+#endif
+    if (pChar)
+    {
+        *pChar = '\0';
 
-		/* Check if the directory exists. */
-		if (stat(directoryCopy, &fileStat) == 0)
-		{
-			/* A filesystem entry exists, so make sure it's a directory. */
-			if (!S_ISDIR(fileStat.st_mode))
-				return FALSE;
-		}
-		else
-		{
-			/* Attempt to create the directory. */
+#ifdef _WIN32
+        if (isalpha(directoryCopy[0]) && directoryCopy[1] == ':' &&
+            directoryCopy[2] == '\0')
+#else
+        if (directoryCopy[0] == '\0')
+#endif
+        {
+#ifdef _WIN32
+            *pChar = '\\';
+            pChar = strchr(pChar + 1, '\\');
+#else
+            *pChar = '/';
+            pChar = strchr(pChar + 1, '/');
+#endif
+            *pChar = '\0';
+        }
+    }
+
+    /* Create each directory as needed. */
+    while (pChar)
+    {
+        *pChar = 0;
+
+        /* Check if the directory exists. */
+        if (stat(directoryCopy, &fileStat) == 0)
+        {
+            /* A filesystem entry exists, so make sure it's a directory. */
+            if (!S_ISDIR(fileStat.st_mode))
+                return FALSE;
+        }
+        else
+        {
+            /* Attempt to create the directory. */
 #if defined(_MSC_VER) || defined(__MINGW32__)
-			if (mkdir(directoryCopy) == -1)
+            if (mkdir(directoryCopy) == -1)
 #else
-			if (mkdir(directoryCopy, 0777) == -1)
+            if (mkdir(directoryCopy, 0777) == -1)
 #endif
-				return FALSE;
-		}
-		/* Continue with the next path element. */
+                return FALSE;
+        }
+        /* Continue with the next path element. */
 #ifdef _WIN32
-		*pChar = '\\';
-		pChar = strchr(pChar + 1, '\\');
+        *pChar = '\\';
+        pChar = strchr(pChar + 1, '\\');
 #else
-		*pChar = '/';
-		pChar = strchr(pChar + 1, '/');
+        *pChar = '/';
+        pChar = strchr(pChar + 1, '/');
 #endif
-	}
+    }
 
-	return TRUE;
+    return TRUE;
 }
-
 
 /*-----------------------------------------------------------------------------
     Name        : fileMakeDestinationDirectory
@@ -779,34 +792,32 @@ bool8 fileMakeDirectory (const char* directoryName)
     Return      : TRUE if the directory exists or could be created, FALSE if
                   not.
 ----------------------------------------------------------------------------*/
-bool8 fileMakeDestinationDirectory (const char* fileName)
-{
-	char directoryName[PATH_MAX + 1];
-	char* pChar0;
-	char* pChar1;
+bool8 fileMakeDestinationDirectory(char const* fileName) {
+    char directoryName[PATH_MAX + 1];
+    char* pChar0;
+    char* pChar1;
 
-	dbgAssertOrIgnore(fileName);
+    dbgAssertOrIgnore(fileName);
 
-	/* Make a copy of the directory name string, excluding the file itself. */
-	strncpy(directoryName, fileName, PATH_MAX);
-	directoryName[PATH_MAX] = '\0';
+    /* Make a copy of the directory name string, excluding the file itself. */
+    strncpy(directoryName, fileName, PATH_MAX);
+    directoryName[PATH_MAX] = '\0';
 
-	pChar0 = strrchr(directoryName, '/');
-	pChar1 = strrchr(directoryName, '\\');
-	if (pChar1 > pChar0)
-		pChar0 = pChar1;
+    pChar0 = strrchr(directoryName, '/');
+    pChar1 = strrchr(directoryName, '\\');
+    if (pChar1 > pChar0)
+        pChar0 = pChar1;
 
-	/* If the file is in the current directory, assume the directory
-	   exists. */
-	if (!pChar0)
-		return TRUE;
+    /* If the file is in the current directory, assume the directory
+       exists. */
+    if (!pChar0)
+        return TRUE;
 
-	/* Create the directory. */
-	*pChar0 = '\0';
+    /* Create the directory. */
+    *pChar0 = '\0';
 
-	return fileMakeDirectory(directoryName);
+    return fileMakeDirectory(directoryName);
 }
-
 
 /*-----------------------------------------------------------------------------
     Name        : fileLoadAlloc
@@ -824,9 +835,9 @@ sdword fileLoadAlloc(char *_fileName, void **address, udword flags)
     char  *memoryName = NULL,
           *fileName   = NULL;
     FILE  *inFile     = NULL;
-
+    
     bigFileConfiguration *whereFound = NULL;
-
+    
     udword nameLength    = 0,
            length        = 0,
            lengthRead    = 0,
@@ -847,7 +858,7 @@ sdword fileLoadAlloc(char *_fileName, void **address, udword flags)
                 {
                     logfileLogf(FILELOADSLOG, "%s | %s\n", whereFound->bigFileName, _fileName);
                 }
-
+                
                 return bigfileResult;
             }
         }
@@ -868,7 +879,7 @@ sdword fileLoadAlloc(char *_fileName, void **address, udword flags)
     {
         memoryName = fileName;
     }
-
+    
     length = fileSizeGet(_fileName, flags);                 //get size of file
     dbgAssertOrIgnore(length > 0);                                  //and verify it
     *address = memAllocAttempt(length, memoryName, (flags & (NonVolatile | Pyrophoric)) | MBF_String);//allocate the memory for this file
@@ -920,9 +931,9 @@ sdword fileLoad(char *_fileName, void *address, udword flags)
 {
     char  *fileName   = NULL;
     FILE  *inFile     = NULL;
-
+    
     bigFileConfiguration *whereFound = NULL;
-
+    
     udword length        = 0,
            lengthRead    = 0,
            bigFileIndex  = 0;
@@ -940,7 +951,7 @@ sdword fileLoad(char *_fileName, void *address, udword flags)
                 {
                     logfileLogf(FILELOADSLOG, "%s | %s\n", whereFound->bigFileName, _fileName);
                 }
-
+                
                 return bigfileResult;
             }
         }
@@ -1034,11 +1045,10 @@ sdword fileSave(char *_fileName, void *address, sdword length)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool fileExistsInBigFile(char *fileName)
-{
+bool32 fileExistsInBigFile(char *fileName) {
     udword fileIndex = 0;
     bigFileConfiguration *whereFound = NULL;
-
+    
     return bigFindFile(fileName, &whereFound, &fileIndex);
 }
 
@@ -1050,8 +1060,7 @@ bool fileExistsInBigFile(char *fileName)
     Outputs     : ..
     Return      : TRUE if file found, FALSE otherwise
 ----------------------------------------------------------------------------*/
-bool fileExists(char *_fileName, udword flags)
-{
+bool32 fileExists(char *_fileName, udword flags) {
     char *fileName;
 
     if (!IgnoreBigfiles && !bitTest(flags, FF_CDROM|FF_IgnoreBIG|FF_UserSettingsPath))
@@ -1092,7 +1101,7 @@ sdword fileSizeGet(char *_fileName, udword flags)
     {
         bigFileConfiguration *whereFound = NULL;
         udword fileIndex = 0;
-
+        
         if (bigFindFile(_fileName, &whereFound, &fileIndex))
         {
             length = (whereFound->tableOfContents.fileEntries + fileIndex)->realLength;
@@ -1146,9 +1155,9 @@ filehandle fileOpen(char *_fileName, udword flags)
     char *fileName;
     char localPath[PATH_MAX] = "";
     filehandle fh;
-    bool usingBigfile    = FALSE;
-    bool firstBufUse     = FALSE;
-    bool localFileExists = FALSE;
+    bool32 usingBigfile = FALSE;
+    bool32 firstBufUse = FALSE;
+    bool32 localFileExists = FALSE;
     int expandedSize, storedSize;
     BitFile *bitFile;
 
@@ -1183,7 +1192,7 @@ filehandle fileOpen(char *_fileName, udword flags)
         filePathPrepend(_fileName, FF_NoModifers);  // this ends up with the override path...
         strcpy(localPath, filePathTempBuffer);
     }
-
+    
     // don't fiddle with the path any more - we should have an explicit full path
     // at this point; the question is does a file exist there?
     localFileExists = fileExists(localPath, FF_IgnorePrepend);
@@ -1193,7 +1202,7 @@ filehandle fileOpen(char *_fileName, udword flags)
     {
         bigFileConfiguration *whereFound = NULL;
         udword fileIndex = 0;
-
+        
         if (bigFindFile(_fileName, &whereFound, &fileIndex))
         {
             // no write support for bigfiles currently
@@ -1201,7 +1210,7 @@ filehandle fileOpen(char *_fileName, udword flags)
             dbgAssertOrIgnore(!bitTest(flags, FF_WriteMode));
 
             usingBigfile = TRUE;
-
+            
             filesOpen[fh].usingBigfile  = TRUE;
             filesOpen[fh].bigFP         = whereFound->filePtr;
             filesOpen[fh].bigTOC        = &(whereFound->tableOfContents);
@@ -1226,9 +1235,9 @@ filehandle fileOpen(char *_fileName, udword flags)
                         {
                             firstBufUse = TRUE;
                         }
-
+                        
                         decompWorkspaceSize = filesOpen[fh].length + decompWorkspaceIncrement;
-                        decompWorkspaceP    = memRealloc(decompWorkspaceP, decompWorkspaceSize,
+                        decompWorkspaceP = (char *)memRealloc(decompWorkspaceP, decompWorkspaceSize,
                                                       "decompWorkspace", 0);
                         if (LogFileLoads)
                         {
@@ -1259,7 +1268,7 @@ filehandle fileOpen(char *_fileName, udword flags)
                 }
                 else // allocate a new, temporary buffer
                 {
-                    filesOpen[fh].decompBuf = memAlloc(filesOpen[fh].length, "decompBuf", 0);
+                    filesOpen[fh].decompBuf = (char *)memAlloc(filesOpen[fh].length, "decompBuf", 0);
 
                     if (LogFileLoads)
                     {
@@ -1296,10 +1305,12 @@ filehandle fileOpen(char *_fileName, udword flags)
 
     // resort to the good old disk filesystem
 
-    fileName = filePathPrepend(_fileName, flags);            //get full path
+    if (localFileExists) {
+        fileName = localPath;
+    } else {
+        fileName = filePathPrepend(_fileName, flags); // get full path
+    }
     fileNameCorrectCase(fileName);
-
-    //printf("fileOpen: %s \n", fileName);
 
     if (bitTest(flags, FF_AppendMode))
     {
@@ -1353,7 +1364,7 @@ filehandle fileOpen(char *_fileName, udword flags)
         }
         dbgFatalf(DBG_Loc, "fileOpen: cannot open file %s", fileName);
     }
-
+    
 #if FILE_VERBOSE_LEVEL >= 2
     dbgMessagef("fileOpen: '%s' (from filesystem) handle 0x%x, FILE *0x%x", fileName, fh, file);
 #endif
@@ -1851,19 +1862,19 @@ FILE *fileStream(filehandle handle)
 void filePathMaxBufferSet(char *buffer, char *path)
 {
     unsigned int path_len = 0;
-
+    
     dbgAssertOrIgnore(buffer != NULL);
     dbgAssertOrIgnore(path   != NULL);
-
+    
     path_len = strlen(path);
 
     dbgAssertOrIgnore(path_len < PATH_MAX);
 
     strncpy(buffer, path, PATH_MAX);
-
+    
     // make sure path is delimited
     strcat(buffer, "/");
-
+    
     fileNameReplaceSlashesInPlace(buffer);
 }
 
@@ -1901,13 +1912,22 @@ char *filePathPrepend(char *fileName, udword flags)
         strcpy(filePathTempBuffer, fileOverrideBigPath);
     }
 
+    // Fixup double backslash paths
+    int length = strlen(filePathTempBuffer);
+    if (length >= 2)
+    {
+        if((filePathTempBuffer[length - 1] == '\\') && (filePathTempBuffer[length - 2] == '\\'))
+        {
+            filePathTempBuffer[length - 1] = 0;
+        }
+    }
+
     strcat(filePathTempBuffer, fileName);
 
     return filePathTempBuffer;
 }
 
-bool fileCDROMPathSet(char *path)
-{
+bool32 fileCDROMPathSet(char *path) {
 #ifdef _WIN32
     char message[80];
 
@@ -1927,18 +1947,15 @@ void fileHomeworldDataPathSet(char *path)
     filePathMaxBufferSet(fileHomeworldDataPath, path);
 }
 
-bool fileOverrideBigPathSet(char *path)
-{
+bool32 fileOverrideBigPathSet(char *path) {
     filePathMaxBufferSet(fileOverrideBigPath, path);
     return TRUE;
 }
 
-bool fileUserSettingsPathSet(char *path)
-{
+bool32 fileUserSettingsPathSet(char *path) {
     filePathMaxBufferSet(fileUserSettingsPath, path);
     return TRUE;
 }
-
 
 //
 //  How to interpret the LOGFILELOADS output log:

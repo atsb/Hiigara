@@ -36,7 +36,6 @@
 #include "Universe.h"
 
 #ifdef _WIN32
-    #define WIN32_LEAN_AND_MEAN
     #include <windows.h>
 #endif
 
@@ -76,7 +75,7 @@ regionhandle svMassRegion      = NULL;
 fonthandle svShipViewFont = 0;
 fonthandle svShipStatFont = 0;
 
-bool ReZoom=TRUE;
+bool32 ReZoom=TRUE;
 
 real32 savecamMouseX = 0.0f;
 
@@ -104,7 +103,7 @@ scriptEntry ShipViewTweaks[] =
     makeEntry(svDeclination, scriptSetReal32CB),
     makeEntry(svZoomInScalar, scriptSetReal32CB),
     makeEntry(svZoomOutScalar,scriptSetReal32CB),
-
+    
     END_SCRIPT_ENTRY
 };
 
@@ -308,13 +307,14 @@ void svShipViewRender(featom* atom, regionhandle region)
     fonthandle currentFont;
     GLint viewPort[4];
     GLint box[4];
+    GLint shipViewX, shipViewY, shipViewWidth, shipViewHeight;
     ShipStaticInfo* info;
     real32 scale;
     sdword width, height;
     sdword x, y;
     keyindex key;
     char* keystring;
-    bool resetRender = FALSE;
+    bool32 resetRender = FALSE;
     char    temp[100];
 
     // facilitates smooth transition between auto/manual rotation of ship
@@ -323,7 +323,7 @@ void svShipViewRender(featom* atom, regionhandle region)
     static real32 time_user_rotated_view      = 0.0f;
            real32 real_time_angle             = 0.0f;
     static real32 user_real_angle_offset      = 0.0f;
-
+    
     rect = &region->rect;
     viewRect.x0 = 0;
     viewRect.y0 = 0;
@@ -385,7 +385,7 @@ void svShipViewRender(featom* atom, regionhandle region)
     if(svShipType != DefaultShip)
     {
         svCamera.closestZoom = info->minimumZoomDistance*svZoomInScalar;
-        svCamera.farthestZoom = (svCamera.closestZoom+info->staticheader.staticCollInfo.approxcollspheresize)*svZoomOutScalar;
+        svCamera.farthestZoom = (svCamera.closestZoom+info->common.staticCollInfo.approxcollspheresize)*svZoomOutScalar;
         if(ReZoom)
         {
             ReZoom=FALSE;
@@ -423,7 +423,7 @@ void svShipViewRender(featom* atom, regionhandle region)
             }
 
             svCamera.angle = real_time_angle + user_real_angle_offset;
-
+            
             // collapse pitch to default declination
             if (time_user_rotated_view > 0.0) {
                 if (universe.totaltimeelapsed > time_user_rotated_view + SV_PITCH_FLATTEN_SECS) {
@@ -434,7 +434,7 @@ void svShipViewRender(featom* atom, regionhandle region)
                     svCamera.declination = declination_user_rotated_to + (DEG_TO_RAD(svDeclination) - declination_user_rotated_to) * ((universe.totaltimeelapsed - time_user_rotated_view) / SV_PITCH_FLATTEN_SECS);
                 }
             }
-
+            
             if (svMouseInside) mouseCursorShow();
         }
     }
@@ -449,8 +449,21 @@ void svShipViewRender(featom* atom, regionhandle region)
     height = drawRect.y1 - drawRect.y0;
 
     glGetIntegerv(GL_VIEWPORT, viewPort);
-    glViewport(drawRect.x0, MAIN_WindowHeight - drawRect.y1, width, height);
 
+    // Fix up the viewport for the ship view
+    // Since we request a fullscreen window and not true fullscreen the MAIN_WindowX values
+    // do not represent the actual render resolution. Only the ship view messes with the
+    // viewport and trips over this disconnect. Fix this up here until we have a clean
+    // solution for UI scaling and windows vs fullscreen rendering.
+    // original code: glViewport(drawRect.x0, MAIN_WindowHeight - drawRect.y1, width, height);
+    float factorX = (float)viewPort[2]/(float)MAIN_WindowWidth;
+    float factorY = (float)viewPort[3]/(float)MAIN_WindowHeight;
+    shipViewX = viewPort[0] + (GLint)(drawRect.x0 * factorX + 0.5f);
+    shipViewY = viewPort[1] + viewPort[3] - (GLint)(drawRect.y1 * factorY + 0.5f);
+    shipViewWidth = (GLint)(width * factorX + 0.5f);
+    shipViewHeight = (GLint)(height * factorY + 0.5f);
+    glViewport(shipViewX, shipViewY, shipViewWidth, shipViewHeight);
+    
     primModeSet2();
     if (!resetRender)
     {
@@ -460,15 +473,15 @@ void svShipViewRender(featom* atom, regionhandle region)
 
     glEnable(GL_SCISSOR_TEST);
     glGetIntegerv(GL_SCISSOR_BOX, box);
-    glScissor(drawRect.x0, MAIN_WindowHeight - drawRect.y1, width, height);
+    /* Scissor and viewport use the same drawable-pixel rectangle. Mixing the
+       logical UI coordinates here clips the ship model after a mode change. */
+    glScissor(shipViewX, shipViewY, shipViewWidth, shipViewHeight);
     glClear(GL_DEPTH_BUFFER_BIT);
     glDisable(GL_SCISSOR_TEST);
 
-    rndPerspectiveCorrection(TRUE);
-
-    //svCamera.lookatpoint.x = -info->staticheader.staticCollInfo.collsphereoffset.z * scale;
-    //svCamera.lookatpoint.y = -info->staticheader.staticCollInfo.collsphereoffset.x * scale;
-    //svCamera.lookatpoint.z = -info->staticheader.staticCollInfo.collsphereoffset.y * scale;
+    //svCamera.lookatpoint.x = -info->common.staticCollInfo.collsphereoffset.z * scale;
+    //svCamera.lookatpoint.y = -info->common.staticCollInfo.collsphereoffset.x * scale;
+    //svCamera.lookatpoint.z = -info->common.staticCollInfo.collsphereoffset.y * scale;
     if (svShipType == DefaultShip)
     {
         svCamera.lookatpoint.x=0.0f;
@@ -477,9 +490,9 @@ void svShipViewRender(featom* atom, regionhandle region)
     }
     else
     {
-        svCamera.lookatpoint.x = -info->staticheader.staticCollInfo.collsphereoffset.z;
-        svCamera.lookatpoint.y = -info->staticheader.staticCollInfo.collsphereoffset.x;
-        svCamera.lookatpoint.z = -info->staticheader.staticCollInfo.collsphereoffset.y;
+        svCamera.lookatpoint.x = -info->common.staticCollInfo.collsphereoffset.z;
+        svCamera.lookatpoint.y = -info->common.staticCollInfo.collsphereoffset.x;
+        svCamera.lookatpoint.z = -info->common.staticCollInfo.collsphereoffset.y;
     }
 
     cameraSetEyePosition(&svCamera);
@@ -527,12 +540,12 @@ void svShipViewRender(featom* atom, regionhandle region)
         sdword index;
         //try player index colours first
         index = universe.curPlayerIndex;
-        if (info->teamColor[index] == 0)
+        if (info->shipOrDerelict.teamColor[index] == 0)
         {
             //colour scheme doesn't exist, search for something valid
             for (index = 0; index < MAX_MULTIPLAYER_PLAYERS; index++)
             {
-                if (info->teamColor[index] != 0)
+                if (info->shipOrDerelict.teamColor[index] != 0)
                 {
                     break;
                 }
@@ -544,7 +557,7 @@ void svShipViewRender(featom* atom, regionhandle region)
                 index = universe.curPlayerIndex;
             }
         }
-        meshRender((meshdata *)info->staticheader.LOD->level[0].pData, index);
+        meshRender((meshdata *)info->common.LOD->level[0].pData, index);
     }
 
     glDisable(GL_NORMALIZE);
@@ -554,11 +567,9 @@ void svShipViewRender(featom* atom, regionhandle region)
     primModeSet2();
 
     glScissor(box[0], box[1], box[2], box[3]);
-    //glViewport(viewPort[0], viewPort[1], viewPort[2], viewPort[3]);
-    glViewport(0, 0, MAIN_WindowWidth, MAIN_WindowHeight);
+    glViewport(viewPort[0], viewPort[1], viewPort[2], viewPort[3]);
 
     rndLightingEnable(FALSE);
-    rndPerspectiveCorrection(FALSE);
 
     x = rect->x0 + 2 + SV_ViewMargin;
     y = rect->y0 + 2 + SV_ViewMargin;
@@ -837,7 +848,7 @@ void svArmorRender(featom *atom, regionhandle region)
 
     currentFont = fontMakeCurrent(svShipStatFont);
 
-    sprintf(buftemp,"%d",(udword) info->maxhealth);
+    sprintf(buftemp,"%d",(udword) info->health.maxhealth);
     sprintf(buf,ShipStatToNiceStr(Armor),buftemp);
 
     width = fontWidthf("%s",buf);
@@ -889,7 +900,7 @@ void svTopSpeedRender(featom *atom, regionhandle region)
 
     currentFont = fontMakeCurrent(svShipStatFont);
 
-    //sprintf(buf,"%d", (uword)info->staticheader.maxvelocity);
+    //sprintf(buf,"%d", (uword)info->common.maxvelocity);
     //topspeed contains a %d for the numerical location of the maxvelocity
     if(info->shiptype == Probe)
     {
@@ -898,7 +909,7 @@ void svTopSpeedRender(featom *atom, regionhandle region)
     }
     else
     {
-        sprintf(buftemp,"%d",(udword) info->staticheader.maxvelocity);
+        sprintf(buftemp,"%d",(udword) info->common.maxvelocity);
         sprintf(buf,ShipStatToNiceStr(TopSpeed),buftemp);
     }
     fontPrintf(
@@ -952,9 +963,9 @@ void svMassRender(featom *atom, regionhandle region)
 
     currentFont = fontMakeCurrent(svShipStatFont);
 
-    //sprintf(buf, "%d", (uword)info->staticheader.mass);
+    //sprintf(buf, "%d", (uword)info->common.mass);
     //Mass str contains a %d for the mass to expand into
-    sprintf(buftemp,"%d",(udword)info->staticheader.mass);
+    sprintf(buftemp,"%d",(udword)info->common.mass);
     sprintf(buf,ShipStatToNiceStr(Mass),buftemp);
 
     width = fontWidthf("%s",
@@ -1103,9 +1114,9 @@ calcmanjump:
         return;
     }
 //calculate maneuverability
-    turnspeed = statinfo->turnspeedstat[TURN_YAW]+
-                statinfo->turnspeedstat[TURN_PITCH]+
-                statinfo->turnspeedstat[TURN_ROLL];
+    turnspeed = statinfo->guidance.turnspeedstat[TURN_YAW]+
+                statinfo->guidance.turnspeedstat[TURN_PITCH]+
+                statinfo->guidance.turnspeedstat[TURN_ROLL];
     if(turnspeed < TW_SV_MAN_VERY_LOW)
         man=1;
     else if(turnspeed < TW_SV_MAN_LOW)
@@ -1118,3 +1129,4 @@ calcmanjump:
         man=5;
     goto calcmanjump;
 }
+

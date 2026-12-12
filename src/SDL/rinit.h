@@ -17,16 +17,12 @@ typedef struct rmode
 } rmode;
 
 #define RIN_TYPE_OPENGL   1
-#define RIN_TYPE_DIRECT3D 2
-#define RIN_TYPE_SOFTWARE 4
 
 typedef struct rdevice
 {
     int type;
     char data[64];
     char name[64];
-    unsigned int devcaps;
-    unsigned int devcaps2;
 
     struct rmode* modes;
 

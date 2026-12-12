@@ -1,3 +1,4 @@
+#include "ui_scale.h"
 /*=============================================================================
     Name    : FeFlow.c
     Purpose : Functions for processing front end screens
@@ -52,13 +53,13 @@
 /*=============================================================================
     Data:
 =============================================================================*/
-extern bool mrMenuDontDisappear;  //TRUE if the menu shouldn't disappear
+extern bool32 mrMenuDontDisappear;  //TRUE if the menu shouldn't disappear
 
 //TRUE if a blank screen is to be skipped by not flipping buffers
 sdword feDontFlush = FALSE;
 
 //global variable indicating total redraw should occur
-bool feRenderEverything = TRUE;
+bool32 feRenderEverything = TRUE;
 
 //list of front end callbacks
 sdword feNumberCallbacks = FE_NumberCallbacks;
@@ -150,7 +151,7 @@ void uicTestTextEntry(char *name, featom *atom)
     Outputs     : Searches the feCallback list for a match and executes match
     Return      : void
 ----------------------------------------------------------------------------*/
-void feFunctionExecute(char *name, featom *atom, bool firstcall)
+void feFunctionExecute(char *name, featom *atom, bool32 firstcall)
 {
     sdword index;
 
@@ -1015,6 +1016,83 @@ sdword feFindChildrenForARegion(regionhandle region, regionhandle *firstChild)
     return(totalHits);
 }
 */
+
+sdword feFindChildrenInner(regionhandle region) {
+    static ubyte feCanStack[] = {
+        /* 0                            */ FALSE,
+        /* FA_UserRegion = 1,           */ TRUE,
+        /* FA_StaticText,               */ TRUE,
+        /* FA_Button,                   */ TRUE,
+        /* FA_CheckBox,                 */ TRUE,
+        /* FA_ToggleButton,             */ TRUE,
+        /* FA_ScrollBar,                */ FALSE,
+        /* FA_StatusBar,                */ FALSE,
+        /* FA_TextEntry,                */ TRUE,
+        /* FA_ListViewExpandButton,     */ FALSE,
+        /* FA_TitleBar,                 */ FALSE,
+        /* FA_MenuItem,                 */ TRUE,
+        /* FA_RadioButton,              */ TRUE,
+        /* FA_CutoutRegion,             */ FALSE,
+        /* FA_DecorativeRegion,         */ FALSE,
+        /* FA_Divider,                  */ FALSE,
+        /* FA_ListWindow,               */ FALSE,
+        /* FA_BitmapButton,             */ TRUE,
+        /* FA_HorizSlider,              */ FALSE,
+        /* FA_VertSlider,               */ FALSE,
+        /* FA_DragButton,               */ TRUE,
+        /* FA_OpaqueDecorativeRegion,   */ FALSE,
+    };
+
+    sdword hits = 0;
+    while (region != NULL) {
+        featom *atom = (featom *)region->atom;
+        if ((region->userID > 255) && feCanStack[atom->type]) {
+            // scan previous members and see if they want to become children
+            regionhandle child = region->previous;
+
+            while (child != NULL) {
+                if (regRegionInside(child, region)) {
+                    hits++;
+
+                    // remove child from siblings
+                    if (child->previous == NULL) {
+                        child->next->previous = NULL;
+                        child->parent->child = child->next;
+                    } else {
+                        child->previous->next = child->next;
+                        child->next->previous = child->previous;
+                    }
+
+                    child->previous = NULL;
+                    child->next = NULL;
+
+                    // add child to children
+                    if (region->child == NULL) {
+                        region->child = child;
+                    } else {
+                        regionhandle sibling;
+                        for (sibling = region->child; sibling->next != NULL;) {
+                            sibling = sibling->next;
+                        }
+
+                        sibling->next = child;
+                        child->previous = sibling;
+                    }
+
+                    // re-parent
+                    child->parent = region;
+
+                    return hits; // RESTART
+                }
+
+                child = child->previous;
+            }
+        }
+        region = region->next;
+    }
+    return hits;
+}
+
 /*-----------------------------------------------------------------------------
     Name        : feFindChildren
     Description : for all children of the base region, find possible other children inside
@@ -1023,109 +1101,11 @@ sdword feFindChildrenForARegion(regionhandle region, regionhandle *firstChild)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-static ubyte feCanStack[] =
-{
-/* 0                            */ FALSE,
-/* FA_UserRegion = 1,           */ TRUE,
-/* FA_StaticText,               */ TRUE,
-/* FA_Button,                   */ TRUE,
-/* FA_CheckBox,                 */ TRUE,
-/* FA_ToggleButton,             */ TRUE,
-/* FA_ScrollBar,                */ FALSE,
-/* FA_StatusBar,                */ FALSE,
-/* FA_TextEntry,                */ TRUE,
-/* FA_ListViewExpandButton,     */ FALSE,
-/* FA_TitleBar,                 */ FALSE,
-/* FA_MenuItem,                 */ TRUE,
-/* FA_RadioButton,              */ TRUE,
-/* FA_CutoutRegion,             */ FALSE,
-/* FA_DecorativeRegion,         */ FALSE,
-/* FA_Divider,                  */ FALSE,
-/* FA_ListWindow,               */ FALSE,
-/* FA_BitmapButton,             */ TRUE,
-/* FA_HorizSlider,              */ FALSE,
-/* FA_VertSlider,               */ FALSE,
-/* FA_DragButton,               */ TRUE,
-/* FA_OpaqueDecorativeRegion,   */ FALSE,
-};
-void feFindChildren(regionhandle baseRegion)
-{
-    regionhandle region, child, sibling, lastRegion;
-    sdword hits = 1;
-    featom *atom;
-
-RESTART:
-    if (!hits)
-    {
-        return;
-    }
-    region = baseRegion->child;
-    if (region == NULL)
-    {
-        return;
-    }
-
-    hits = 0;
-    while (region != NULL)
-    {
-        atom = (featom *)region->userID;
-        if ((region->userID > 255) && feCanStack[atom->type])
-        {
-            //scan previous members and see if they want to become children
-            child = region->previous;
-
-            lastRegion = region;
-
-            while (child != NULL)
-            {
-                if (regRegionInside(child, region))
-                {
-                    hits++;
-
-                    //remove child from siblings
-                    if (child->previous == NULL)
-                    {
-                        child->next->previous = NULL;
-                        child->parent->child = child->next;
-                    }
-                    else
-                    {
-                        child->previous->next = child->next;
-                        child->next->previous = child->previous;
-                    }
-
-                    child->previous = NULL;
-                    child->next = NULL;
-
-                    //add child to children
-                    if (region->child == NULL)
-                    {
-                        region->child = child;
-                    }
-                    else
-                    {
-                        for (sibling = region->child; sibling->next != NULL;)
-                        {
-                            sibling = sibling->next;
-                        }
-
-                        sibling->next = child;
-                        child->previous = sibling;
-                    }
-
-                    //re-parent
-                    child->parent = region;
-
-                    goto RESTART;
-                }
-
-                lastRegion = child;
-                child = child->previous;
-            }
-
-        }
-        region = region->next;
-    }
+void feFindChildren(regionhandle baseRegion) {
+    sdword hits;
+    do {
+        hits = feFindChildrenInner(baseRegion->child);
+    } while (hits != 0);
 }
 
 /*-----------------------------------------------------------------------------
@@ -1189,7 +1169,7 @@ udword feBaseRegionDrag(regionhandle region, sdword ID, udword event, udword dat
                     atom and regChildAlloc for a base 'dummy' region.
     Return      : Pointer to base 'dummy' region
 ----------------------------------------------------------------------------*/
-regionhandle feRegionsAdd(regionhandle parent, fescreen *screen, bool moveToFront)
+regionhandle feRegionsAdd(regionhandle parent, fescreen *screen, bool32 moveToFront)
 {
     sdword index;
     regionhandle baseRegion, region;
@@ -1371,10 +1351,10 @@ regionhandle feRegionsAdd(regionhandle parent, fescreen *screen, bool moveToFron
                 *(scatom)       = *(atom);
                 scatom->name    = "feStandardScrollBarFunction";
                 scatom->type    = FA_ScrollBar;
-                scatom->x       = atom->x+atom->width+LW_WindowXBarSpace;
-                scatom->y       = atom->y+LW_BarYPos;
-                scatom->width   = LW_BarWidth;
-                scatom->height  = atom->height+LW_BarHeight;
+                scatom->x       = atom->x+atom->width+catUIScaleLength(LW_WindowXBarSpace);
+                scatom->y       = atom->y+catUIScaleLength(LW_BarYPos);
+                scatom->width   = catUIScaleLength(LW_BarWidth);
+                scatom->height  = atom->height+catUIScaleLength(LW_BarHeight);
                 scatom->pData   = NULL;
                 scatom->attribs = NULL;
 
@@ -1574,12 +1554,12 @@ void feShutdown(void)
 ----------------------------------------------------------------------------*/
 sdword feResRepositionCentredX(sdword x)
 {
-    return (x + ((MAIN_WindowWidth - 640) / 2));
+    return catUIScaleX(x);
 }
 
 sdword feResRepositionCentredY(sdword y)
 {
-    return (y + ((MAIN_WindowHeight - 480) / 2));
+    return catUIScaleY(y);
 }
 
 /*-----------------------------------------------------------------------------
@@ -1622,11 +1602,13 @@ void feResRescaleBackground(featom* atom)
 
     x0 = feResRepositionCentredX(0);
     y0 = feResRepositionCentredY(0);
-    x1 = feResRepositionCentredX(640 - 1);
-    y1 = feResRepositionCentredY(480 - 1);
+    x1 = feResRepositionCentredX(640);
+    y1 = feResRepositionCentredY(480);
 
     atom->x = feResRepositionCentredX(atom->x);
     atom->y = feResRepositionCentredY(atom->y);
+    atom->width = catUIScaleLength(atom->width);
+    atom->height = catUIScaleLength(atom->height);
 
     //top edge
     if (atom->y <= y0)
@@ -1647,14 +1629,14 @@ void feResRescaleBackground(featom* atom)
     //bottom edge
     if ((atom->y + atom->height) >= y1)
     {
-        bottom = MAIN_WindowHeight - 1;
+        bottom = MAIN_WindowHeight;
         atom->height = bottom - atom->y;
     }
 
     //right edge
     if ((atom->x + atom->width) >= x1)
     {
-        right = MAIN_WindowWidth - 1;
+        right = MAIN_WindowWidth;
         atom->width = right - atom->x;
     }
 }
@@ -1666,7 +1648,7 @@ void feResRescaleBackground(featom* atom)
     Outputs     :
     Return      : TRUE or FALSE
 ----------------------------------------------------------------------------*/
-bool fePointOnScreen(sdword x, sdword y)
+bool32 fePointOnScreen(sdword x, sdword y)
 {
     if ((x >= 0) &&
         (y >= 0) &&
@@ -1688,7 +1670,7 @@ bool fePointOnScreen(sdword x, sdword y)
     Outputs     :
     Return      : TRUE or FALSE
 ----------------------------------------------------------------------------*/
-bool feAtomOnScreen(featom* atom)
+bool32 feAtomOnScreen(featom* atom)
 {
     if (fePointOnScreen(atom->x, atom->y) ||
         fePointOnScreen(atom->x + atom->width, atom->y) ||
@@ -1703,6 +1685,153 @@ bool feAtomOnScreen(featom* atom)
     }
 }
 
+#ifdef HW_PTR_64
+char *stpcpy_reimplementation(char * dest, const char * src)
+{
+  while ((*dest++ = *src++) != '\0')
+    /* nothing */;
+  return --dest;
+}
+
+void feScreensLoadAndConvertTo64Bit(char *fileName, void** loadAddress)
+{
+    int i;
+    int j;
+    int k;
+    int offset;
+
+    ubyte *oldrootptr = NULL;
+    ubyte *newrootptr = NULL;
+
+    fibfileheader *header = NULL;
+    
+    fescreen_disk *oldfescreen = NULL;
+    fescreen *newfescreen = NULL;
+
+    ubyte *oldptr = NULL;
+    ubyte *newptr = NULL;
+
+    struct tagfelink_disk * oldfelink = NULL;
+    struct tagfelink * newfelink = NULL;
+
+    struct tagfeatom * newfeatom = NULL;
+    struct tagfeatom_disk * oldfeatom = NULL;
+
+    int oldlength;
+
+    oldlength = fileLoadAlloc(fileName, (void **)&oldrootptr, NonVolatile);
+
+    header = oldptr = oldrootptr;
+  
+
+    oldfescreen = oldrootptr + sizeof(fibfileheader); 
+  
+//    newfescreen = newptr = newrootptr = malloc(sizeof(fescreen) * header->nScreens);
+    newrootptr = memAlloc(2* oldlength, "feflow 64bit conversion", 0); 
+    newfescreen = newrootptr +sizeof(fibfileheader);
+
+    newptr = (void *)((sizeof(fescreen) * header->nScreens)+ newrootptr+ sizeof(fibfileheader));
+    memset(newrootptr, 0,2*oldlength);
+    memcpy(newrootptr, oldrootptr, sizeof(fibfileheader));
+
+    for (i = 0; i<header->nScreens; i++, oldfescreen++, newfescreen++){
+      newfescreen->name = (char *)((Uint64)newptr - (Uint64)newrootptr );
+      newptr = stpcpy_reimplementation(newptr,  (char *)((Uint64)oldfescreen->name + oldrootptr) );
+      newptr = (void*)(((Uint64)newptr + 8) & ((Uint64) ~7)); 
+      newfescreen->flags = oldfescreen->flags ;
+      newfescreen->nLinks = oldfescreen->nLinks ;
+      newfescreen->nAtoms = oldfescreen->nAtoms ;
+      newfescreen->links = (struct tagfelink *)((Uint64)newptr - (Uint64)newrootptr);
+
+      newfelink = (struct tagfelink*) newptr;
+      newptr += sizeof(struct tagfelink) * oldfescreen->nLinks;
+
+      oldfelink= (struct tagfelink_disk *)((Uint64)oldfescreen->links + oldrootptr);
+
+      for(j=0; j<oldfescreen->nLinks;j++,newfelink++,oldfelink++){
+        newfelink->name = (char *)((Uint64)newptr - (Uint64)newrootptr );
+        newptr = stpcpy_reimplementation(newptr,  (char *)((Uint64)oldfelink->name + oldrootptr) );
+        newptr = (void*)(((Uint64)newptr + 8) & ((Uint64) ~7)); 
+        
+        newfelink->flags = oldfelink->flags;
+
+        newfelink->linkToName = (char *)((Uint64)newptr - (Uint64)newrootptr );
+        newptr = stpcpy_reimplementation(newptr,  (char *)((Uint64)oldfelink->linkToName + oldrootptr) );
+        newptr = (void*)(((Uint64)newptr + 8) & ((Uint64) ~7)); 
+      }
+
+      newfescreen->atoms = (struct tagfeatom *)((Uint64)newptr - (Uint64)newrootptr);
+      newfeatom = ( struct tagfeatom*) newptr;
+      oldfeatom = (struct tagfeatom_disk*) ((Uint64)oldfescreen->atoms + oldrootptr);
+      newptr += sizeof(struct tagfeatom) * oldfescreen->nAtoms;
+
+      for(j=0; j<oldfescreen->nAtoms;j++,newfeatom++,oldfeatom++){
+        if (oldfeatom->name != 0){
+          newfeatom->name = (char *)((Uint64)newptr - (Uint64)newrootptr );
+          newptr = stpcpy_reimplementation(newptr,  (char *)((Uint64)oldfeatom->name + oldrootptr) );
+          newptr = (void*)(((Uint64)newptr + 8) & ((Uint64) ~7)); 
+        }
+        newfeatom->flags = oldfeatom->flags;
+        newfeatom->status = oldfeatom->status;
+        newfeatom->type = oldfeatom->type;
+        newfeatom->borderWidth = oldfeatom->borderWidth;
+        newfeatom->tabstop = oldfeatom->tabstop;
+        newfeatom->borderColor = oldfeatom->borderColor;
+        newfeatom->contentColor = oldfeatom->contentColor;
+        newfeatom->x = oldfeatom->x;
+        newfeatom->loadedX = oldfeatom->loadedX;
+        newfeatom->y = oldfeatom->y;
+        newfeatom->loadedY = oldfeatom->loadedY;
+        newfeatom->width = oldfeatom->width;
+        newfeatom->loadedWidth = oldfeatom->loadedWidth;
+        newfeatom->height = oldfeatom->height;
+        newfeatom->loadedHeight = oldfeatom->loadedHeight;
+        if (oldfeatom->pData != 0){
+          if (oldfeatom->type == FA_RadioButton){
+            newfeatom->pData = oldfeatom->pData;
+          } else {
+            newfeatom->pData = (ubyte *)((Uint64)newptr - (Uint64)newrootptr );
+            newptr = stpcpy_reimplementation(newptr,  (char *)((Uint64)oldfeatom->pData + oldrootptr) );
+            newptr = (void*)(((Uint64)newptr + 8) & ((Uint64) ~7));
+          }
+        }
+        if (oldfeatom->attribs != 0){
+          newfeatom->attribs = (ubyte *)((Uint64)newptr - (Uint64)newrootptr );
+          newptr = stpcpy_reimplementation(newptr,  (char *)((Uint64)oldfeatom->attribs + oldrootptr) );
+          newptr = (void*)(((Uint64)newptr + 8) & ((Uint64) ~7)); 
+        }
+//        strncpy(newfeatom->hotKeyModifiers, oldfeatom->hotKeyModifiers, 1);
+        newfeatom->hotKeyModifiers = oldfeatom->hotKeyModifiers;
+        strncpy(newfeatom->hotKey, oldfeatom->hotKey, FE_NumberLanguages);
+        newfeatom->drawstyle[0] = oldfeatom->drawstyle[0];
+        newfeatom->drawstyle[1] = oldfeatom->drawstyle[1];
+        if ((oldfeatom->region != 0) && (oldfeatom->region !=0xcdcdcdcd)){
+          newfeatom->region = (char *)((Uint64)newptr - (Uint64)newrootptr );
+          newptr = stpcpy_reimplementation(newptr,  (char *)((Uint64)oldfeatom->region + oldrootptr) );
+          newptr = (void*)(((Uint64)newptr + 8) & ((Uint64) ~7)); 
+        }
+
+
+
+
+      }
+
+    }
+
+    newfescreen=newrootptr;
+    oldfescreen=oldrootptr + sizeof(fibfileheader);
+
+    oldfelink= (struct tagfelink_disk *)((Uint64)oldfescreen->links + oldrootptr);
+    newfelink = (struct tagfelink*) newptr;
+
+
+    memFree(oldrootptr);
+
+    *loadAddress = newrootptr;
+}
+#endif
+
+
 /*-----------------------------------------------------------------------------
     Name        : feScreensLoad
     Description : Load in a file containing any number of front end screens
@@ -1716,12 +1845,10 @@ fibfileheader *feScreensLoad(char *fileName)
     fibfileheader *header;
     fescreen *screen;
     sdword screenIndex, index;
-    bool menuItemsPresent;
+    bool32 menuItemsPresent;
 
-#ifdef _X86_64
-    char newFileName[80];
-    sprintf(newFileName, "%s.64",fileName);
-    fileLoadAlloc(newFileName, (void **)&loadAddress, NonVolatile);
+#ifdef HW_PTR_64
+    feScreensLoadAndConvertTo64Bit(fileName, (void **)&loadAddress);
 #else
     fileLoadAlloc(fileName, (void **)&loadAddress, NonVolatile);     //load in the file
 #endif
@@ -1765,8 +1892,8 @@ fibfileheader *feScreensLoad(char *fileName)
         {
             dbgMessagef("WARNING atoms %s not byte aligned",fileName);
         }
-        screen->links = (memsize)loadAddress + (ubyte *)screen->links;      //update list pointers
-        screen->atoms = (memsize)loadAddress + (ubyte *)screen->atoms;
+        screen->links = (felink *)((memsize)loadAddress + (memsize)screen->links);      //update list pointers
+        screen->atoms = (featom *)((memsize)loadAddress + (memsize)screen->atoms);
         for (index = 0; index < screen->nLinks; index++)
         {                                                   //for each link in screen
 
@@ -1818,10 +1945,6 @@ fibfileheader *feScreensLoad(char *fileName)
                 menuItemsPresent = TRUE;
             }
         }
-        if (strcmp(screen->name, "HyperspaceRollCall") == 0)
-        {
-            menuItemsPresent = TRUE;
-        }
         for (index = 0; index < screen->nAtoms; index++)
         {                                                   //for each atom in screen
             screen->atoms[index].region = NULL;
@@ -1858,6 +1981,8 @@ fibfileheader *feScreensLoad(char *fileName)
 
                     screen->atoms[index].x = feResRepositionCentredX(screen->atoms[index].x);
                     screen->atoms[index].y = feResRepositionCentredY(screen->atoms[index].y);
+                    screen->atoms[index].width = catUIScaleLength(screen->atoms[index].width);
+                    screen->atoms[index].height = catUIScaleLength(screen->atoms[index].height);
                 }
             }
 
@@ -1873,7 +1998,7 @@ fibfileheader *feScreensLoad(char *fileName)
                 }
                 if (screen->atoms[index].flags & FAF_Bitmap)
                 {                                           //if this is a bitmap
-                    /* _asm nop */
+                    dbgNonFatal(DBG_Loc,"FAF_Bitmap: No Operation.");
                     //...code to load in the bitmap and set new pointer
                 }
                 else if (screen->atoms[index].type != FA_RadioButton)
@@ -2008,11 +2133,11 @@ sdword feDrawCallbackAddMultiple(fedrawcallback *table)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool feAllScreensReposition(void)
+bool32 feAllScreensReposition(void)
 {
     sdword index, a;
     fescreen* screen;
-    bool hasMenus;
+    bool32 hasMenus;
     featom* atom;
 
     for (index = 0; index < feScreenIndex; index++)
@@ -2027,10 +2152,6 @@ bool feAllScreensReposition(void)
                 hasMenus = TRUE;
                 break;
             }
-        }
-        if (strcmp(screen->name, "HyperspaceRollCall") == 0)
-        {
-            hasMenus = TRUE;
         }
 
         if (hasMenus)
@@ -2066,6 +2187,8 @@ bool feAllScreensReposition(void)
 
                 atom->x = feResRepositionCentredX(atom->x);
                 atom->y = feResRepositionCentredY(atom->y);
+                atom->width = catUIScaleLength(atom->width);
+                atom->height = catUIScaleLength(atom->height);
             }
         }
     }
@@ -2444,10 +2567,10 @@ udword feMenuItemProcess(regionhandle region, smemsize ID, udword event, udword 
                 screentodraw = feScreenFind(link->linkToName);
                 if (screentodraw->atoms->flags&FAF_Popup)
                 {
-                    if (region->rect.x1 + feMenuOverlapMarginX + screentodraw->atoms->width > MAIN_WindowWidth)
+                    if (region->rect.x1 + feMenuOverlapMarginX + catUIScaleLength(screentodraw->atoms->width) > MAIN_WindowWidth)
                     {
                         feMenuStart(feStack[feStackIndex].parentRegion, screentodraw,
-                                    region->rect.x0 - feMenuOverlapMarginX - screentodraw->atoms->width,
+                                    region->rect.x0 - feMenuOverlapMarginX - catUIScaleLength(screentodraw->atoms->width),
                                     region->rect.y0 + feMenuOverlapMarginY);//start new menu
                     }
                     else
@@ -2594,6 +2717,18 @@ regionhandle feMenuRegionsAdd(regionhandle parent, fescreen *screen, sdword x, s
     regionhandle baseRegion, region = NULL;
     featom *atom;
     buttonhandle button;
+    bool32 hasMenus = FALSE;
+
+    /* Non-menu screens are already converted to display pixels by the
+       screen loader/repositioner. Menu screens are converted when allocated. */
+    for (index = 0; index < screen->nAtoms; index++)
+    {
+        if (screen->atoms[index].type == FA_MenuItem)
+        {
+            hasMenus = TRUE;
+            break;
+        }
+    }
 
     //for menus, the base region will be full screen, to allow the user to kill menu
     //by right or left-clicking outside the menus
@@ -2611,45 +2746,53 @@ regionhandle feMenuRegionsAdd(regionhandle parent, fescreen *screen, sdword x, s
     baseRegion->drawstyle[0] = atom->drawstyle[0];
     baseRegion->drawstyle[1] = atom->drawstyle[1];
 
-    if (x + atom->x - feMenuScreenMarginX < 0)
+    if (x + (hasMenus ? catUIScaleLength(atom->x) : atom->x) - feMenuScreenMarginX < 0)
     {
-        x -= x + atom->x;
+        x -= x + (hasMenus ? catUIScaleLength(atom->x) : atom->x);
     }
-    if (y + atom->y - feMenuScreenMarginY < 0)
+    if (y + (hasMenus ? catUIScaleLength(atom->y) : atom->y) - feMenuScreenMarginY < 0)
     {
-        y -= y + atom->y;
+        y -= y + (hasMenus ? catUIScaleLength(atom->y) : atom->y);
     }
-    if (x + atom->x + atom->width + feMenuScreenMarginX > MAIN_WindowWidth)
+    if (x + (hasMenus ? catUIScaleLength(atom->x) : atom->x) +
+        (hasMenus ? catUIScaleLength(atom->width) : atom->width) + feMenuScreenMarginX > MAIN_WindowWidth)
     {
-        x -= x + atom->x + atom->width + feMenuScreenMarginX - MAIN_WindowWidth;
+        x -= x + (hasMenus ? catUIScaleLength(atom->x) : atom->x) +
+             (hasMenus ? catUIScaleLength(atom->width) : atom->width) + feMenuScreenMarginX - MAIN_WindowWidth;
     }
-    if (y + atom->y + atom->height + feMenuScreenMarginY > MAIN_WindowHeight)
+    if (y + (hasMenus ? catUIScaleLength(atom->y) : atom->y) +
+        (hasMenus ? catUIScaleLength(atom->height) : atom->height) + feMenuScreenMarginY > MAIN_WindowHeight)
     {
-        y -= y + atom->y + atom->height + feMenuScreenMarginY - MAIN_WindowHeight;
+        y -= y + (hasMenus ? catUIScaleLength(atom->y) : atom->y) +
+             (hasMenus ? catUIScaleLength(atom->height) : atom->height) + feMenuScreenMarginY - MAIN_WindowHeight;
     }
     atom = &screen->atoms[screen->nAtoms - 1];
 
     for (index = 0; index < screen->nAtoms; index++, atom--)
     {
+        sdword atomX = hasMenus ? catUIScaleLength(atom->x) : atom->x;
+        sdword atomY = hasMenus ? catUIScaleLength(atom->y) : atom->y;
+        sdword atomWidth = hasMenus ? catUIScaleLength(atom->width) : atom->width;
+        sdword atomHeight = hasMenus ? catUIScaleLength(atom->height) : atom->height;
         atom->region = NULL;                            //assume no region for this atom
         switch (atom->type)
         {
             case FA_MenuItem:                               //menu item
                 region = regChildAlloc(baseRegion, (smemsize)atom,
-                            atom->x + x, atom->y + y, atom->width, atom->height, 0, FE_MenuFlags);
+                            atomX + x, atomY + y, atomWidth, atomHeight, 0, FE_MenuFlags);
                 regDrawFunctionSet(region, feMenuItemDraw);
                 regFunctionSet(region, feMenuItemProcess);
                 break;
             case FA_StaticText:                             //static text message
-                region = regChildAlloc(baseRegion, (smemsize)atom, atom->x + x, atom->y + y,
-                               atom->width, atom->height, 0, 0);
+                region = regChildAlloc(baseRegion, (smemsize)atom, atomX + x, atomY + y,
+                               atomWidth, atomHeight, 0, 0);
                 regDrawFunctionSet(region, feStaticTextDraw);
                 break;
             case FA_Button:                                 //button
             case FA_ToggleButton:
             case FA_CheckBox:
-                button = uicChildButtonAlloc(baseRegion, (smemsize)atom, atom->x + x, atom->y + y,
-                               atom->width, atom->height, feButtonProcess, atom->type | CM_ButtonClick);
+                button = uicChildButtonAlloc(baseRegion, (smemsize)atom, atomX + x, atomY + y,
+                               atomWidth, atomHeight, feButtonProcess, atom->type | CM_ButtonClick);
                 feAcceleratorSet(&button->reg, atom);
 /*
                 for (nKeys = 0; nKeys < 4 && atom->accelerator[nKeys] != 0; nKeys++)
@@ -2668,12 +2811,12 @@ regionhandle feMenuRegionsAdd(regionhandle parent, fescreen *screen, sdword x, s
                 break;
             case FA_Divider:
                 region = regChildAlloc(baseRegion, (smemsize)atom,
-                            atom->x + x, atom->y + y, atom->width, atom->height, 0, 0);
+                            atomX + x, atomY + y, atomWidth, atomHeight, 0, 0);
                 regDrawFunctionSet(region, feDividerDraw);
                 break;
             default:                                        //anything else is a plain rectangle
-                region = regChildAlloc(baseRegion, (smemsize)atom, atom->x + x, atom->y + y,
-                               atom->width, atom->height, 0, 0);
+                region = regChildAlloc(baseRegion, (smemsize)atom, atomX + x, atomY + y,
+                               atomWidth, atomHeight, 0, 0);
                 regDrawFunctionSet(region, feStaticRectangleDraw);
                 break;
         }
@@ -2716,6 +2859,21 @@ void feAcceleratorSet(regionhandle reg, featom *atom)
     if (bitTest(atom->hotKeyModifiers, HKM_Alt))
     {
         keys[nKeys] = ALTKEY;
+        nKeys++;
+    }
+    if (bitTest(atom->hotKeyModifiers, HKM_RControl))
+    {
+        keys[nKeys] = RCONTROLKEY;
+        nKeys++;
+    }
+    if (bitTest(atom->hotKeyModifiers, HKM_RShift))
+    {
+        keys[nKeys] = RSHIFTKEY;
+        nKeys++;
+    }
+    if (bitTest(atom->hotKeyModifiers, HKM_RAlt))
+    {
+        keys[nKeys] = RALTKEY;
         nKeys++;
     }
     if (atom->hotKey[strCurLanguage]>0)
@@ -3238,7 +3396,7 @@ regionhandle feRegionFindByFunction(char *name)
     Outputs     : natin
     Return      :
 ----------------------------------------------------------------------------*/
-regionhandle feFindRadioButtonRegion(regionhandle temp, bool selected)
+regionhandle feFindRadioButtonRegion(regionhandle temp, bool32 selected)
 {
     featom *atom;
 
@@ -3279,4 +3437,3 @@ regionhandle feFindRadioButtonRegion(regionhandle temp, bool selected)
 
     return ((regionhandle)atom->region) ;  //returns NULL if region not found
 }
-

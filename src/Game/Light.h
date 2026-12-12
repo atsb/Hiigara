@@ -100,5 +100,7 @@ void lightSetLighting(void);
 void lightSetNumLights(udword numLights);
 
 void lightGetPosition(sdword lightIndex, hvector* position);
+/* Copy authored lighting without exposing mutable map state. */
+bool32 lightGetInfo(sdword index, lightinfo *info);
 
 #endif

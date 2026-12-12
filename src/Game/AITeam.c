@@ -5,9 +5,6 @@
 //  Created 5/31/1998 by dstone
 // =============================================================================
 
-#include <stdio.h>
-#include <string.h>
-
 #include "AITeam.h"
 
 #include "AIFeatures.h"
@@ -240,19 +237,15 @@ void GenericCooperatingTeamDiedCB(AITeam *team)
     Some Save Game here
 =============================================================================*/
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 void PreFixCooperatingTeamDiedCB(AITeam *team)
 {
     if (team->cooperatingTeamDiedCB == aitSpecialDefenseCoopTeamDiedCB)
     {
-        team->cooperatingTeamDiedCB = 1;
+        team->cooperatingTeamDiedCB = (void *)1;
     }
     else if (team->cooperatingTeamDiedCB == GenericCooperatingTeamDiedCB)
     {
-        team->cooperatingTeamDiedCB = 2;
+        team->cooperatingTeamDiedCB = (void *)2;
     }
     else
     {
@@ -279,9 +272,6 @@ void FixCooperatingTeamDiedCB(AITeam *team)
     }
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif
 
 /*=============================================================================
     End of Some Save Game stuff
@@ -295,7 +285,7 @@ void FixCooperatingTeamDiedCB(AITeam *team)
     Outputs     : Deallocates memory being used by the team, modifies a few structures
     Return      : void
 ----------------------------------------------------------------------------*/
-void aitDestroy(struct AIPlayer *aiplayer, AITeam *team, bool removeAllReferencesToTeam)
+void aitDestroy(struct AIPlayer *aiplayer, AITeam *team, bool32 removeAllReferencesToTeam)
 {
     sdword i = 0;
     sdword foundteam = -1;
@@ -413,7 +403,7 @@ void aitShipDied(struct AIPlayer *aiplayer,ShipPtr ship)
     Node *node;
     AITeamMove *move;
 
-//    if ((ship->playerowner == aiplayer->player) || (ship->attributes & ATTRIBUTES_Defector))  // do all checks for defector
+//    if ((ship->playerowner == aiplayer->player) || (ship->obj.attributes & ATTRIBUTES_Defector))  // do all checks for defector
 //    {
         // go through all teams & ships
         for (i = 0; i < aiplayer->teamsUsed; i++)
@@ -426,7 +416,7 @@ void aitShipDied(struct AIPlayer *aiplayer,ShipPtr ship)
                 //Note: aievents has a teamdied handler as well for each move
 
                 //recalculate the strength and value of the team
-                if ((aiplayer->numLeaders) && (bitTest(ship->attributes, ATTRIBUTES_TeamLeader)) &&
+                if ((aiplayer->numLeaders) && (bitTest(ship->obj.attributes, ATTRIBUTES_TeamLeader)) &&
                     (team->teamDifficultyLevel > 0))
                 {
                     if (!aitCheckForLeaderAndMoveToFront(team))
@@ -495,7 +485,7 @@ void aitResourceDied(struct AIPlayer *aiplayer, Resource *resource)
     Outputs     : Move some ships around the selection
     Return      : TRUE if a leader is found
 ----------------------------------------------------------------------------*/
-bool aitCheckForLeaderAndMoveToFront(AITeam *team)
+bool32 aitCheckForLeaderAndMoveToFront(AITeam *team)
 {
     ShipPtr ship;
     udword i;
@@ -504,7 +494,7 @@ bool aitCheckForLeaderAndMoveToFront(AITeam *team)
     {
         ship = team->shipList.selection->ShipPtr[i];
 
-        if (bitTest(ship->attributes, ATTRIBUTES_TeamLeader))
+        if (bitTest(ship->obj.attributes, ATTRIBUTES_TeamLeader))
         {
             //found a leader, now move him to the front of the selection
             team->shipList.selection->ShipPtr[i] = team->shipList.selection->ShipPtr[0];
@@ -523,12 +513,12 @@ bool aitCheckForLeaderAndMoveToFront(AITeam *team)
     Outputs     :
     Return      : TRUE if the team is being watched
 ----------------------------------------------------------------------------*/
-bool aitCheckAmIBeingWatched(AITeam *team, SelectCommand *sel)
+bool32 aitCheckAmIBeingWatched(AITeam *team, SelectCommand *sel)
 {
     if (bitTest(team->teamFlags, TEAM_AmIBeingWatched))
     {
         bitClear(team->teamFlags, TEAM_AmIBeingWatched);
-        if (sel->numShips && bitTest(sel->ShipPtr[0]->renderedLODs, 0x7))
+        if (sel->numShips && bitTest(sel->ShipPtr[0]->obj.renderedLODs, 0x7))
         {
             return TRUE;
         }
@@ -553,7 +543,7 @@ void aitSetAmIBeingWatched(AITeam *team, SelectCommand *sel)
         bitSet(team->teamFlags, TEAM_AmIBeingWatched);
 
         //clear the RenderedLODs bitfield in one of the selections ships.
-        bitClear(sel->ShipPtr[0]->renderedLODs, 0x7);
+        bitClear(sel->ShipPtr[0]->obj.renderedLODs, 0x7);
     }
 }
 
@@ -581,7 +571,7 @@ void aitAddShip(AITeam *team, ShipPtr ship)
     {
         //if this new ship is a leader, increase the level of difficulty
         //of the team
-        if (bitTest(ship->attributes, ATTRIBUTES_TeamLeader) &&
+        if (bitTest(ship->obj.attributes, ATTRIBUTES_TeamLeader) &&
             (team->teamDifficultyLevel != TEAM_ADVANCED))
         {
            team->teamDifficultyLevel++;
@@ -616,7 +606,7 @@ void aitCheckShips(AITeam *team, ShipPtr ship)
 void aitMoveSwarmShipDefenseToAttack(AITeam *attackSwarm, AITeam *defenseSwarm, ShipPtr ship)
 {
     dbgAssertOrIgnore(ship->playerowner->playerIndex);
-    dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+    dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
     growSelectAddShip(&attackSwarm->shipList, ship);
 
@@ -646,7 +636,7 @@ void aitMoveAllSwarmShipsAttackToDefense(AITeam *attackSwarm, AITeam *defenseSwa
         ship = attackSwarm->shipList.selection->ShipPtr[0];
 
         dbgAssertOrIgnore(ship->playerowner->playerIndex);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         //add the ship to the defense swarm's shiplist
         growSelectAddShip(&defenseSwarm->shipList, ship);
@@ -682,7 +672,7 @@ void aitMoveAllSwarmShipsDefenseToAttack(AITeam *defenseSwarm, AITeam *attackSwa
         ship = defenseSwarm->shipList.selection->ShipPtr[0];
 
         dbgAssertOrIgnore(ship->playerowner->playerIndex);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         //add the ship to the defense swarm's shiplist
         growSelectAddShip(&attackSwarm->shipList, ship);
@@ -724,7 +714,7 @@ void aitMoveAllSwarmShipsDefense(AITeam *destTeam, AITeam *sourceTeam)
         ship = sourceTeam->shipList.selection->ShipPtr[0];
 
         dbgAssertOrIgnore(ship->playerowner->playerIndex);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         growSelectAddShip(&destTeam->shipList, ship);
         growSelectAddShip(&destTeam->curMove->params.swarmdef.newSwarmers, ship);
@@ -753,7 +743,7 @@ void aitMoveAllSwarmShipsAttack(AITeam *destTeam, AITeam *sourceTeam)
         ship = sourceTeam->shipList.selection->ShipPtr[0];
 
         dbgAssertOrIgnore(ship->playerowner->playerIndex);
-        dbgAssertOrIgnore(ship->objtype == OBJ_ShipType);
+        dbgAssertOrIgnore(ship->header.objtype == OBJ_ShipType);
 
         growSelectAddShip(&destTeam->shipList, ship);
         growSelectAddShip(&destTeam->curMove->params.swarmatt.newSwarmers, ship);
@@ -833,7 +823,7 @@ void aitMoveSwarmersToNewPod(AITeam *defenseTeam, AITeam *podTeam)
     Outputs     :
     Return      : void
 ----------------------------------------------------------------------------*/
-bool aitAllDefenseSwarmersFull(void)
+bool32 aitAllDefenseSwarmersFull(void)
 {
     udword i;
 
@@ -855,7 +845,7 @@ bool aitAllDefenseSwarmersFull(void)
 //
 // returns TRUE if removed ship
 //
-bool aitRemoveShip(AITeam *team, ShipPtr ship)
+bool32 aitRemoveShip(AITeam *team, ShipPtr ship)
 {
     return growSelectRemoveShip(&team->shipList,ship);
 }
@@ -1315,7 +1305,7 @@ sdword aitCountTeamsWaitingForShips(TeamType type)
 
 
 
-bool aitTeamIsDone(AITeam *team)
+bool32 aitTeamIsDone(AITeam *team)
 {
     if ((team->curMove == NULL) || (team->curMove->type == MOVE_DONE))
     {
@@ -1335,7 +1325,7 @@ bool aitTeamIsDone(AITeam *team)
     Outputs     :
     Return      : TRUE if team is being a slacker
 ----------------------------------------------------------------------------*/
-bool aitTeamIsIdle(AITeam *team)
+bool32 aitTeamIsIdle(AITeam *team)
 {
     if ((team->curMove == NULL) ||
         (team->curMove->type == MOVE_DONE) ||
@@ -1358,7 +1348,7 @@ bool aitTeamIsIdle(AITeam *team)
     Outputs     :
     Return      : TRUE if the team is guarding
 ----------------------------------------------------------------------------*/
-bool aitTeamIsGuarding(AITeam *team)
+bool32 aitTeamIsGuarding(AITeam *team)
 {
     AIMoveTypes moveType;
 
@@ -1385,7 +1375,7 @@ bool aitTeamIsGuarding(AITeam *team)
     Outputs     :
     Return      : TRUE if the team is attacking
 ----------------------------------------------------------------------------*/
-bool aitTeamIsAttacking(AITeam *team)
+bool32 aitTeamIsAttacking(AITeam *team)
 {
     AIMoveTypes moveType;
 
@@ -1412,7 +1402,7 @@ bool aitTeamIsAttacking(AITeam *team)
     Outputs     :
     Return      : TRUE if the team isn't defending the mothership
 ----------------------------------------------------------------------------*/
-bool aitTeamIsntDefendingMothership(AITeam *team, SelectCommand *enemyships)
+bool32 aitTeamIsntDefendingMothership(AITeam *team, SelectCommand *enemyships)
 {
     if (team->curMove != NULL)
     {
@@ -1449,7 +1439,7 @@ bool aitTeamIsntDefendingMothership(AITeam *team, SelectCommand *enemyships)
     Outputs     :
     Return      : TRUE if the team has finished moving
 ----------------------------------------------------------------------------*/
-bool aitTeamIsFinishedMoving(AITeam *team, vector destination, real32 range)
+bool32 aitTeamIsFinishedMoving(AITeam *team, vector destination, real32 range)
 {
     vector current_location;
     real32 avg_size;
@@ -1478,7 +1468,7 @@ bool aitTeamIsFinishedMoving(AITeam *team, vector destination, real32 range)
     Outputs     :
     Return      : TRUE if the team is special op'ing
 ----------------------------------------------------------------------------*/
-bool aitTeamIsDoingSpecialOp(AITeam *team)
+bool32 aitTeamIsDoingSpecialOp(AITeam *team)
 {
 //    dbgAssertOrIgnore(aitTeamShipTypeIs(MinelayerCorvette, team));
 
@@ -1495,7 +1485,7 @@ bool aitTeamIsDoingSpecialOp(AITeam *team)
 
 
 
-bool aitAnyTeamOfPlayerAttackingThisShip(struct AIPlayer *aiplayer,Ship *ship)
+bool32 aitAnyTeamOfPlayerAttackingThisShip(struct AIPlayer *aiplayer,Ship *ship)
 {
     sdword i;
     Node *node;
@@ -1541,7 +1531,7 @@ bool aitAnyTeamOfPlayerAttackingThisShip(struct AIPlayer *aiplayer,Ship *ship)
     Outputs     :
     Return      : True if the team is in range
 ----------------------------------------------------------------------------*/
-bool aitTeamIsInRange(AITeam *team, ShipPtr ship, real32 time)
+bool32 aitTeamIsInRange(AITeam *team, ShipPtr ship, real32 time)
 {
     real32 timesq = time*time, distsq, teamvelsq;
 
@@ -1559,7 +1549,7 @@ bool aitTeamIsInRange(AITeam *team, ShipPtr ship, real32 time)
         teamvelsq = tacticsGetShipsMaxVelocity(team->shipList.selection->ShipPtr[0]);
     }
 
-    distsq     = aiuFindDistanceSquared(team->shipList.selection->ShipPtr[0]->posinfo.position, ship->posinfo.position);
+    distsq     = aiuFindDistanceSquared(team->shipList.selection->ShipPtr[0]->obj.posinfo.position, ship->obj.posinfo.position);
     teamvelsq *= teamvelsq;
 
     if ((teamvelsq * timesq) > distsq)
@@ -1580,7 +1570,7 @@ bool aitTeamIsInRange(AITeam *team, ShipPtr ship, real32 time)
     Outputs     :
     Return      : TRUE if the team is in range
 ----------------------------------------------------------------------------*/
-bool aitTeamIsInMothershipRange(AITeam *team)
+bool32 aitTeamIsInMothershipRange(AITeam *team)
 {
     ShipPtr mothership = team->aiplayerowner->player->PlayerMothership;
 
@@ -1624,7 +1614,7 @@ void aitRecallGuardTeam(AITeam *team)
     Outputs     :
     Return      : TRUE or FALSE (see description)
 ----------------------------------------------------------------------------*/
-bool aitNeedStrikeSupport(udword minstr)
+bool32 aitNeedStrikeSupport(udword minstr)
 {
     udword tally = 0, i;
     AITeam *team;
@@ -1700,12 +1690,12 @@ void aitMakeTeamSupportShips(AITeam *team, SelectCommand *ships)
     Outputs     :
     Return      : TRUE if the team needs help
 ----------------------------------------------------------------------------*/
-bool aitCheckIfOtherDefTeamAnsweringSignalNeedsHelp(AITeam *team, SelectCommand *ships)
+bool32 aitCheckIfOtherDefTeamAnsweringSignalNeedsHelp(AITeam *team, SelectCommand *ships)
 {
     udword i;
     AITeamMove *move;
     SelectCommand *teams = NULL;
-    bool return_value = TRUE;
+    bool32 return_value = TRUE;
 
     for (i = 0; i < aiCurrentAIPlayer->numGuardTeams; i++)
     {
@@ -1778,7 +1768,7 @@ void aitSetTeamHomoHetero(AITeam *team)
     Outputs     : Sets some flags
     Return      : TRUE if the team is homogenous
 ----------------------------------------------------------------------------*/
-bool aitTeamHomogenous(AITeam *team)
+bool32 aitTeamHomogenous(AITeam *team)
 {
     if (bitTest(team->teamFlags, TEAM_HOMOGENEOUS))
     {
@@ -1913,7 +1903,7 @@ AITeam *aitFindMostValuable(udword valueness)
     Outputs     :
     Return      : TRUE if the team isn't cooperating with another cloak team
 ----------------------------------------------------------------------------*/
-bool aitTeamIsntCoopWithAnotherTeam_Cloak(AITeam *testteam)
+bool32 aitTeamIsntCoopWithAnotherTeam_Cloak(AITeam *testteam)
 {
     udword i;
     AITeam *team;
@@ -1941,7 +1931,7 @@ bool aitTeamIsntCoopWithAnotherTeam_Cloak(AITeam *testteam)
     Outputs     :
     Return      : TRUE if the team isn't cooperating with another cloak team
 ----------------------------------------------------------------------------*/
-bool aitTeamIsntCoopWithAnotherTeam_GravWell(AITeam *testteam)
+bool32 aitTeamIsntCoopWithAnotherTeam_GravWell(AITeam *testteam)
 {
     udword i;
     AITeam *team;
@@ -2301,10 +2291,6 @@ void aitMsgQueueFree(AITeam *teamp)
     Save Game stuff here on
 =============================================================================*/
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
-
 AITeam *savingThisAITeam = NULL;
 
 typedef void (*PreFix_Move)(AITeamMove *move);
@@ -2500,18 +2486,18 @@ void SaveThisAITeam(AITeam *team)
     chunk = CreateChunk(BASIC_STRUCTURE|AITEAM,sizeof(AITeam),team);
     sc = chunkContents(chunk);
 
-    sc->aiplayerowner = AIPlayerToNumber(team->aiplayerowner);
+    sc->aiplayerowner = (struct AIPlayer *)AIPlayerToNumber(team->aiplayerowner);
 
-    sc->curMove = ConvertPointerInListToNum(&team->moves,team->curMove);
+    sc->curMove = (struct AITeamMove *)ConvertPointerInListToNum(&team->moves,team->curMove);
     dbgAssertOrIgnore(team->custTeamInfo == NULL);      // not supported yet, will not support if no one uses it, fix later
     dbgAssertOrIgnore(team->TeamDiedCB == NULL);        // not supported yet, will not support if no one uses it, fix later
     PreFixCooperatingTeamDiedCB(sc);
 
-    sc->cooperatingTeam = AITeamToTeamIndex(team->cooperatingTeam);
-    sc->msgSender = AITeamToTeamIndex(team->msgSender);
+    sc->cooperatingTeam = (struct AITeam *)AITeamToTeamIndex(team->cooperatingTeam);
+    sc->msgSender = (struct AITeam *)AITeamToTeamIndex(team->msgSender);
 
-    sc->kasFSMWatchFunction = kasConvertFuncPtrToOffset(team->kasFSMWatchFunction);
-    sc->kasStateWatchFunction = kasConvertFuncPtrToOffset(team->kasStateWatchFunction);
+    sc->kasFSMWatchFunction = (void *)kasConvertFuncPtrToOffset(team->kasFSMWatchFunction);
+    sc->kasStateWatchFunction = (void *)kasConvertFuncPtrToOffset(team->kasStateWatchFunction);
 
     SaveThisChunk(chunk);
     memFree(chunk);
@@ -2523,7 +2509,7 @@ void SaveThisAITeam(AITeam *team)
     if (team->msgQueue) SaveMsgQueue(team->msgQueue);
 }
 
-AITeam *LoadThisAITeam()
+AITeam *LoadThisAITeam(void)
 {
     SaveChunk *chunk;
     AITeam *team;
@@ -2602,6 +2588,3 @@ void aitFix(struct AIPlayer *aiplayer)
     }
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif

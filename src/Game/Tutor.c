@@ -1,9 +1,11 @@
+#include "ui_scale.h"
 /*
     Tutor.c - Functions for the Tutorial System
 */
 
+#include <stdio.h>
 #include "Tutor.h"
-#include "../Missions/Generated/Tutorial1.h"  // why does this need a relative path?
+#include "Tutorial1.h"
 
 #include <math.h>
 
@@ -49,7 +51,7 @@
 
 
 //hack to get the speech to work when game is paused
-bool FalkosFuckedUpTutorialFlag = FALSE;
+bool32 FalkosFuckedUpTutorialFlag = FALSE;
 
 // Function declarations
 void utySinglePlayerGameStart(char *name, featom *atom);
@@ -79,7 +81,7 @@ rectangle *tutPointerShipHealthRect;
 rectangle *tutPointerShipGroupRect;
 //list of named tutorial pointers
 static tutpointer tutPointer[TUT_NumberPointers];
-bool tutPointersDrawnThisFrame = FALSE;
+bool32 tutPointersDrawnThisFrame = FALSE;
 
 
 static sdword  tutTextPosX, tutTextPosY;
@@ -619,7 +621,7 @@ void tutLoadTutorialGame(void)
 
 void tutTutorial1(char *name, featom *atom)
 {
-    static bool beginning;
+    static bool32 beginning;
 
     if (FEFIRSTCALL(atom))
     {
@@ -688,33 +690,38 @@ tutpointer *tutPointerAllocate(char *name, sdword type)
     return(&tutPointer[freeIndex]);
 }
 
-void tutSetPointerTargetXY(char *name, sdword x, sdword y)
+static void tutSetPointerTargetScreenXY(char *name, sdword x, sdword y)
 {
     tutpointer *pointer = tutPointerAllocate(name, TUT_PointerTypeXY);
     pointer->x = x;
     pointer->y = y;
 }
 
+void tutSetPointerTargetXY(char *name, sdword x, sdword y)
+{
+    tutSetPointerTargetScreenXY(name, catUIScaleX(x), catUIScaleY(y));
+}
+
 //sets the tutorial pointer relative to the right side of the screen
 void tutSetPointerTargetXYRight(char *name, sdword x, sdword y)
 {
-    tutSetPointerTargetXY(name, MAIN_WindowWidth+x-640, y);
+    tutSetPointerTargetScreenXY(name, MAIN_WindowWidth+catUIScaleLength(x-640), catUIScaleY(y));
 }
 
 //sets the tutorial pointer relative to the bottom right corner of the screen
 void tutSetPointerTargetXYBottomRight(char *name, sdword x, sdword y)
 {
-    tutSetPointerTargetXY(name, MAIN_WindowWidth+x-640, MAIN_WindowHeight+y-480);
+    tutSetPointerTargetScreenXY(name, MAIN_WindowWidth+catUIScaleLength(x-640), MAIN_WindowHeight+catUIScaleLength(y-480));
 }
 
 void tutSetPointerTargetXYTaskbar(char *name, sdword x, sdword y)
 {
-    tutSetPointerTargetXY(name, feResRepositionCentredX(x), MAIN_WindowHeight+y-480);
+    tutSetPointerTargetScreenXY(name, catUIScaleX(x), MAIN_WindowHeight+catUIScaleLength(y-480));
 }
 
 void tutSetPointerTargetXYFE(char *name, sdword x, sdword y)
 {
-    tutSetPointerTargetXY(name, feResRepositionCentredX(x), feResRepositionCentredY(y));
+    tutSetPointerTargetScreenXY(name, catUIScaleX(x), catUIScaleY(y));
 }
 
 void tutSetPointerTargetShip(char *name, ShipPtr ship)
@@ -855,24 +862,17 @@ void tutRemoveAllPointers(void)
 }
 
 // This function sets the current text display position and size
-void tutSetTextDisplayBox(sdword x, sdword y, sdword width, sdword height, bool bScale)
+void tutSetTextDisplayBox(sdword x, sdword y, sdword width, sdword height, bool32 bScale)
 {
-    if(bScale)
-    {
-        x = (long)( ((real32)x / 640.0f) * (real32)MAIN_WindowWidth );
-        y = (long)( ((real32)y / 480.0f) * (real32)MAIN_WindowHeight );
-    }
-    else
-    {
-        x += ((MAIN_WindowWidth - 640) / 2);
-        y += ((MAIN_WindowHeight - 480) / 2);
-    }
-
-    tutTextPosX = x+5;
-    tutTextPosY = y+5;
-    tutTextSizeX = width-10;
-    tutTextSizeY = height-10;
-
+    (void)bScale;
+    x = catUIScaleX(x);
+    y = catUIScaleY(y);
+    width = catUIScaleLength(width);
+    height = catUIScaleLength(height);
+    tutTextPosX = x + catUIScaleLength(5);
+    tutTextPosY = y + catUIScaleLength(5);
+    tutTextSizeX = width - catUIScaleLength(10);
+    tutTextSizeY = height - catUIScaleLength(10);
     tutTextRect.x0 = x;
     tutTextRect.y0 = y;
     tutTextRect.x1 = x + width;
@@ -1032,7 +1032,7 @@ void tutHideText(void)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool tutIsspace(char c)
+bool32 tutIsspace(char c)
 {
     if (c==' '||c=='\n')
     {
@@ -1295,19 +1295,19 @@ void tutDrawTextPointers(rectangle *pRect)
                         }
                     }
                     //now we have angle of main vector; offset that to get arrowhead vectors
-                    x0 = x1 + (sdword)(cos((double)(angle - TUT_ArrowheadAngle)) * TUT_ArrowheadLength);
-                    y0 = y1 + (sdword)(sin((double)(angle - TUT_ArrowheadAngle)) * TUT_ArrowheadLength);
+                    x0 = x1 + (sdword)(cos((double)(angle - TUT_ArrowheadAngle)) * catUIScaleLength(TUT_ArrowheadLength));
+                    y0 = y1 + (sdword)(sin((double)(angle - TUT_ArrowheadAngle)) * catUIScaleLength(TUT_ArrowheadLength));
                     primLine2(x0, y0, x1, y1, c);
-                    x0 = x1 + (sdword)(cos((double)(angle + TUT_ArrowheadAngle)) * TUT_ArrowheadLength);
-                    y0 = y1 + (sdword)(sin((double)(angle + TUT_ArrowheadAngle)) * TUT_ArrowheadLength);
+                    x0 = x1 + (sdword)(cos((double)(angle + TUT_ArrowheadAngle)) * catUIScaleLength(TUT_ArrowheadLength));
+                    y0 = y1 + (sdword)(sin((double)(angle + TUT_ArrowheadAngle)) * catUIScaleLength(TUT_ArrowheadLength));
                     primLine2(x0, y0, x1, y1, c);
                 }
                 break;
 
             case TUT_PointerTypeShip:
-                rad = pointer->ship->collInfo.selCircleRadius;
-                x = pointer->ship->collInfo.selCircleX;
-                y = pointer->ship->collInfo.selCircleY;
+                rad = pointer->ship->impactable.collInfo.selCircleRadius;
+                x = pointer->ship->impactable.collInfo.selCircleX;
+                y = pointer->ship->impactable.collInfo.selCircleY;
                 goto shipsCase;                             //rest of code is common
 
             case TUT_PointerTypeShips:
@@ -1318,8 +1318,8 @@ shipsCase:
                     real32 sx, sy, deltx, delty, len;
 
                     rad = max(rad, TUT_ShipCircleSizeMin);
-                    //x = pointer->ship->collInfo.selCircleX;
-                    //y = pointer->ship->collInfo.selCircleY;
+                    //x = pointer->ship->impactable.collInfo.selCircleX;
+                    //y = pointer->ship->impactable.collInfo.selCircleY;
 
                     primGLCircleOutline2(x, y, rad, pieCircleSegmentsCompute(rad), colRGB(tutPulse/2, tutPulse, tutPulse/2));
 
@@ -1348,7 +1348,7 @@ shipsCase:
                 break;
 
             case TUT_PointerTypeShipHealth:
-                rad = pointer->ship->collInfo.selCircleRadius;
+                rad = pointer->ship->impactable.collInfo.selCircleRadius;
                 if(rad > 0.0)
                 {                                           //if ship on-screen
                     x0 = (pRect->x0 + pRect->x1) / 2;
@@ -1364,7 +1364,7 @@ shipsCase:
                 break;
 
             case TUT_PointerTypeShipGroup:
-                rad = pointer->ship->collInfo.selCircleRadius;
+                rad = pointer->ship->impactable.collInfo.selCircleRadius;
                 if(rad > 0.0)
                 {                                           //if ship on-screen
                     x0 = (pRect->x0 + pRect->x1) / 2;
@@ -1469,10 +1469,10 @@ void tutShowNextButton(void)
 
     tutAllocateRootRegion();
 
-    tutNextAtom.x = tutTextRect.x0 + 128;
+    tutNextAtom.x = tutTextRect.x0 + catUIScaleLength(128);
     tutNextAtom.y = tutTextRect.y1;
-    tutNextAtom.width = 64;
-    tutNextAtom.height = 32;
+    tutNextAtom.width = catUIScaleLength(64);
+    tutNextAtom.height = catUIScaleLength(32);
 
     tutNextRegion = (buttonhandle)regChildAlloc(tutRootRegion, (smemsize)&tutNextAtom,
         tutNextAtom.x, tutNextAtom.y, tutNextAtom.width, tutNextAtom.height, sizeof(buttonhandle) - sizeof(regionhandle), 0);
@@ -1525,7 +1525,6 @@ void tutDrawNextButtonFunction(regionhandle reg)
     else
         trRGBTextureMakeCurrent(tutTexture[TUT_NEXT_OFF]);
 
-    rndPerspectiveCorrection(FALSE);
 //  glEnable(GL_BLEND);
     primRectSolidTextured2(&reg->rect);
 //  glDisable(GL_BLEND);
@@ -1554,8 +1553,8 @@ void tutShowBackButton(void)
 
     tutBackAtom.x = tutTextRect.x0;
     tutBackAtom.y = tutTextRect.y1;
-    tutBackAtom.width = 128;
-    tutBackAtom.height = 32;
+    tutBackAtom.width = catUIScaleLength(128);
+    tutBackAtom.height = catUIScaleLength(32);
 
     tutBackRegion = (buttonhandle)regChildAlloc(tutRootRegion, (smemsize)&tutBackAtom,
         tutBackAtom.x, tutBackAtom.y, tutBackAtom.width, tutBackAtom.height, sizeof(buttonhandle) - sizeof(regionhandle), 0);
@@ -1649,7 +1648,6 @@ void tutDrawBackButtonFunction(regionhandle reg)
             trRGBTextureMakeCurrent(tutTexture[TUT_REST_OFF]);
     }
 
-    rndPerspectiveCorrection(FALSE);
 //  glEnable(GL_BLEND);
     primRectSolidTextured2(&reg->rect);
 //  glDisable(GL_BLEND);
@@ -1748,10 +1746,10 @@ long    ImageCount;
 
     ImageCount = tutParseImagesIntoIndices(szImages);
 
-    tutImageAtom.x = MAIN_WindowWidth - ImageCount * 64;
-    tutImageAtom.y = MAIN_WindowHeight - 64;
-    tutImageAtom.width = ImageCount * 64;
-    tutImageAtom.height = 64;
+    tutImageAtom.x = MAIN_WindowWidth - ImageCount * catUIScaleLength(64);
+    tutImageAtom.y = MAIN_WindowHeight - catUIScaleLength(64);
+    tutImageAtom.width = ImageCount * catUIScaleLength(64);
+    tutImageAtom.height = catUIScaleLength(64);
 
     tutImageRegion = regChildAlloc(tutRootRegion, (smemsize)&tutImageAtom,
         tutImageAtom.x, tutImageAtom.y, tutImageAtom.width, tutImageAtom.height, 0, 0);
@@ -1782,11 +1780,10 @@ long    x, y;
         Index = szImageIndexList[i];
 
         trRGBTextureMakeCurrent(tutTexture[Index]);
-        rndPerspectiveCorrection(FALSE);
-        rect.x0 = x + (64 * i);
+        rect.x0 = x + catUIScaleLength(64 * i);
         rect.y0 = y;
-        rect.x1 = x + (64 * i) + 64;
-        rect.y1 = y + 64;
+        rect.x1 = x + catUIScaleLength(64 * (i + 1));
+        rect.y1 = y + catUIScaleLength(64);
         primRectSolidTextured2(&rect);
 
         i++;
@@ -1990,7 +1987,7 @@ long    StrIndex, TokenIndex;
     }
 }
 
-void tutBuilderSetRestrictions(char *pShipTypes, bool bRestricted)
+void tutBuilderSetRestrictions(char *pShipTypes, bool32 bRestricted)
 {
 ShipType    st;
 char    szToken[256];
@@ -2085,16 +2082,16 @@ void tutGameMessage(char *eventName)
     }
 }
 
-bool tutGameSentMessage(char *eventNames)
+bool32 tutGameSentMessage(char *eventNames)
 {
-    bool in_queue = tutGameMessageInQueue(eventNames);
+    bool32 in_queue = tutGameMessageInQueue(eventNames);
 
     tutResetGameMessageQueue();
     
     return in_queue;
 }
 
-bool tutGameMessageInQueue(char *eventNames)
+bool32 tutGameMessageInQueue(char *eventNames)
 {
     udword  i;
     char    szToken[256];

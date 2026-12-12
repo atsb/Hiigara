@@ -1,3 +1,4 @@
+#include "graphics.h"
 /*=============================================================================
     Name    : Texreg.c
     Purpose : Maintain a texture registry
@@ -9,7 +10,6 @@
 #include "glinc.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include <limits.h>
 #include "Debug.h"
 #include "Memory.h"
 #include "Twiddle.h"
@@ -28,6 +28,60 @@
 
 #include "Universe.h"
 
+/* The texture registry can run long after video startup. Always make sure the
+   SDL3 OpenGL context is still current before issuing texture-upload commands. */
+#ifndef HW_ENABLE_GLES
+extern SDL_Window *sdlwindow;
+extern SDL_GLContext glcontext;
+#endif
+
+/* GL 2.1 compatibility contexts on macOS can expose only the EXT entry point;
+ * older native drivers may have no mipmap or anisotropy support at all. */
+static void trGenerateMipmaps(void)
+{
+    if (glCheckExtension("GL_EXT_texture_filter_anisotropic")) {
+        GLfloat maximum=1;
+        glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT,&maximum);
+        glTexParameterf(GL_TEXTURE_2D,GL_TEXTURE_MAX_ANISOTROPY_EXT,maximum<8?maximum:8);
+    }
+#ifndef HW_ENABLE_GLES
+    if (!glGenerateMipmap) {
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,texLinearFiltering?GL_LINEAR:GL_NEAREST);
+        return;
+    }
+#endif
+#ifndef __ANDROID__
+    glGenerateMipmap(GL_TEXTURE_2D);
+#endif
+}
+
+static bool32 trEnsureTextureContextCurrent(void)
+{
+#ifndef HW_ENABLE_GLES
+    if (sdlwindow == NULL || glcontext == NULL)
+    {
+        fprintf(stderr, "Texture upload requested without an OpenGL window/context.\n");
+        return FALSE;
+    }
+
+    if (SDL_GL_GetCurrentContext() != glcontext || SDL_GL_GetCurrentWindow() != sdlwindow)
+    {
+        if (!SDL_GL_MakeCurrent(sdlwindow, glcontext))
+        {
+            fprintf(stderr, "Texture upload could not restore OpenGL context: %s\n", SDL_GetError());
+            return FALSE;
+        }
+    }
+
+    if (SDL_GL_GetCurrentContext() != glcontext || SDL_GL_GetCurrentWindow() != sdlwindow)
+    {
+        fprintf(stderr, "Texture upload still has the wrong OpenGL context/window.\n");
+        return FALSE;
+    }
+#endif
+    return TRUE;
+}
+
 #ifdef _MSC_VER
 #define strcasecmp _stricmp
 #endif
@@ -36,7 +90,7 @@
     Data:
 =============================================================================*/
 //configuration information:
-static bool trNoPalInitialized = FALSE;
+static bool32 trNoPalInitialized = FALSE;
 
 sdword trTextureChanges = 0;
 sdword trAvoidedChanges = 0;
@@ -72,7 +126,7 @@ sdword trRamPoolGranularity = 16;               //granularity - this is just a g
 
 #if TR_DEBUG_TEXTURES
 color trTestPalette0[TR_PaletteLength];         //black-to-white palette
-bool trSpecialTextures = FALSE;
+bool32 trSpecialTextures = FALSE;
 sdword trSpecialTextureMode = TSM_None;
 char *trSpecialTextureName[TSM_NumberModes] =
 {"Normal", "Uncolored", "Base color buffer", "Stripe color buffer"};
@@ -86,7 +140,7 @@ real32 trBaseColorScalar = 0.0f;
 real32 trStripeColorScalar = 0.0f;
 
 #if TR_PRINT_TEXTURE_NAMES
-bool trPrintTextureNames = FALSE;
+bool32 trPrintTextureNames = FALSE;
 #endif
 
 trhandle trCurrentHandle = TR_Invalid;
@@ -150,7 +204,7 @@ void trStartup(void)
     trNoPalStartup();                                       //must come before trReset
     trReset();                                              //reset the newly-allocated texture registry
 
-    //glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_FASTEST);
+    //(GL_PERSPECTIVE_CORRECTION_HINT, GL_FASTEST);
 }
 
 /*-----------------------------------------------------------------------------
@@ -325,7 +379,7 @@ void trInternalTexturesDelete(trhandle handle)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void trAllSharedFromDelete(sdword iSharedFrom, bool bRemoveInternalTextures)
+void trAllSharedFromDelete(sdword iSharedFrom, bool32 bRemoveInternalTextures)
 {
     sdword index;
 
@@ -504,7 +558,7 @@ sdword trColorsEqual(trcolorinfo *info, sdword textureIndex)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool trAllColorsEqual(sdword index0, sdword index1)
+bool32 trAllColorsEqual(sdword index0, sdword index1)
 {
     sdword index;
     trcolorinfo *textureColor0;
@@ -718,9 +772,9 @@ trhandle trTextureRegister(char *fileName, trcolorinfo *info, void *meshReferenc
             */
 
             trTextureRegistry[index].meshReference = meshReference;//texture's parent mesh
-			trTextureRegistry[index].nUsageCount = 1;       //one usage of this texture
+            trTextureRegistry[index].nUsageCount = 1;       //one usage of this texture
             trNameCRCs[index] = nameCRC;                    //save the name CRC
-			trTextureRegistry[index].fileName = memAlloc(length + 1, "NameTex", NonVolatile);
+            trTextureRegistry[index].fileName = memAlloc(length + 1, "NameTex", NonVolatile);
             strcpy(trTextureRegistry[index].fileName, fileName);
             trTextureRegistry[index].nPalettes = 1;         //one palette to start
             trTextureRegistry[index].currentPalette = -1;   //no palette yet registered
@@ -728,7 +782,7 @@ trhandle trTextureRegister(char *fileName, trcolorinfo *info, void *meshReferenc
             trTextureRegistry[index].palettes =             //allocate the temp palette list
                 memAlloc(TR_NumPaletteSize, "Temp trcolorinfo list", 0);
             memClearDword(trTextureRegistry[index].palettes, TR_UnusedColorInfo, TR_NumPaletteSize / sizeof(udword));
-			trTextureRegistry[index].baseScalar = (uword)colRealToUdword(trBaseColorScalar);
+            trTextureRegistry[index].baseScalar = (uword)colRealToUdword(trBaseColorScalar);
             trTextureRegistry[index].stripeScalar = (uword)colRealToUdword(trStripeColorScalar);
             trTextureRegistry[index].handle = TR_InvalidInternalHandle;
             dbgAssertOrIgnore(info != NULL);
@@ -986,7 +1040,7 @@ sdword trTextureUnregister(trhandle handle)
     sdword index = trIndex(handle);
     sdword paletteIndex = trPaletteIndex(handle);
 
-#ifdef _X86_64
+#ifdef HW_PTR_64
 // Legacy error catching due to not everything working straight away.
 if (handle >= TR_RegistrySize){
     dbgMessagef("Invalid handle %lx in trTextureUnregister",handle);
@@ -1152,7 +1206,8 @@ void trCreateUnpalettedTexture(ubyte* palette, ubyte* data, sdword width, sdword
     }
 
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-
+    catSDLTextureUpdated();
+    
     memFree(rgba);
 }
 
@@ -1210,22 +1265,23 @@ udword trPalettedTextureCreate(ubyte *data, color *palette, sdword width, sdword
     }
 #endif //TR_ASPECT_CHECKING
 
+#ifdef __ANDROID__
+    glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
+#endif
     trCreateUnpalettedTexture((ubyte*)palette, data, width, height);
 
     if (texLinearFiltering)
     {                                                       //set min/mag filters to point samplingor linear
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 8);
-        glGenerateMipmap(GL_TEXTURE_2D);
     }
     else
     {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     }
-
-
+    trGenerateMipmaps();
+    
     if (tempData != NULL)
     {
         memFree(tempData);
@@ -1246,25 +1302,35 @@ udword trPalettedTextureCreate(ubyte *data, color *palette, sdword width, sdword
                     the following function and made current by the function
                     after that.
 ----------------------------------------------------------------------------*/
-udword trRGBTextureCreate(color *data, sdword width, sdword height, bool useAlpha)
+udword trRGBTextureCreate(color *data, sdword width, sdword height, bool32 useAlpha)
 {
     udword newHandle, destType;
     color* tempData;
+    GLenum uploadError;
 #if TR_ASPECT_CHECKING
     sdword oldWidth, oldHeight;
 #endif
 
+    (void)useAlpha; /* The legacy .LiF RGB path stores four bytes per pixel. */
     tempData = NULL;
 
-    if (useAlpha)
+    if (data == NULL || width <= 0 || height <= 0 ||
+        (size_t)width > ((size_t)-1) / (size_t)height / sizeof(color))
     {
-        destType = TR_RGBAType;
+        fprintf(stderr, "trRGBTextureCreate: invalid image data/dimensions (%p, %d x %d).\n",
+                (void *)data, width, height);
+        return TR_InvalidHandle;
     }
-    else
+
+    if (!trEnsureTextureContextCurrent())
     {
-        //destType = TR_RGBType; // webgl requires same internal and source format
-        destType = TR_RGBAType;
+        fprintf(stderr, "trRGBTextureCreate: refusing upload for %d x %d texture (data=%p).\n",
+                width, height, (void *)data);
+        return TR_InvalidHandle;
     }
+
+    destType = TR_RGBAType;
+
     glGenTextures(1, (GLuint*)&newHandle);                           //create a texture name
     primErrorMessagePrint();
     trClearCurrent();
@@ -1294,27 +1360,58 @@ udword trRGBTextureCreate(color *data, sdword width, sdword height, bool useAlph
         data = tempData;
     }
 #endif //TR_ASPECT_CHECKING
+
+    /* Reset unpack state: stale row-length/skip state can make GL read beyond
+       the supplied image memory, which may crash inside a driver rather than
+       report a clean GL error. */
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+#ifndef HW_ENABLE_GLES
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
+    glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
+#endif
+
+    /* Drain pre-existing errors so the check below belongs to this upload. */
+    while (glGetError() != GL_NO_ERROR)
+    {
+    }
+#ifdef __ANDROID__
+    glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
+#endif
     glTexImage2D(GL_TEXTURE_2D, 0, destType, width,       //create the GL texture object
-                 height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+                     height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+    catSDLTextureUpdated();
+    uploadError = glGetError();
+    if (uploadError != GL_NO_ERROR)
+    {
+#ifndef HW_ENABLE_GLES
+        void *currentContext = (void *)SDL_GL_GetCurrentContext();
+#else
+        void *currentContext = NULL;
+#endif
+        fprintf(stderr, "trRGBTextureCreate: glTexImage2D failed (error=0x%x, %d x %d, data=%p, context=%p).\n",
+                (unsigned int)uploadError, width, height, (void *)data, currentContext);
+        if (tempData != NULL)
+        {
+            memFree(tempData);
+        }
+        glDeleteTextures(1, (GLuint *)&newHandle);
+        return TR_InvalidHandle;
+    }
 
     if (texLinearFiltering)
     {                                                       //set min/mag filters to point samplingor linear
-        if (useAlpha) {
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);          
-        } else {
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-            glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 8);
-            glGenerateMipmap(GL_TEXTURE_2D);
-        }
+        
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     }
     else
     {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     }
-
+    trGenerateMipmaps();
+    
     if (tempData != NULL)
     {
         memFree(tempData);
@@ -1336,8 +1433,17 @@ void trRGBTextureUpdate(udword handle, color *data, sdword width, sdword height)
     trClearCurrent();
     glBindTexture(GL_TEXTURE_2D, handle);                   //bind texture for modification
     primErrorMessagePrint();
-    glTexImage2D(GL_TEXTURE_2D, 0, TR_RGBAType, width,       //create the GL texture object
-                 height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
+
+#ifdef __ANDROID__
+    const GLenum internalFormat = GL_RGBA;
+    glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
+#else
+    const GLenum internalFormat = TR_RGBType;
+#endif
+    glTexImage2D(GL_TEXTURE_2D, 0, internalFormat, width, height, 0,
+                 GL_RGBA, GL_UNSIGNED_BYTE, data);
+    catSDLTextureUpdated();
+    trGenerateMipmaps();
 }
 /*-----------------------------------------------------------------------------
     Name        : trRGBTextureDelete
@@ -1437,7 +1543,7 @@ void trScaleArbitrary(color *dest, color *source, sdword width, sdword scaleFact
     Outputs     : Allocates new buffer and frees old one.
     Return      : Newly allocated and scaled buffer.
 ----------------------------------------------------------------------------*/
-color *trImageScale(color *data, sdword width, sdword height, sdword newWidth, sdword newHeight, bool bFree)
+color *trImageScale(color *data, sdword width, sdword height, sdword newWidth, sdword newHeight, bool32 bFree)
 {
     color *newBuffer;
     sdword index, scaleX, scaleY;
@@ -1493,7 +1599,7 @@ color *trImageScale(color *data, sdword width, sdword height, sdword newWidth, s
     return(newBuffer);                                      //and allocate the new one
 }
 
-#ifdef _X86_64
+#ifdef HW_PTR_64
 
 /*-----------------------------------------------------------------------------
     Name        : tr64LifAdjustLoad
@@ -1531,7 +1637,7 @@ lifheader* tr64LifAdjustLoad(lifheader_disk *oldHeader, sdword oldLength)
     newHeader->teamEffect0 = (ubyte *)((Uint64)oldHeader->teamEffect0 + lenDiff);
     newHeader->teamEffect1 = (ubyte *)((Uint64)oldHeader->teamEffect1 + lenDiff);
 
-    memcpy ((void*)newHeader+sizeof(lifheader), (void*)oldHeader + sizeof(lifheader_disk), oldLength - sizeof(lifheader_disk));
+    memcpy ((ubyte*)newHeader+sizeof(lifheader), (ubyte*)oldHeader + sizeof(lifheader_disk), oldLength - sizeof(lifheader_disk));
 
 //    memFree(oldHeader); // Probably should free this here as it'll not be free'ed elsewhere
     return newHeader;
@@ -1555,7 +1661,7 @@ lifheader *trLIFFileLoad(char *fileName, udword flags)
 {
     lifheader *newHeader;
 
-#ifdef _X86_64
+#ifdef HW_PTR_64
     sdword loadLength= 0;
     lifheader *oldHeader;
     loadLength = fileLoadAlloc(fileName, (void**)&oldHeader, flags);             //load in the .LiF file
@@ -1565,16 +1671,16 @@ lifheader *trLIFFileLoad(char *fileName, udword flags)
 #endif
 
 #if FIX_ENDIAN
-	newHeader->version     = FIX_ENDIAN_INT_32( newHeader->version );
-	newHeader->flags       = FIX_ENDIAN_INT_32( newHeader->flags );
-	newHeader->width       = FIX_ENDIAN_INT_32( newHeader->width );
-	newHeader->height      = FIX_ENDIAN_INT_32( newHeader->height );
-	newHeader->paletteCRC  = FIX_ENDIAN_INT_32( newHeader->paletteCRC );
-	newHeader->imageCRC    = FIX_ENDIAN_INT_32( newHeader->imageCRC );
-	newHeader->data        = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )newHeader->data );
-	newHeader->palette     = ( color *)FIX_ENDIAN_INT_32( ( udword )newHeader->palette );
-	newHeader->teamEffect0 = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )newHeader->teamEffect0 );
-	newHeader->teamEffect1 = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )newHeader->teamEffect1 );
+    newHeader->version     = FIX_ENDIAN_INT_32( newHeader->version );
+    newHeader->flags       = FIX_ENDIAN_INT_32( newHeader->flags );
+    newHeader->width       = FIX_ENDIAN_INT_32( newHeader->width );
+    newHeader->height      = FIX_ENDIAN_INT_32( newHeader->height );
+    newHeader->paletteCRC  = FIX_ENDIAN_INT_32( newHeader->paletteCRC );
+    newHeader->imageCRC    = FIX_ENDIAN_INT_32( newHeader->imageCRC );
+    newHeader->data        = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )newHeader->data );
+    newHeader->palette     = ( color *)FIX_ENDIAN_INT_32( ( udword )newHeader->palette );
+    newHeader->teamEffect0 = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )newHeader->teamEffect0 );
+    newHeader->teamEffect1 = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )newHeader->teamEffect1 );
 #endif
 
 #if TR_ERROR_CHECKING
@@ -1635,7 +1741,7 @@ void trScaleDownIndexed(ubyte *dest, ubyte *source, sdword width, sdword scaleFa
     Outputs     : Allocates new buffer and frees old one.
     Return      : Newly allocated and scaled buffer.
 ----------------------------------------------------------------------------*/
-ubyte *trImageScaleIndexed(ubyte *data, sdword width, sdword height, sdword newWidth, sdword newHeight, bool bFree)
+ubyte *trImageScaleIndexed(ubyte *data, sdword width, sdword height, sdword newWidth, sdword newHeight, bool32 bFree)
 {
     ubyte *newBuffer;
     sdword index, scaleX, scaleY;
@@ -1693,7 +1799,7 @@ void trPreLoadedTextureScale(sdword handle, sdword newWidth, sdword newHeight)
     ubyte *newIndexed, *oldIndexed;
     trcolorinfo *oldColorInfos, *newColorInfos;
     udword *handles;
-    bool bUseAlpha;
+    bool32 bUseAlpha;
     sdword index;
 
     //sharing handled
@@ -1870,12 +1976,7 @@ void trMeshSortListLoad(trmeshsort *sortList)
         if (trPending(sortList->textureList[index]))
         {                                                   //if texture needs loading
             reg = &trTextureRegistry[sortList->textureList[index]];
-/*
-            if (_stricmp(reg->fileName, "DERELICTS\\SHIPWRECK\\RL0\\LOD2\\PAGE1") == 0)
-            {
-                _asm int 3
-            }
-*/
+
             if (reg->sharedFrom != TR_NotShared)
             {                                               //if this texture just refers to another texture
                 // notice that we keep the allocated copy of the colorInfo structures (reg->palettes)
@@ -2560,6 +2661,126 @@ itFitFine:;
     }
 }
 
+#ifdef HW_PTR_64
+void trListFileLoadAndConvertTo64Bit(char *fileName, void** loadAddress)
+{
+    int i;
+
+    int loopvar;
+    int loopcount;
+
+    llfileheader *oldHeader = NULL;
+    llfileheader *newHeader = NULL;
+
+    llelement_disk *oldElement = NULL;
+    llelement *newElement = NULL;
+
+    memsize offset=0;
+    memsize loopsize=0;
+
+    ubyte *oldptr = NULL;
+    ubyte *newptr = NULL;
+    ubyte *oldbase = NULL;
+    ubyte *newbase = NULL;
+    ubyte *tmpptr = NULL;
+
+    int oldLength;
+    int newLength;
+
+    udword *oldShare = NULL;
+    udword *newShare = NULL;
+
+    oldLength = fileLoadAlloc(fileName, (void **)&oldbase, NonVolatile);
+
+    oldHeader = oldptr = oldbase;
+
+    //printf("%s size is %d\n", fileName, oldLength);
+
+    newLength = 2*oldLength;
+
+    newbase = memAlloc(2*oldLength, "texreg 64bit conversion", 0);
+    newHeader = newbase;
+    newptr =  (void*) newbase;
+
+    memset (newbase, 0 ,2*oldLength);
+
+    offset=0;
+
+    strncpy(newHeader->ident, oldHeader->ident,8);
+    newHeader->version = oldHeader->version;
+    newHeader->nElements = oldHeader->nElements;
+    newHeader->stringLength = oldHeader->stringLength;
+    newHeader->sharingLength = oldHeader->sharingLength;
+    newHeader->totalLength = oldHeader->totalLength + oldHeader->sharingLength;
+
+    offset +=sizeof(llfileheader);
+    newptr +=sizeof(llfileheader);
+
+    tmpptr=oldbase + 28 + ( newHeader->nElements * sizeof(llelement_disk));
+
+    oldElement= oldbase+ /*sizeof(llfileheader)*/ 28/*old llfileheader*/; 
+    newElement= newbase+ sizeof(llfileheader); 
+
+    for (i=0;i<newHeader->nElements;i++){
+        newElement->textureName = (char*)((memsize)oldElement->textureName); 
+        newElement->width = oldElement->width; 
+        newElement->height = oldElement->height; 
+        newElement->flags = oldElement->flags; 
+        newElement->imageCRC = oldElement->imageCRC; 
+        newElement->nShared = oldElement->nShared; 
+        if (oldElement->sharedTo != -1){    
+    //        printf("%x: pointer to %x\n",i,oldElement->sharedTo);
+            newElement->sharedTo = (sdword*)((memsize)oldElement->sharedTo); 
+        }
+        else {
+            newElement->sharedTo = (sdword *)-1;
+        }
+        if (oldElement->sharedFrom != -1){    
+     //       printf("%x:pointer to parent %x\n",i,oldElement->sharedFrom);
+            newElement->sharedFrom = oldElement->sharedFrom; 
+        }
+        else{
+            newElement->sharedFrom = -1;
+        }
+
+        //printf("%5d: %s: shared:%2d sharedTo: %5d sharedFrom:%5d\n",i, (memsize)tmpptr + (memsize)newElement->textureName, newElement->nShared,  newElement->sharedTo, newElement->sharedFrom); 
+
+        offset += sizeof(llelement);
+        newptr += sizeof(llelement);
+        oldElement++;
+        newElement++;
+
+    }
+
+    oldptr = (void*)oldElement;
+    memcpy(newptr,oldptr,newHeader->stringLength);
+    offset+=newHeader->stringLength;
+    newptr+=newHeader->stringLength;
+
+    loopcount= oldHeader->sharingLength / 4;
+
+    
+    oldShare=(udword*)((memsize)oldptr +newHeader->stringLength) ;
+    newShare=(sdword*)newptr;
+
+    for(loopvar = 0; loopvar<loopcount; loopvar++){
+        newShare[loopvar] = oldShare[loopvar] ;
+    }
+
+    offset+=newHeader->sharingLength;
+    newptr+=newHeader->sharingLength;
+
+    newHeader->totalLength = offset - sizeof(llfileheader);
+
+
+    memFree(oldbase);
+    
+    *loadAddress = newbase;
+}
+#endif
+
+
+
 /*-----------------------------------------------------------------------------
     Name        : trListFileLoad
     Description : Loads in the named liflist file.
@@ -2571,21 +2792,26 @@ itFitFine:;
 ----------------------------------------------------------------------------*/
 llelement *trListFileLoad(char *name, sdword *number)
 {
-    filehandle f;
     llfileheader header;
     sdword index;
     llelement *list;
     char *stringBlock, *sharingBlock;
+    ubyte* loadAddress;
 
-    f = fileOpen(name, 0);
-    fileBlockRead(f, &header, sizeof(llfileheader));        //read the file header
+#ifdef HW_PTR_64
+    trListFileLoadAndConvertTo64Bit(name, (void **)&loadAddress);
+#else
+    fileLoadAlloc(name, (void **)&loadAddress, NonVolatile);
+#endif
+
+    memcpy(&header, loadAddress, sizeof(llfileheader));
 
 #if FIX_ENDIAN
-	header.version       = FIX_ENDIAN_INT_32( header.version );
-	header.nElements     = FIX_ENDIAN_INT_32( header.nElements );
-	header.stringLength  = FIX_ENDIAN_INT_32( header.stringLength );
-	header.sharingLength = FIX_ENDIAN_INT_32( header.sharingLength );
-	header.totalLength   = FIX_ENDIAN_INT_32( header.totalLength );
+    header.version       = FIX_ENDIAN_INT_32( header.version );
+    header.nElements     = FIX_ENDIAN_INT_32( header.nElements );
+    header.stringLength  = FIX_ENDIAN_INT_32( header.stringLength );
+    header.sharingLength = FIX_ENDIAN_INT_32( header.sharingLength );
+    header.totalLength   = FIX_ENDIAN_INT_32( header.totalLength );
 #endif
 
 #if TR_ERROR_CHECKING
@@ -2607,20 +2833,20 @@ llelement *trListFileLoad(char *name, sdword *number)
     list = memAlloc(header.totalLength, "LiFList", 0);
     stringBlock = (char *)list + header.nElements * sizeof(llelement);
     //read in the existing file to the element list/string table
-    fileBlockRead(f, list, header.totalLength);
+    memcpy(list, loadAddress + sizeof(llfileheader), header.totalLength);
 
     //fix up the names of the texture files
     for (index = 0; index < header.nElements; index++)
     {
 #if FIX_ENDIAN
-		list[index].textureName = ( char *)FIX_ENDIAN_INT_32( ( udword )list[index].textureName );
-		list[index].width       = FIX_ENDIAN_INT_32( list[index].width );
-		list[index].height      = FIX_ENDIAN_INT_32( list[index].height );
-		list[index].flags       = FIX_ENDIAN_INT_32( list[index].flags );
-		list[index].imageCRC    = FIX_ENDIAN_INT_32( list[index].imageCRC );
-		list[index].nShared     = FIX_ENDIAN_INT_32( list[index].nShared );
-		list[index].sharedTo    = ( sdword *)FIX_ENDIAN_INT_32( ( udword )list[index].sharedTo );
-		list[index].sharedFrom  = FIX_ENDIAN_INT_32( list[index].sharedFrom );
+        list[index].textureName = ( char *)FIX_ENDIAN_INT_32( ( udword )list[index].textureName );
+        list[index].width       = FIX_ENDIAN_INT_32( list[index].width );
+        list[index].height      = FIX_ENDIAN_INT_32( list[index].height );
+        list[index].flags       = FIX_ENDIAN_INT_32( list[index].flags );
+        list[index].imageCRC    = FIX_ENDIAN_INT_32( list[index].imageCRC );
+        list[index].nShared     = FIX_ENDIAN_INT_32( list[index].nShared );
+        list[index].sharedTo    = ( sdword *)FIX_ENDIAN_INT_32( ( udword )list[index].sharedTo );
+        list[index].sharedFrom  = FIX_ENDIAN_INT_32( list[index].sharedFrom );
 #endif
 
         list[index].textureName += (memsize)stringBlock;
@@ -2650,7 +2876,7 @@ llelement *trListFileLoad(char *name, sdword *number)
             }
         }
     }
-    fileClose(f);
+    memFree(loadAddress);
     //return some info
     *number = header.nElements;
     return(list);
@@ -2666,7 +2892,7 @@ llelement *trListFileLoad(char *name, sdword *number)
                   sharedFrom - name of texture we're shared from, or NULL
     Return      : TRUE if found, FALSE otherwise
 ----------------------------------------------------------------------------*/
-bool trImageMeasureFromListing(char *name, llelement *list, sdword listLength, sdword *width, sdword *height, udword *flags, char **sharedFrom)
+bool32 trImageMeasureFromListing(char *name, llelement *list, sdword listLength, sdword *width, sdword *height, udword *flags, char **sharedFrom)
 {
     sdword base = 0, index, length = listLength, result;
     char ch, name_cpy[PATH_MAX];
@@ -2730,7 +2956,7 @@ void trSharedFilenameCreate(sdword trIndex, llelement *lifListing, sdword listin
     sdword width, height;
     udword listFlags;
     char *pSharedFrom, *newFilename;
-    bool bResult;
+    bool32 bResult;
     texreg *reg = trStructure(trIndex);
 
     bResult = trImageMeasureFromListing(reg->fileName, lifListing, listingLength, &width, &height, &listFlags, &pSharedFrom);
@@ -2751,7 +2977,7 @@ void trSharedFilenameCreate(sdword trIndex, llelement *lifListing, sdword listin
     Outputs     : width, height, flags - out parameters for the file attributes
     Return      : TRUE if the file measured OK, FALSE otherwise.
 ----------------------------------------------------------------------------*/
-bool trLiFMeasure(char *fileName, sdword *width, sdword *height, udword *flags)
+bool32 trLiFMeasure(char *fileName, sdword *width, sdword *height, udword *flags)
 {
     filehandle handle;
     lifheader header;
@@ -2765,16 +2991,16 @@ bool trLiFMeasure(char *fileName, sdword *width, sdword *height, udword *flags)
     fileClose(handle);
 
 #if FIX_ENDIAN
-	header.version     = FIX_ENDIAN_INT_32( header.version );
-	header.flags       = FIX_ENDIAN_INT_32( header.flags );
-	header.width       = FIX_ENDIAN_INT_32( header.width );
-	header.height      = FIX_ENDIAN_INT_32( header.height );
-	header.paletteCRC  = FIX_ENDIAN_INT_32( header.paletteCRC );
-	header.imageCRC    = FIX_ENDIAN_INT_32( header.imageCRC );
-	header.data        = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )header.data );
-	header.palette     = ( color *)FIX_ENDIAN_INT_32( ( udword )header.palette );
-	header.teamEffect0 = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )header.teamEffect0 );
-	header.teamEffect1 = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )header.teamEffect1 );
+    header.version     = FIX_ENDIAN_INT_32( header.version );
+    header.flags       = FIX_ENDIAN_INT_32( header.flags );
+    header.width       = FIX_ENDIAN_INT_32( header.width );
+    header.height      = FIX_ENDIAN_INT_32( header.height );
+    header.paletteCRC  = FIX_ENDIAN_INT_32( header.paletteCRC );
+    header.imageCRC    = FIX_ENDIAN_INT_32( header.imageCRC );
+    header.data        = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )header.data );
+    header.palette     = ( color *)FIX_ENDIAN_INT_32( ( udword )header.palette );
+    header.teamEffect0 = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )header.teamEffect0 );
+    header.teamEffect1 = ( ubyte *)FIX_ENDIAN_INT_32( ( udword )header.teamEffect1 );
 #endif
 
     if (strcmp(header.ident, LIF_FileIdentifier))
@@ -2866,12 +3092,6 @@ void trRegistryRefresh(void)
             reg = &trTextureRegistry[index];                //get pointer to current texture reg struct
             if (trPending(index))
             {                                               //if pending a load
-                /*
-                if (_stricmp(reg->fileName, "R1\\AdvanceSupportFrigate\\RL0\\LOD1\\frontupperantenna") == 0)
-                {
-                    _asm int 3
-                }
-                */
                 //... get width/height/flags trying several methods
                 if (!trImageMeasureFromListing(reg->fileName, lifListing, listingLength, &width, &height, &listFlags, &pSharedFrom))
                 {
@@ -2970,7 +3190,8 @@ void trRegistryRefresh(void)
             trSizeSortList[trSizeSortLength].width = reg->diskWidth;
             trSizeSortList[trSizeSortLength].height = reg->diskHeight;
             trSizeSortLength++;
-            trMeshSortAdd(index, listFlags);                //add entry to mesh-sort list
+            // Resident textures skip measurement; their registry flags remain authoritative.
+            trMeshSortAdd(index, reg->flags);               //add entry to mesh-sort list
         }
 
         if ((index & 31) == 0)
@@ -3229,6 +3450,9 @@ void trMakeCurrent(trhandle handle)
             glBindTexture(GL_TEXTURE_2D, reg->handle);  //set new texture
         }
     }
+    /* This port expands palette entries to RGBA in trNoPalMakeCurrent. */
+    if (texLinearFiltering && reg->meshReference != NULL) catSDLTextureSampling();
+
 }
 
 /*-----------------------------------------------------------------------------
@@ -3260,13 +3484,13 @@ void trFilterEnable(sdword bEnable)
                     glBindTexture(GL_TEXTURE_2D, reg->handle);  //set texture for modification
                     if (bEnable)
                     {                                           //set min/mag filters to linear
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
                         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
                     }
                     else
                     {                                           //or point sampling
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
                         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
                     }
                 }
             }
@@ -3279,13 +3503,13 @@ void trFilterEnable(sdword bEnable)
                         glBindTexture(GL_TEXTURE_2D, ((udword *)reg->palettes)[j]);
                         if (bEnable)
                         {                                   //set min/mag filters to linear
-                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
                             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
                         }
                         else
                         {                                   //or point sampling
+                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
                             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-                            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
                         }
                     }
                 }
@@ -3294,12 +3518,12 @@ void trFilterEnable(sdword bEnable)
                     glBindTexture(GL_TEXTURE_2D, reg->handle);
                     if (bEnable)
                     {                                       //set min/mag filters to linear
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
                         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
                     }
                     else
                     {                                       //or point sampling
-                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
                         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
                     }
                 }
@@ -3337,7 +3561,7 @@ texreg *trStructureGet(trhandle handle)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void trSetAllPending(bool freeNoPal)
+void trSetAllPending(bool32 freeNoPal)
 {
     sdword index;
 
@@ -3697,7 +3921,7 @@ void trNoPalTexImage(ubyte* data, ubyte* palette, sdword width, sdword height)
 
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-
+    
     rgba = memAlloc(4 * width * height, "temp rgba", Pyrophoric);
 
     dp = rgba;
@@ -3711,22 +3935,24 @@ void trNoPalTexImage(ubyte* data, ubyte* palette, sdword width, sdword height)
         dp[3] = palette[index + 3];
     }
 
+#ifdef __ANDROID__
+    glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
+#endif
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    catSDLTextureUpdated();
 
     if (texLinearFiltering)
     {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameterf(GL_TEXTURE_2D, GL_TEXTURE_MAX_ANISOTROPY_EXT, 8);
-        glGenerateMipmap(GL_TEXTURE_2D);
     }
     else
     {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     }
-
-
+    trGenerateMipmaps();
+    
     memFree(rgba);
 
     trNoPalBytesAllocated += 4 * width * height;
@@ -4011,13 +4237,13 @@ void trNoPalFilter(sdword bEnable, sdword handle)
             glBindTexture(GL_TEXTURE_2D, reg->glhandle[index]);
             if (bEnable)
             {
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             }
             else
             {
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST_MIPMAP_LINEAR);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             }
         }
     }

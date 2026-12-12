@@ -38,9 +38,9 @@ Copyright Relic Entertainment, Inc.  All rights reserved.
 //guaranteed to be at least 1 gate when the singleplayer game is running
 static sdword hsStaticNumGates = 0;
 static hsStaticGate* hsStaticData = NULL;
-static bool hsGateState = TRUE;
+static bool32 hsGateState = TRUE;
 
-void hsRectangle(vector* origin, real32 rightlength, real32 uplength, ubyte alpha, bool outline, color c);
+void hsRectangle(vector* origin, real32 rightlength, real32 uplength, ubyte alpha, bool32 outline, color c);
 
 /*-----------------------------------------------------------------------------
     Name        : hsStartup
@@ -49,7 +49,7 @@ void hsRectangle(vector* origin, real32 rightlength, real32 uplength, ubyte alph
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void hsStartup()
+void hsStartup(void)
 {
     //nothing here
 }
@@ -61,7 +61,7 @@ void hsStartup()
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void hsShutdown()
+void hsShutdown(void)
 {
     //nothing here
 }
@@ -81,7 +81,7 @@ void hsOrientEffect(Ship* ship)
     particle* part;
 
     ShipSinglePlayerGameInfo* ssinfo = ship->shipSinglePlayerGameInfo;
-    StaticCollInfo* sinfo = &ship->staticinfo->staticheader.staticCollInfo;
+    StaticCollInfo* sinfo = &ship->staticinfo->common.staticCollInfo;
     Effect* effect = ssinfo->hyperspaceEffect;
 
     dbgAssertOrIgnore(effect != NULL);
@@ -125,15 +125,14 @@ void hsOrientEffect(Ship* ship)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-bool hsShouldDisplayEffect(Ship* ship)
+bool32 hsShouldDisplayEffect(Ship* ship)
 {
-    Ship* host;
-    bool  displayEffect;
+    //TODO(type safety, 2026-04-23): Take a Guidance pointer instead, for clarity
+    bool32  displayEffect;
 
-    if (ship->clampInfo != NULL)
+    if (ship->guidance.clampInfo != NULL)
     {
-        host = (Ship*)ship->clampInfo->host;
-        if (host != NULL)// && host->shiptype == AdvanceSupportFrigate)
+        if (ship->guidance.clampInfo->host != NULL)// && host->shiptype == AdvanceSupportFrigate)
         {
             displayEffect = FALSE;
         }
@@ -157,10 +156,10 @@ bool hsShouldDisplayEffect(Ship* ship)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void hsStart(Ship* ship, real32 cliptDelta, bool into, bool displayEffect)
+void hsStart(Ship* ship, real32 cliptDelta, bool32 into, bool32 displayEffect)
 {
     ShipSinglePlayerGameInfo* ssinfo = ship->shipSinglePlayerGameInfo;
-    StaticCollInfo* sinfo = &ship->staticinfo->staticheader.staticCollInfo;
+    StaticCollInfo* sinfo = &ship->staticinfo->common.staticCollInfo;
 
     ssinfo->clipt = 1.0f;
     ssinfo->cliptDelta = cliptDelta;
@@ -196,9 +195,9 @@ void hsStart(Ship* ship, real32 cliptDelta, bool into, bool displayEffect)
             vecToRotate.z *= ship->magnitudeSquared;
             vecToRotate.z -= sinfo->collsphereoffset.z;
 
-            matMultiplyMatByVec(&vecRotated, &ship->rotinfo.coordsys, &vecToRotate);
+            matMultiplyMatByVec(&vecRotated, &ship->rotatable.rotinfo.coordsys, &vecToRotate);
 
-            location = ship->collInfo.collPosition;
+            location = ship->impactable.collInfo.collPosition;
             vecAddTo(location, vecRotated);
 
             floatUpScale = 0.0f;//HS_DIST * sinfo->uplength;
@@ -210,10 +209,11 @@ void hsStart(Ship* ship, real32 cliptDelta, bool into, bool displayEffect)
             floatDepthScale = 0.25f * sinfo->forwardlength;
             intDepthScale = Real32ToSdword(floatDepthScale);
 
+            dbgAssertOrIgnore(ship->header.objtype != OBJ_BulletType);
             effect = etgEffectCreate(stat, ship,
                                      &location,
-                                     &ship->posinfo.velocity,
-                                     &ship->rotinfo.coordsys, 1.0f,
+                                     &ship->obj.posinfo.velocity,
+                                     &ship->rotatable.rotinfo.coordsys, 1.0f,
                                      EAF_NLips, 3, SCALECAST(intUpScale), SCALECAST(intRightScale), SCALECAST(intDepthScale));
 
             ssinfo->hyperspaceEffect = effect;
@@ -229,7 +229,7 @@ void hsGetEquation(Ship* ship, GLfloat equation[])
 void hsGetEquation(Ship* ship, GLdouble equation[])
 #endif
 {
-    StaticCollInfo* sinfo = &ship->staticinfo->staticheader.staticCollInfo;
+    StaticCollInfo* sinfo = &ship->staticinfo->common.staticCollInfo;
     ShipSinglePlayerGameInfo* ssinfo = ship->shipSinglePlayerGameInfo;
 
     equation[0] = 0.0f;
@@ -268,21 +268,22 @@ void hsGetEquation(Ship* ship, GLdouble equation[])
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void hsContinue(Ship* ship, bool displayEffect)
+void hsContinue(Ship* ship, bool32 displayEffect)
 {
 #ifdef HW_ENABLE_GLES
     GLfloat equation[4] = {0.0, 0.0, 1.0, 0.0};
 #else
     GLdouble equation[4] = {0.0, 0.0, 1.0, 0.0};
 #endif
-    StaticCollInfo* sinfo = &ship->staticinfo->staticheader.staticCollInfo;
+    StaticCollInfo* sinfo = &ship->staticinfo->common.staticCollInfo;
     ShipSinglePlayerGameInfo* ssinfo = ship->shipSinglePlayerGameInfo;
 
     if (!displayEffect)
     {
-        if (ship->clampInfo != NULL)
+        if (ship->guidance.clampInfo != NULL)
         {
-            Ship* host = (Ship*)ship->clampInfo->host;
+            dbgAssertOrIgnore(ship->guidance.clampInfo->host->header.objtype == OBJ_ShipType);
+            Ship* host = (Ship*)ship->guidance.clampInfo->host;
             if (host != NULL)// && host->shiptype == AdvanceSupportFrigate)
             {
                 //we're in NLIP'ed shipspace;
@@ -290,14 +291,14 @@ void hsContinue(Ship* ship, bool displayEffect)
                 hmatrix coordMatrixForGL, prevModelview;
                 real32 nliphak;
                 hsGetEquation(host, equation);
-
+                        
                 glGetFloatv(GL_MODELVIEW_MATRIX, (GLfloat*)&prevModelview);
                 glPopMatrix();
                 glPushMatrix();
-
+                
                 //put glstack info similar state as before
-                hmatMakeHMatFromMat(&coordMatrixForGL,&host->rotinfo.coordsys);
-                hmatPutVectIntoHMatrixCol4(host->posinfo.position,coordMatrixForGL);
+                hmatMakeHMatFromMat(&coordMatrixForGL,&host->rotatable.rotinfo.coordsys);
+                hmatPutVectIntoHMatrixCol4(host->obj.posinfo.position,coordMatrixForGL);
                 glMultMatrixf((float *)&coordMatrixForGL);//ship's rotation matrix
 
                 nliphak = host->magnitudeSquared;
@@ -364,18 +365,18 @@ void hsContinue(Ship* ship, bool displayEffect)
         vecToRotate.x = 0.0f;
         vecToRotate.y = 0.0f;
         vecToRotate.z = -equation[2] * equation[3];
-
+        
         {
             vecToRotate.z *= ship->magnitudeSquared;
         }
-
+        
         vecToRotate.z -= sinfo->collsphereoffset.z;
 
-        matMultiplyMatByVec(&vecRotated, &ship->rotinfo.coordsys, &vecToRotate);
+        matMultiplyMatByVec(&vecRotated, &ship->rotatable.rotinfo.coordsys, &vecToRotate);
 
         effect = ssinfo->hyperspaceEffect;
-        effect->posinfo.position = ship->collInfo.collPosition;
-        vecAddTo(effect->posinfo.position, vecRotated);
+        effect->obj.posinfo.position = ship->impactable.collInfo.collPosition;
+        vecAddTo(effect->obj.posinfo.position, vecRotated);
 
         //manhandle the effect into position
         for (index = 0; index < effect->iParticleBlock; index++)
@@ -384,7 +385,7 @@ void hsContinue(Ship* ship, bool displayEffect)
             {
                 system = (psysPtr) effect->particleBlock[index];
                 part = (particle*)((ubyte*)system + partHeaderSize(system));
-                part->position = effect->posinfo.position;
+                part->position = effect->obj.posinfo.position;
             }
         }
     }
@@ -407,7 +408,7 @@ void hsContinue(Ship* ship, bool displayEffect)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void hsRectangle(vector* origin, real32 rightlength, real32 uplength, ubyte alpha, bool outline, color c)
+void hsRectangle(vector* origin, real32 rightlength, real32 uplength, ubyte alpha, bool32 outline, color c)
 {
     real32 rlen = HS_DIST_2 * uplength;
     real32 ulen = HS_DIST_2 * rightlength;
@@ -415,32 +416,16 @@ void hsRectangle(vector* origin, real32 rightlength, real32 uplength, ubyte alph
                      origin->x + rlen, origin->y + ulen, origin->z,
                      origin->x - rlen, origin->y - ulen, origin->z,
                      origin->x + rlen, origin->y - ulen, origin->z };
-
     real32 v2[12] = {origin->x - rlen, origin->y + ulen, origin->z,
                      origin->x + rlen, origin->y + ulen, origin->z,
                      origin->x + rlen, origin->y - ulen, origin->z,
                      origin->x - rlen, origin->y - ulen, origin->z};
-
     ubyte red = colRed(c);
     ubyte green = colGreen(c);
     ubyte blue = colBlue(c);
 
-    ubyte ca[16] = {red, green, blue, alpha,
-                     red, green, blue, alpha,
-                     red, green, blue, alpha,
-                     red, green, blue, alpha};
-
-    ubyte ca2[16] = {red + 40, green + 40, blue, alpha,
-                    red + 40, green + 40, blue, alpha,
-                    red + 40, green + 40, blue, alpha,
-                    red + 40, green + 40, blue, alpha};
-
-
     glEnableClientState(GL_VERTEX_ARRAY);
-    glEnableClientState(GL_COLOR_ARRAY);
-
     glVertexPointer(3, GL_FLOAT, 0, v);
-    glColorPointer(4, GL_UNSIGNED_BYTE, 0, ca);
 
     glColor4ub(red, green, blue, alpha);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
@@ -448,15 +433,12 @@ void hsRectangle(vector* origin, real32 rightlength, real32 uplength, ubyte alph
     if (outline) {
         ubyte l[4] = { 0, 1, 3, 2 };
         glLineWidth(2.0f);
-        //glColor4ub((ubyte)(red + 40), (ubyte)(green + 40), blue, alpha);
+        glColor4ub((ubyte)(red + 40), (ubyte)(green + 40), blue, alpha);
         glVertexPointer(3, GL_FLOAT, 0, v2);
-        glColorPointer(4, GL_UNSIGNED_BYTE, 0, ca2);
         glDrawArrays(GL_LINE_LOOP, 0, 4);
-        //glDrawElements(GL_LINE_LOOP, 4, GL_UNSIGNED_BYTE, l);
         glLineWidth(1.0f);
     }
 
-    glDisableClientState(GL_COLOR_ARRAY);
     glDisableClientState(GL_VERTEX_ARRAY);
 }
 
@@ -632,13 +614,13 @@ noupdateHSMPOUT:
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void hsEnd(Ship* ship, bool displayEffect)
+void hsEnd(Ship* ship, bool32 displayEffect)
 {
     vector origin = {0.0f, 0.0f, 0.0f};
-    StaticCollInfo* sinfo = &ship->staticinfo->staticheader.staticCollInfo;
+    StaticCollInfo* sinfo = &ship->staticinfo->common.staticCollInfo;
     real32 t;
     ShipSinglePlayerGameInfo* ssinfo = ship->shipSinglePlayerGameInfo;
-    bool lightEnabled, hasEffect;
+    bool32 lightEnabled, hasEffect;
     hmatrix hcoordsys;
     color c;
 
@@ -670,17 +652,17 @@ void hsEnd(Ship* ship, bool displayEffect)
 
     //setup our coordinate system so the rectangles agree w/ the ETG effect
     glPushMatrix();
-    hmatMakeHMatFromMat(&hcoordsys, &ship->rotinfo.coordsys);
+    hmatMakeHMatFromMat(&hcoordsys, &ship->rotatable.rotinfo.coordsys);
     if (ssinfo->hyperspaceEffect != NULL)
     {
         hasEffect = TRUE;
-    //    hmatPutVectIntoHMatrixCol4(ssinfo->hyperspaceEffect->posinfo.position, hcoordsys);
-        hmatPutVectIntoHMatrixCol4(ship->collInfo.collPosition, hcoordsys);
+    //    hmatPutVectIntoHMatrixCol4(ssinfo->hyperspaceEffect->obj.posinfo.position, hcoordsys);
+        hmatPutVectIntoHMatrixCol4(ship->impactable.collInfo.collPosition, hcoordsys);
     }
     else
     {
         hasEffect = FALSE;
-        hmatPutVectIntoHMatrixCol4(ship->collInfo.collPosition, hcoordsys);
+        hmatPutVectIntoHMatrixCol4(ship->impactable.collInfo.collPosition, hcoordsys);
     }
     glMultMatrixf((GLfloat*)&hcoordsys);
 
@@ -719,9 +701,9 @@ void hsEnd(Ship* ship, bool displayEffect)
         {
             //monkey effect position
             vector vecTemp;
-            matMultiplyMatByVec(&vecTemp, &ship->rotinfo.coordsys, &origin);
-            ssinfo->hyperspaceEffect->posinfo.position = ship->collInfo.collPosition;
-            vecAddTo(ssinfo->hyperspaceEffect->posinfo.position, vecTemp);
+            matMultiplyMatByVec(&vecTemp, &ship->rotatable.rotinfo.coordsys, &origin);
+            ssinfo->hyperspaceEffect->obj.posinfo.position = ship->impactable.collInfo.collPosition;
+            vecAddTo(ssinfo->hyperspaceEffect->obj.posinfo.position, vecTemp);
         }
 
 #if SECOND_RECT
@@ -814,7 +796,7 @@ void hsStaticReset(void)
 }
 
 //whether a label denotes a gate
-bool hsIsStaticGate(char* label)
+bool32 hsIsStaticGate(char* label)
 {
     return ((tolower(label[0]) == 'g') &&
             (tolower(label[1]) == 'a') &&
@@ -868,7 +850,7 @@ void hsStaticInit(sdword nVectors)
                 pGate->counter = 0;
                 memStrncpy(pGate->label,LabelledVectors[i]->label,HSGATE_LABEL_LEN-1);
                 pGate->derelict = univAddHyperspaceGateAsDerelict(LabelledVectors[i]->hvector);
-                aivarValueSet(aivarCreate(pGate->label),(sdword)pGate->derelict->health);
+                aivarValueSet(aivarCreate(pGate->label),(sdword)pGate->derelict->targetable.health);
                 pGate++;
             }
             i++;
@@ -909,7 +891,7 @@ void hsStaticDestroy(hvector* point)
 ----------------------------------------------------------------------------*/
 void hsStaticGateRender(hsStaticGate* gate)
 {
-    bool lightEnabled;
+    bool32 lightEnabled;
     Derelict* derelict;
     hmatrix hmat;
     vector origin = { 0.0f, 0.0f, 0.0f };
@@ -934,8 +916,8 @@ void hsStaticGateRender(hsStaticGate* gate)
     {
         glMatrixMode(GL_MODELVIEW);
         glPushMatrix();
-        hmatMakeHMatFromMat(&hmat, &derelict->rotinfo.coordsys);
-        hmatPutVectIntoHMatrixCol4(derelict->collInfo.collPosition, hmat);
+        hmatMakeHMatFromMat(&hmat, &derelict->rotatable.rotinfo.coordsys);
+        hmatPutVectIntoHMatrixCol4(derelict->impactable.collInfo.collPosition, hmat);
         glMultMatrixf((GLfloat*)&hmat);
     }
 
@@ -993,7 +975,7 @@ void hsDerelictTakesDamage(Derelict *derelict)
     {
         if (pGate->derelict == derelict)
         {
-            aivarValueSet(aivarFind(pGate->label),(sdword)derelict->health);
+            aivarValueSet(aivarFind(pGate->label),(sdword)derelict->targetable.health);
             break;
         }
     }
@@ -1037,7 +1019,7 @@ Derelict *GetHyperspaceGateFromVector(vector *compare)
     Outputs     :
     Return      :
 ----------------------------------------------------------------------------*/
-void hsNoGate(bool state)
+void hsNoGate(bool32 state)
 {
     hsGateState = !state;
 }
@@ -1045,10 +1027,6 @@ void hsNoGate(bool state)
 /*=============================================================================
     Save Game stuff
 =============================================================================*/
-
-#ifdef _WIN32_FIX_ME
- #pragma warning( 4 : 4047)      // turns off "different levels of indirection warning"
-#endif
 
 void hsPreFixStaticData(ubyte *data)
 {
@@ -1091,7 +1069,7 @@ void hsSetStaticData(sdword size, ubyte* data)
     hsStaticNumGates = size / sizeof(hsStaticGate);
 }
 
-void SaveHyperspaceGates()
+void SaveHyperspaceGates(void)
 {
     sdword size;
     ubyte* data;
@@ -1115,7 +1093,7 @@ void SaveHyperspaceGates()
     memFree(data);
 }
 
-void LoadHyperspaceGates()
+void LoadHyperspaceGates(void)
 {
     ubyte* data;
     sdword size;
@@ -1136,6 +1114,3 @@ void LoadHyperspaceGates()
     memFree(data);
 }
 
-#ifdef _WIN32_FIX_ME
- #pragma warning( 2 : 4047)      // turn back on "different levels of indirection warning"
-#endif

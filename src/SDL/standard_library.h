@@ -10,14 +10,14 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <limits.h>
+#if defined(_WIN32) && !defined(PATH_MAX)
+#define PATH_MAX 256
+#endif
 
 // memory allocation
 
-#ifdef _MACOSX
-    #include <malloc/malloc.h>
-#elif !defined(_WIN32)
-    #include <stdlib.h>
-#endif
+#include <stdlib.h>
 
 // filesystem directory traversal; symlink handling
 
@@ -41,4 +41,3 @@
 #else
     #include <sys/time.h>
 #endif
-

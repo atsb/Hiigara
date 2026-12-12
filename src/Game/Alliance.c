@@ -5,6 +5,7 @@
 //  Created 7/31/1998 by ddunlop
 // =============================================================================
 
+#include <stdio.h>
 #include "Alliance.h"
 
 #include "CommandDefs.h"
@@ -422,7 +423,7 @@ void allianceRemovePlayerShipsFromAttackList(SelectAnyCommand *list,uword player
 
     for (index=0;index<list->numTargets;index++)
     {
-        if ((list->TargetPtr[index]->objtype == OBJ_ShipType) &&
+        if ((list->TargetPtr[index]->header.objtype == OBJ_ShipType) &&
             ( ((Ship *)list->TargetPtr[index])->playerowner->playerIndex == playerindex ) )
         {
             RemoveAttackTargetFromExtraAttackInfo(list->TargetPtr[index],todo);
@@ -489,11 +490,11 @@ void allianceBreakAll(void)
     Description : Returns true if you are allied with a ship.
     Inputs      : ship, playerptr
     Outputs     : true, false
-    Return      : bool
+    Return      : bool32
 ----------------------------------------------------------------------------*/
-bool allianceIsShipAlly(Ship *ship, Player *player)
+bool32 allianceIsShipAlly(Ship *ship, Player *player)
 {
-    if ((ship->playerowner == player) || (bitTest(ship->attributes, ATTRIBUTES_Defector)))
+    if ((ship->playerowner == player) || (bitTest(ship->obj.attributes, ATTRIBUTES_Defector)))
     {
         return TRUE;     // always considered ally with yourself
     }
@@ -506,9 +507,9 @@ bool allianceIsShipAlly(Ship *ship, Player *player)
     Description : Returns true if these two players are alied.
     Inputs      : ship, playerptr
     Outputs     : true, false
-    Return      : bool
+    Return      : bool32
 ----------------------------------------------------------------------------*/
-bool allianceArePlayersAllied(Player *playerone, Player *playertwo)
+bool32 allianceArePlayersAllied(Player *playerone, Player *playertwo)
 {
     if (playerone == playertwo)
     {

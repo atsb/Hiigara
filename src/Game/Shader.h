@@ -61,4 +61,5 @@ void shDockLightColor(color c);
 void shPushLightMatrix(hmatrix *pMat);
 void shPopLightMatrix(void);
 
+void shVisualAmbientSet(const real32 *rgb);
 #endif

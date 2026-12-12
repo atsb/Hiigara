@@ -1,3 +1,4 @@
+#include "ui_scale.h"
 /*=============================================================================
     Name    : Taskbar.c
     Purpose : Code and data to take care of the task bar
@@ -95,12 +96,12 @@ sdword tbTextMarginY = 1;
 fonthandle tbButtonCaptionFont = 0;                 //font for use with buttons
 fonthandle tbObjectiveFont = 0;
 
-bool tbDisable = FALSE;
+bool32 tbDisable = FALSE;
 
-bool tbForceTaskbarVar = FALSE;
+bool32 tbForceTaskbarVar = FALSE;
 
-bool tbTaskBarActive = FALSE;
-//bool mommyblink;
+bool32 tbTaskBarActive = FALSE;
+//bool32 mommyblink;
 
 BabyCallBack    *tbRefreshBaby=NULL;
 
@@ -108,7 +109,7 @@ listwindowhandle tbListWindow = NULL;
 regionhandle tbListWindowRegion = NULL;
 
 void tbListWindowInit(char *name, featom *atom);
-bool tbRefreshBabyFunction(udword num, void *data, struct BabyCallBack *baby);
+bool32 tbRefreshBabyFunction(udword num, void *data, struct BabyCallBack *baby);
 
 void tbMothershipIndicator(featom *atom, regionhandle region);
 void tbMovingIndicator(featom *atom, regionhandle region);
@@ -284,7 +285,7 @@ udword tbBumperProcess(regionhandle region, smemsize ID, udword event, udword da
 // warning - I use tbBumperRegion just as a holder so that some region is
 //           actually passed into the callback function.  tbBumperProcess
 //           doesn't seem to do anything with the region parameter for now.
-void tbForceTaskbar(bool On)
+void tbForceTaskbar(bool32 On)
 {
     tbForceTaskbarVar = TRUE;
 
@@ -326,10 +327,10 @@ void tbButtonRegionDraw(featom *atom, regionhandle region)
     {                                                       //only move smooth when it's enabled
         if (tbBumpDirection == 1)
         {                                                   //if bumping up
-            movement = min(tbBumpUpSpeed, tbBumpFullHeight - TB_BumperHeight - tbBumpPosition);
+            movement = min(tbBumpUpSpeed, tbBumpFullHeight - catUIScaleLength(TB_BumperHeight) - tbBumpPosition);
             regRegionScroll(tbBumperRegion, 0, -movement);  //move up a bit
             tbBumpPosition += movement;
-            if (tbBumpPosition >= tbBumpFullHeight - TB_BumperHeight)
+            if (tbBumpPosition >= tbBumpFullHeight - catUIScaleLength(TB_BumperHeight))
             {                                               //if all the way up
                 tbBumpDirection = 0;                        //no longer moving
             }
@@ -396,7 +397,7 @@ void tbButtonDraw(regionhandle region)
     {                                                       //only move smooth when it's enabled
         if (tbBumpDirection == 1)
         {                                                   //if bumping up
-            movement = min(tbBumpUpSpeed, tbBumpFullHeight - TB_BumperHeight - tbBumpPosition);
+            movement = min(tbBumpUpSpeed, tbBumpFullHeight - catUIScaleLength(TB_BumperHeight) - tbBumpPosition);
         }
         else if (tbBumpDirection == 2)
         {                                                   //if bumping down
@@ -426,7 +427,7 @@ void tbButtonDraw(regionhandle region)
         width = 2;
     }
     primRectSolid2(&r, c);
-    primRectOutline2(&r, width, borderColor);
+    primRectOutline2(&r, catUIScaleLength(width), borderColor);
 
     //tbButtons[region->userID];
     strcpy(string, tbButtons[region->userID].caption);      //copy the string to local copy
@@ -435,7 +436,7 @@ void tbButtonDraw(regionhandle region)
 
     fhSave = fontCurrentGet();                              //save the current font
     fontMakeCurrent(tbButtonCaptionFont);                   //select the appropriate font
-    width = r.x1 - r.x0 - TB_ButtonTextMargin * 2 - tbDotWidth;
+    width = r.x1 - r.x0 - catUIScaleLength(TB_ButtonTextMargin) * 2 - catUIScaleLength(tbDotWidth);
     stringEnd = stringEndStart = string + strlen(string);
     while (fontWidth(string) > width)
     {
@@ -447,10 +448,10 @@ void tbButtonDraw(regionhandle region)
     {                                                       //if truncation occurred
         strcat(string, "...");                              //tack on the truncation character
     }
-    if (r.y0 + tbTextMarginY + fontHeight("...") < MAIN_WindowHeight)
+    if (r.y0 + catUIScaleLength(tbTextMarginY) + fontHeight("...") < MAIN_WindowHeight)
     {
-        fontPrint(r.x0 + TB_ButtonTextMargin,
-                  r.y0 + tbTextMarginY,                     //draw string
+        fontPrint(r.x0 + catUIScaleLength(TB_ButtonTextMargin),
+                  r.y0 + catUIScaleLength(tbTextMarginY),   //draw string
                   atom->borderColor, string);
     }
 
@@ -524,8 +525,10 @@ void tbStartup(void)
     tbScreen = screen;
     dbgAssertOrIgnore(screen->nAtoms >= 2);
     tbBumpFullHeight = screen->atoms[0].height;
+    tbBumpUpSpeed = catUIScaleLength(TB_BumpUpSpeed);
+    tbBumpDownSpeed = catUIScaleLength(TB_BumpDownSpeed);
     tbBumperRegion = regChildAlloc(ghMainRegion, 0, 0,      //create the 'bumper' region
-            0, MAIN_WindowWidth, tbBumpFullHeight + TB_BumperHeight,
+            0, MAIN_WindowWidth, tbBumpFullHeight + catUIScaleLength(TB_BumperHeight),
             0, RPE_Enter | RPE_Exit);
 
     //... specify region handler
@@ -557,7 +560,7 @@ void tbStartup(void)
     tbBaseRegion = feRegionsAdd(tbBumperRegion, screen, FALSE);    //add the task bar to the button region
     tbRegionsAttached = TRUE;
                                                             //move taskbar down off bottom of screen
-    regRegionScroll(tbBumperRegion, 0, MAIN_WindowHeight - TB_BumperHeight);
+    regRegionScroll(tbBumperRegion, 0, MAIN_WindowHeight - catUIScaleLength(TB_BumperHeight));
     regMoveLinkChild(tbBaseRegion, NULL);
     tbRegionsAttached = FALSE;
 
@@ -573,7 +576,7 @@ void tbStartup(void)
 
     //now re-reposition to bottom of screen
 
-    regRegionScroll(tbBaseRegion, 0, -((MAIN_WindowHeight - 480) / 2));
+    regRegionScroll(tbBaseRegion, 0, -((MAIN_WindowHeight - catUIScaleLength(480)) / 2));
     //tbBaseRegion->rect.y0 -= ((MAIN_WindowHeight - 480) / 2);
 
     //load a font if needed
@@ -755,7 +758,7 @@ taskbutton *tbButtonCreate(char *caption, tbfunction function, ubyte *userData, 
         {                                                   //if free button
             tbButtons[index].reg =                        //allocate the region structure for the button
                 regChildAlloc(tbButtonBaseRegion, index, 0,
-                    tbButtonBaseRegion->rect.y0, 2, tbButtonBaseRegion->rect.y1 -
+                    tbButtonBaseRegion->rect.y0, catUIScaleLength(2), tbButtonBaseRegion->rect.y1 -
                     tbButtonBaseRegion->rect.y0, 0, RPE_LeftClickButton);
             regFunctionSet(tbButtons[index].reg, tbButtonProcess);
             regDrawFunctionSet(tbButtons[index].reg, tbButtonDraw);
@@ -807,18 +810,18 @@ void tbButtonListRefresh(void)
         return;
     }
     width = tbButtonBaseRegion->rect.x1 - tbButtonBaseRegion->rect.x0;//width of button area
-    width = (width - TB_ButtonMarginLeft - TB_ButtonMarginRight +//minus margins
-             TB_ButtonMarginTween) /                        //over the number of buttons
-                count - TB_ButtonMarginTween;               //minus a margin per button
-    width = min(width, TB_MaxButtonWidth);                  //max the width out
-    x = tbButtonBaseRegion->rect.x0 + TB_ButtonMarginLeft;  //location of first button
+    width = (width - catUIScaleLength(TB_ButtonMarginLeft) - catUIScaleLength(TB_ButtonMarginRight) +//minus margins
+             catUIScaleLength(TB_ButtonMarginTween)) /                        //over the number of buttons
+                count - catUIScaleLength(TB_ButtonMarginTween);               //minus a margin per button
+    width = min(width, catUIScaleLength(TB_MaxButtonWidth));                  //max the width out
+    x = tbButtonBaseRegion->rect.x0 + catUIScaleLength(TB_ButtonMarginLeft);  //location of first button
     for (index = 0; index < TB_MaxButtons; index++)         //for each button
     {
         if (bitTest(tbButtons[index].flags,TBF_InUse))
         {
             tbButtons[index].reg->rect.x0 = x;
             tbButtons[index].reg->rect.x1 = x + width;      //set horiz extents
-            x += width + TB_ButtonMarginTween;
+            x += width + catUIScaleLength(TB_ButtonMarginTween);
         }
     }
 }
@@ -934,7 +937,7 @@ void tbObjectivesListAddItem(ubyte *data)
     char         *chopstrings[6];
     Node         *search;
     uiclistitem  *listitem;
-    bool          secondfound=FALSE;
+    bool32          secondfound=FALSE;
     rectangle     rect;
 
     dbgAssertOrIgnore(strlen(objective->description) <= TBL_MaxCharsPerLine*3);
@@ -1204,7 +1207,7 @@ void tbMothershipIndicator(featom *atom, regionhandle region)
     }
     else
     {
-        percent = mommy->health / mommy->staticinfo->maxhealth;
+        percent = mommy->targetable.health / mommy->staticinfo->health.maxhealth;
     }
 
     backcol  = colRGB(30,30,30);
@@ -1358,7 +1361,7 @@ void tbShips(featom *atom, regionhandle region)
     fontMakeCurrent(oldfont);
 }
 
-bool tbRefreshBabyFunction(udword num, void *data, struct BabyCallBack *baby)
+bool32 tbRefreshBabyFunction(udword num, void *data, struct BabyCallBack *baby)
 {
     if (!tbTaskBarActive) return (TRUE);
 

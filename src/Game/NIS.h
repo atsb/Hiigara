@@ -66,7 +66,15 @@
 #define NIS_OneKeyframe             5
 #define NIS_FirstKeyFrame           2
 #define NIS_FrameRate               30.0f
-#define NIS_LetterHeight            (MAIN_WindowHeight / 8)  // 16:9 widescreen on 4:3 screen (Mantis #55)
+
+// Use 1.85:1 aspect ratio for screens with aspect ratio below 1.5:1, e.g. 4:3. This is what the original game does.
+// For anything higher, e.g. typical 16:9 screens, use 2.39:1 aspect ratio.
+// And in case someone has a very wide monitor, e.g. 21:9, use a minimal letter boxing height of 1/15 of the screen height.
+#define NIS_LetterHeight            max( (((float)MAIN_WindowWidth/(float)MAIN_WindowHeight) < 1.5f) ? \
+                                         ((MAIN_WindowHeight - MAIN_WindowWidth * 20 / 37) / 2) : \
+                                         ((MAIN_WindowHeight - MAIN_WindowWidth * 100 / 239) / 2), \
+                                         MAIN_WindowHeight / 15)
+
 #define NIS_HeaderExtra             64          //extra amount of RAM at the end of a header
 #define NIS_LookScalar              10000.0f
 
@@ -363,17 +371,71 @@ nisenvironment;
 
 typedef void (*niseventdispatch)(nisplaying* NIS, nisevent* event);
 
+
+typedef struct
+{
+    char identifier[12];                        //NIS_Identifier
+    udword version;                             //NIS_VersionNumber
+    udword flags;                               //general flags (dynamic)
+    udword stringBlock;   //char*                       //pointer to string block
+    sdword stringBlockLength;                   //length of the string block
+    real32 length;                              //length (seconds) of NIS
+    real32 loop;                                //loop point for NIS (or negative for no loop)
+    sdword nObjectPaths;                        //number of motion paths in the file
+    udword objectPath; //spaceobjpath*    //pointer to list of motion paths
+    sdword nCameraPaths;                        //number of camera motion paths
+    udword cameraPath; //camerapath*
+    sdword nLightPaths;                         //number of light motion paths
+    udword lightPath; //lightpath*
+    sdword nEvents;                             //number of events, NULL for now
+    udword events;  // nisevent*                         //void * because not initially used
+    //after here there are NIS_HeaderExtra bytes of data
+    //to be used by loaded data.  It is not stored in the file.
+    sdword nGenericObjects;                     //number of different generic objects loaded
+    udword genericObject; //nisgenericobject**          //registry of genric objects loaded for this NIS
+    sdword iLookyObject;                        //the official "mid point of 2-phase focus zoom look at point" object
+    ubyte extra[NIS_HeaderExtra - 12];          //data for future expansion
+}
+nisheader_disk;
+
+typedef struct spaceobjpath_disk
+{
+    sdword instance;                            //instance of this type object
+    sdword type;                              //type of ship
+    sdword parentIndex;                         //parent ship (NULL if none)
+    udword race;                                //0..5 (see racedefs.h).  For determining what exact ship to use.
+    sdword nSamples;                            //number of samples, including 2 extra at start and end
+    real32 timeOffset;                          //if positive, path will wait this long before starting
+    udword times;  //real32*                            //absolute times, from start of NIS (timeOffset will be added in)
+    udword parameters;   //tcb*                         //tension, continuity, bias
+    udword curve[6];    //real32*                       //x,y,z,h,p,b
+}
+spaceobjpath_disk;
+
+typedef struct tagcamerapath_disk
+{
+    udword oLength;                             //length (seconds) of motion path
+    sdword nSamples;                            //number of samples, including 2 extra at start and end
+    real32 timeOffset;                          //if positive, path will wait this long before starting
+    udword times; //real32*                             //absolute times, from start of NIS (timeOffset will be added in)
+    udword parameters;  //tcb*                          //tension, continuity, bias
+    udword curve[6];  //real32*                         //same parameters as the spaceobj's
+} camerapath_disk;
+
+typedef spaceobjpath_disk lightpath_disk;
+
+
 /*=============================================================================
     Data:
 =============================================================================*/
-extern bool nisIsRunning;
-extern bool nisCaptureCamera;
+extern bool32 nisIsRunning;
+extern bool32 nisCaptureCamera;
 extern Camera *nisCamera;
 extern taskhandle nisTaskHandle;
 #if NIS_PRINT_INFO
 extern char nisInfoString[256];
-extern bool nisPrintInfo;
-extern bool nisNoLockout;
+extern bool32 nisPrintInfo;
+extern bool32 nisNoLockout;
 #endif
 #if NIS_TEST
 extern nisplaying *testPlaying;
@@ -384,7 +446,7 @@ extern nisheader *thisNisHeader;
 extern nisDoneCB thisNisDoneCB;
 extern sdword nisTextCardIndex;
 
-extern bool nisFullyScissored;                  //is scissor fully opaque?
+extern bool32 nisFullyScissored;                  //is scissor fully opaque?
 extern real32 nisScissorFade;                   //current fade amount (0..1)
 extern real32 nisScissorFadeIn;                 //duration of fade in/out
 extern real32 nisScissorFadeOut;                //duration of fade in/out
@@ -429,12 +491,12 @@ real32 nisUpdate(nisplaying *NIS, real32 timeElapsed);
 void nisObjectEulerToMatrix(matrix *coordsys, vector *rotVector);
 void nisShipEulerToMatrix(matrix *coordsys, vector *rotVector);
 void nisStop(nisplaying *NIS);
-void nisPause(bool bPause);
+void nisPause(bool32 bPause);
 
 void nisGoToEnd(nisplaying *NIS);
 
 //utility functions for others to use
-bool nisShipStartPosition(vector *destVector, matrix *destMatrix, nisheader *header, ShipRace race, ShipType type, sdword instance);
+bool32 nisShipStartPosition(vector *destVector, matrix *destMatrix, nisheader *header, ShipRace race, ShipType type, sdword instance);
 void nisRotateAboutVector(real32* m, vector* axis, real32 radians);
 void nisTextCardListDraw(void);
 void nisRemoveMissileReference(Missile *missile);
