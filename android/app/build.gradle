@@ -251,9 +251,9 @@ def prepareSource = { String folder, String archiveName, String url, String hash
 // The Android Java bridge must exactly match the native SDL3 version restored by vcpkg.
 // SDLActivity checks the version at startup and refuses to load a mismatch.
 // This SHA-512 matches the official vcpkg sdl3 3.4.20 port archive.
-def sdl = prepareSource('SDL-release-3.4.20', 'libsdl-org-SDL-release-3.4.20.tar.gz',
-        'https://codeload.github.com/libsdl-org/SDL/tar.gz/refs/tags/release-3.4.20',
-        '8b2c4596f51a2e49e0b54629f440b17952562ec0d403e7852b0148487c89a0f2a28cfe0e700a6bb3278b0191d3eff30b5e0cddc2498783180c16806d4b943173')
+def sdl = prepareSource('SDL-release-3.4.18', 'libsdl-org-SDL-release-3.4.18.tar.gz',
+        'https://codeload.github.com/libsdl-org/SDL/tar.gz/refs/tags/release-3.4.18',
+        '12fcb5592016b27922b08d1580d75f5f15c72e67cf04415e2bd824dc7563ac940c25bbe368b03d0a755f5832803049467e3d0ee6784ed3684792bc4d7741af50')
 
 // Native dependencies are installed with vcpkg, not downloaded manually.
 // The SDL tarball above is retained ONLY for SDLActivity's Java sources.
