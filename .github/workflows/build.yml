@@ -269,11 +269,10 @@ jobs:
         with:
           path: |
             ${{ runner.temp }}/vcpkg-android-cache
-            android/.android-vcpkg/tool
             .android-deps
-          key: android-vcpkg-${{ hashFiles('android/vcpkg/vcpkg.json', 'android/vcpkg/triplets/*.cmake', 'android/app/build.gradle') }}
+          key: android-vcpkg-v2-${{ hashFiles('android/vcpkg/vcpkg.json', 'android/vcpkg/triplets/*.cmake', 'android/app/build.gradle') }}
           restore-keys: |
-            android-vcpkg-
+            android-vcpkg-v2-
 
       - name: Decode optional release signing keystore
         env:

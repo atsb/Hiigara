@@ -2,6 +2,7 @@
   "name": "hiigara-android-dependencies",
   "version-string": "1.2.3",
   "description": "NDK libraries for Hiigara Android (desktop-equivalent vcpkg ports)",
+  "builtin-baseline": "944dee83774536dd280cf459f41989584b9ef86a",
   "dependencies": [
     {
       "name": "sdl3",
@@ -14,11 +15,22 @@
     {
       "name": "ffmpeg",
       "default-features": false,
-      "features": ["avcodec", "avformat", "swscale", "swresample"]
+      "features": [
+        "avcodec",
+        "avformat",
+        "swscale",
+        "swresample"
+      ]
     },
     {
       "name": "sdl3-net",
       "default-features": false
+    }
+  ],
+  "overrides": [
+    {
+      "name": "sdl3",
+      "version": "3.4.20"
     }
   ]
 }
